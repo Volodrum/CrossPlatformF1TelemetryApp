@@ -7,8 +7,8 @@
   <!-- Design: LapDetail.dc.html -->
   <DockPanel Margin="0,16,0,0">
     <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="16" Margin="0,0,0,12">
-      <!-- In the session the lap detail is the laps tab drilled into one lap: back returns to the list. -->
-      <Button Theme="{StaticResource SecondaryButton}" Padding="12,0" Command="{Binding BackCommand}" VerticalAlignment="Center" IsVisible="{Binding ShowBack}"
+      <!-- The lap detail is the laps tab drilled into one lap: back returns to the list. -->
+      <Button Theme="{StaticResource SecondaryButton}" Padding="12,0" Command="{Binding BackCommand}" VerticalAlignment="Center"
               ToolTip.Tip="Back to all laps (Esc)" AutomationProperties.Name="Back to all laps">
         <StackPanel Orientation="Horizontal" Spacing="6">
           <PathIcon Width="16" Height="16" Data="M20,11 L7.83,11 L13.42,5.41 L12,4 L4,12 L12,20 L13.41,18.59 L7.83,13 L20,13 Z" />
@@ -34,11 +34,7 @@
     <!-- Lap A vs lap B (any recording on the same track), with the shared compare bar. -->
     <controls:CompareBar DockPanel.Dock="Top" Margin="0,0,0,12" IsVisible="{Binding ShowPickers}" ALabel="LAP" BLabel="AGAINST">
       <controls:CompareBar.AContent>
-        <StackPanel Orientation="Horizontal" Spacing="8">
-          <ComboBox ItemsSource="{Binding Recordings}" SelectedItem="{Binding SelectedRecording}" MinWidth="230" VerticalAlignment="Center"
-                    IsVisible="{Binding IsWorkspace}" />
-          <ComboBox ItemsSource="{Binding LapOptions}" SelectedItem="{Binding SelectedLap}" MinWidth="200" VerticalAlignment="Center" />
-        </StackPanel>
+        <ComboBox ItemsSource="{Binding LapOptions}" SelectedItem="{Binding SelectedLap}" MinWidth="200" VerticalAlignment="Center" />
       </controls:CompareBar.AContent>
       <controls:CompareBar.BContent>
         <StackPanel Orientation="Horizontal" Spacing="8">
@@ -46,12 +42,6 @@
           <ComboBox ItemsSource="{Binding CompareLaps}" SelectedItem="{Binding SelectedCompareLap}" MinWidth="200" VerticalAlignment="Center" />
         </StackPanel>
       </controls:CompareBar.BContent>
-      <controls:CompareBar.Extra>
-        <StackPanel Orientation="Horizontal" Spacing="10">
-          <TextBlock Classes="label strong" Text="X AXIS" VerticalAlignment="Center" />
-          <ComboBox ItemsSource="{x:Static vm:LapDetailViewModel.XAxisOptions}" SelectedItem="{Binding SelectedXAxis}" MinWidth="140" VerticalAlignment="Center" />
-        </StackPanel>
-      </controls:CompareBar.Extra>
     </controls:CompareBar>
 
     <DockPanel IsVisible="{Binding HasData}">
@@ -75,20 +65,27 @@
         </ItemsControl>
       </Border>
 
-      <Border DockPanel.Dock="Top" Classes="segmented" HorizontalAlignment="Left" Margin="0,0,0,12">
-        <TabControl Classes="segments" ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab}" Padding="0">
-          <TabControl.ItemTemplate>
-            <DataTemplate x:DataType="vm:ChartTabViewModel">
-              <TextBlock Text="{Binding Name}" />
-            </DataTemplate>
-          </TabControl.ItemTemplate>
-          <TabControl.ContentTemplate>
-            <DataTemplate x:DataType="vm:ChartTabViewModel">
-              <Panel />
-            </DataTemplate>
-          </TabControl.ContentTemplate>
-        </TabControl>
-      </Border>
+      <!-- Chart groups, and the x axis every chart shares (it sits with the charts it changes) -->
+      <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto" Margin="0,0,8,12">
+        <Border Classes="segmented" HorizontalAlignment="Left">
+          <TabControl Classes="segments" ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab}" Padding="0">
+            <TabControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:ChartTabViewModel">
+                <TextBlock Text="{Binding Name}" />
+              </DataTemplate>
+            </TabControl.ItemTemplate>
+            <TabControl.ContentTemplate>
+              <DataTemplate x:DataType="vm:ChartTabViewModel">
+                <Panel />
+              </DataTemplate>
+            </TabControl.ContentTemplate>
+          </TabControl>
+        </Border>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" IsVisible="{Binding ShowCharts}">
+          <TextBlock Classes="label strong" Text="X AXIS" VerticalAlignment="Center" />
+          <ComboBox ItemsSource="{x:Static vm:LapDetailViewModel.XAxisOptions}" SelectedItem="{Binding SelectedXAxis}" MinWidth="140" VerticalAlignment="Center" />
+        </StackPanel>
+      </Grid>
 
       <Panel>
         <!-- Chart tabs: full width. -->

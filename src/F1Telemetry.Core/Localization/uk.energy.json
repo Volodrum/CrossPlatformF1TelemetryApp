@@ -1,7 +1,6 @@
 // Ukrainian: the energy pages (session, ERS plan, car model), the ERS plan overlay and the energy data guide.
 // Deploy modes keep the game's names (None, Medium, Hotlap, Overtake) and letters (N M H O).
 {
-  "ENERGY · BATTERY, HARVEST AND DEPLOYMENT": "ЕНЕРГІЯ · БАТАРЕЯ, РЕКУПЕРАЦІЯ ТА ВІДДАЧА",
   "The whole session, not one lap: it is analysed on its typical laps (pit, safety car and VSC laps and laps more than 3% off the median are left out). SESSION: what you ran. ERS PLAN: a deploy mode per zone, simulated on the car model. CAR MODEL: what the car's ERS delivers, learned from every lap at this track.": "Уся сесія, а не одне коло: її аналізують за типовими колами (кола піт-стопів, SC і VSC та кола, що відрізняються від медіани понад 3%, відкинуто). СЕСІЯ: що ви проїхали. ПЛАН ERS: режим віддачі для кожної зони, змодельований на моделі боліда. МОДЕЛЬ БОЛІДА: що дає ERS боліда, вивчене за кожним колом на цій трасі.",
   "Show energy in megajoules or in percent of the 4 MJ battery": "Показувати енергію в мегаджоулях або у відсотках від батареї на 4 МДж",
   "% BATTERY": "% БАТАРЕЇ",
@@ -62,7 +61,7 @@
   "FADE · {0} on {1} laps deploying above the speed where the mode's power drops (see the car model).": "FADE · {0} на {1} {1|колі|колах|колах} віддачі вище швидкості, де потужність режиму падає (див. модель боліда).",
   "CAP · {0} on 1 lap braking after the harvest limit: nothing more could be harvested on those laps.": "CAP · {0} на 1 колі гальмування після межі рекуперації: на цих колах більше нічого не можна було зібрати.",
   "CAP · {0} on {1} laps braking after the harvest limit: nothing more could be harvested on those laps.": "CAP · {0} на {1} {1|колі|колах|колах} гальмування після межі рекуперації: на цих колах більше нічого не можна було зібрати.",
-  "LAP BY LAP": "КОЛО ЗА КОЛОМ",
+  "Lap by lap": "Коло за колом",
   "HARVESTED": "РЕКУПЕРОВАНО",
   "DEPLOYED": "ВІДДАНО",
   "Harvested": "Рекуперовано",
@@ -85,6 +84,7 @@
   "A lap that deploys exactly what it harvests, so every race lap can run it": "Коло, що віддає рівно стільки, скільки рекуперує, тож за ним можна їхати кожне коло гонки",
   "One push lap from a full battery": "Одне швидке коло з повної батареї",
   "PREDICTED LAP": "ПРОГНОЗ КОЛА",
+  "Predicted lap": "Прогноз кола",
   "BATTLE BUDGET": "БЮДЖЕТ ДЛЯ БОРОТЬБИ",
   "CONFIDENCE": "ДОСТОВІРНІСТЬ",
   "MODEL ±{0} s": "МОДЕЛЬ ±{0} с",
@@ -103,7 +103,8 @@
   "Your modes, with the deploy map's output, replay the lap within {0} s.": "Ваші режими з віддачею за мапою відтворюють коло з точністю до {0} с.",
   "Your modes, with the deploy map's output, replay the lap {0} s slow: the map credits your modes with less energy than they gave. Treat the gains as a direction, and record more laps here.": "Ваші режими з віддачею за мапою відтворюють коло на {0} с повільніше: мапа приписує вашим режимам менше енергії, ніж вони дали. Сприймайте виграш як напрям і запишіть тут більше кіл.",
   "Your modes, with the deploy map's output, replay the lap {0} s fast: the map credits your modes with more energy than they gave. Treat the gains as a direction, and record more laps here.": "Ваші режими з віддачею за мапою відтворюють коло на {0} с швидше: мапа приписує вашим режимам більше енергії, ніж вони дали. Сприймайте виграш як напрям і запишіть тут більше кіл.",
-  "DEPLOY MODE PER ZONE · SIMULATED ON THE CAR MODEL": "РЕЖИМ ВІДДАЧІ ПО ЗОНАХ · ЗМОДЕЛЬОВАНО НА МОДЕЛІ БОЛІДА",
+  "Deploy mode per zone": "Режим віддачі по зонах",
+  "Simulated on the car model.": "Змодельовано на моделі боліда.",
   "RACE: a lap that deploys exactly what it harvests, so it ends with the charge it started with and every race lap can run it. QUALIFYING: one push lap from a full battery. Corners and braking keep your speeds; on the straights the plan changes what the MGU-K gives.": "ГОНКА: коло, що віддає рівно стільки, скільки рекуперує, тож закінчується з тим зарядом, з яким почалося, і за ним можна їхати кожне коло гонки. КВАЛІФІКАЦІЯ: одне швидке коло з повної батареї. Повороти й гальмування зберігають ваші швидкості; на прямих план змінює те, що дає MGU-K.",
   "ZONE": "ЗОНА",
   "LAP DISTANCE": "ДИСТАНЦІЯ КОЛА",

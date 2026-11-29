@@ -5,6 +5,28 @@
              x:Class="F1Telemetry.App.Views.RacePlansPanel"
              x:DataType="vm:RacePlansViewModel">
   <!-- The strategy optimiser: the track's compound library and the race plans it gives (strategy tab and hub) -->
+  <UserControl.Styles>
+    <Style Selector="Border.plan">
+      <Setter Property="BorderBrush" Value="{StaticResource DividerBrush}" />
+      <Setter Property="BorderThickness" Value="0,1,0,0" />
+      <Setter Property="Padding" Value="0,10" />
+    </Style>
+    <!-- The best plan is the page's answer: lifted out of the list, its race time large -->
+    <Style Selector="Border.plan.best">
+      <Setter Property="Background" Value="{StaticResource RaisedBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource LineStrongBrush}" />
+      <Setter Property="BorderThickness" Value="2" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="12,14" />
+      <Setter Property="Margin" Value="-12,4,-12,6" />
+    </Style>
+    <Style Selector="Border.plan TextBlock.time">
+      <Setter Property="FontSize" Value="20" />
+    </Style>
+    <Style Selector="Border.plan.best TextBlock.time">
+      <Setter Property="FontSize" Value="30" />
+    </Style>
+  </UserControl.Styles>
   <Border Classes="panel" Padding="18">
     <StackPanel Spacing="16">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
@@ -98,11 +120,14 @@
 
       <!-- Ranked plans -->
       <StackPanel Spacing="6" IsVisible="{Binding HasPlans}">
-        <TextBlock Classes="label strong" Text="RANKED PLANS · STINT LENGTHS IN LAPS" />
+        <StackPanel Spacing="2" Margin="0,0,0,4">
+          <TextBlock Classes="section" Text="Ranked plans" />
+          <TextBlock Classes="body" FontSize="13" Text="Fastest first. Bars are stints, their length in laps." />
+        </StackPanel>
         <ItemsControl ItemsSource="{Binding Plans}">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:PlanRowViewModel">
-              <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,1,0,0" Padding="0,10">
+              <Border Classes="plan" Classes.best="{Binding IsBest}">
                 <Grid ColumnDefinitions="44,80,440,130,90,*" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="6">
                   <TextBlock Classes="data-m" FontSize="20" Text="{Binding RankText}" Foreground="{Binding RankBrush}" VerticalAlignment="Center" />
                   <TextBlock Grid.Column="1" Classes="label strong" Text="{Binding StopsText}" VerticalAlignment="Center" />
@@ -124,7 +149,7 @@
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
                   </ItemsControl>
-                  <TextBlock Grid.Column="3" Classes="data-m" FontSize="20" Text="{Binding Time}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="3" Classes="data-m time" Text="{Binding Time}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                   <TextBlock Grid.Column="4" Classes="mono" FontSize="15" Text="{Binding Gap}" Foreground="{Binding GapBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                   <ItemsControl Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="4" ItemsSource="{Binding Stops}">
                     <ItemsControl.ItemsPanel>

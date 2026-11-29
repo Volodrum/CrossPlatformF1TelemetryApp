@@ -5,7 +5,7 @@
              x:Class="F1Telemetry.App.Views.LapsView"
              x:DataType="vm:SessionViewModel">
   <DockPanel Margin="0,16,0,0">
-    <controls:PageHeader DockPanel.Dock="Top" Eyebrow="SESSION LAPS" Title="{Binding Header}"
+    <controls:PageHeader DockPanel.Dock="Top" Title="{Binding Header}"
                          Help="Click a lap to open its telemetry and compare it with any other lap of any recording on the same track. Purple: fastest of the session. Outlined red: an invalid lap. PIT, SC and VSC laps are marked under TYRE / TYPE." />
     <Border Classes="panel" Padding="8">
       <DockPanel>

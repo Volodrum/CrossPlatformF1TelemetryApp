@@ -1,10 +1,9 @@
 // Ukrainian: the track hub, the setup library and the HUD overlays.
 {
   // Track hub
-  "TRACK HUB": "ХАБ ТРАСИ",
+  "Sessions at this track": "Сесії на цій трасі",
   "Track hub": "Хаб траси",
-  "TRACK HUB · RACE PLANS": "ХАБ ТРАСИ · ПЛАНИ ГОНКИ",
-  "TRACK HUB · ERS PLAN": "ХАБ ТРАСИ · ПЛАН ERS",
+  "Race plans": "Плани гонки",
   "SESSIONS": "СЕСІЇ",
   "SETUPS": "СЕТАПИ",
   "Setups": "Сетапи",
@@ -98,7 +97,9 @@
   "No racing line kept for this track yet. Record a session here, or save one to the hub again, and the plan is drawn on the track.": "Для цієї траси ще не збережено траєкторії. Запишіть тут сесію або збережіть одну в хаб ще раз – і план буде намальовано на трасі.",
 
   // Setup library
-  "SETUP LIBRARY": "БІБЛІОТЕКА СЕТАПІВ",
+  "Setup library": "Бібліотека сетапів",
+  "Pick a setup": "Виберіть сетап",
+  "Select a setup in the list to rename it, write notes and compare every setting with another setup.": "Виберіть сетап у списку, щоб перейменувати його, записати нотатки й порівняти кожне налаштування з іншим сетапом.",
   "Every setup you drive in a recorded session lands here with its track, weather and lap times. Star favourites, tick setups to export them as a .f1setups file, or import one. Select a setup to rename it, add notes and compare it with another.": "Кожен сетап, на якому ви їдете в записаній сесії, потрапляє сюди з трасою, погодою та часами кіл. Позначайте улюблені зірочкою, позначайте сетапи для експорту у файл .f1setups або імпортуйте файл. Виберіть сетап, щоб перейменувати його, додати нотатки й порівняти з іншим.",
   "No setups yet. Every setup you drive in a recorded session lands here with its track, weather and lap times. You can also import a .f1setups file.": "Сетапів ще немає. Кожен сетап, на якому ви їдете в записаній сесії, потрапляє сюди з трасою, погодою та часами кіл. Також можна імпортувати файл .f1setups.",
   "ALL TRACKS": "УСІ ТРАСИ",
@@ -111,9 +112,10 @@
   "Favourite · click to unstar": "Улюблений · натисніть, щоб зняти зірочку",
   "Remove this setup from the library": "Прибрати цей сетап з бібліотеки",
   "SETUP": "СЕТАП",
-  "NAME · EMPTY FOR THE AUTOMATIC NAME": "НАЗВА · ПОРОЖНЬО ДЛЯ АВТОМАТИЧНОЇ",
+  "Name": "Назва",
+  "Leave it empty for the automatic name": "Залиште порожнім для автоматичної назви",
   "How the car felt, what to try next": "Як поводився болід, що спробувати далі",
-  "RUNS": "ЗАЇЗДИ",
+  "Runs": "Заїзди",
   "Not driven in a recording yet.": "Ще не їздили в записі.",
   "imported": "імпортовано",
   "no runs": "без заїздів",
@@ -235,8 +237,8 @@
   "The race this session prepares for. The game doesn't send it in practice or qualifying: it is filled in once the race of the same weekend is recorded, or pick it here. ANY LENGTH counts it for every length.": "Гонка, до якої готує ця сесія. У тренуванні й кваліфікації гра її не надсилає: вона заповниться, щойно буде записано гонку того ж вікенду, або виберіть її тут. БУДЬ-ЯКА ДОВЖИНА рахує сесію для всіх довжин.",
   "{0} is now {1}.": "{0} тепер {1}.",
   "Could not change the session type: {0}": "Не вдалося змінити тип сесії: {0}",
-  "TRACK HUB · DATA GUIDE": "ХАБ ТРАСИ · ПОСІБНИК ДАНИХ",
-  "RACE STRATEGY DATA GUIDE": "ПОСІБНИК ДАНИХ СТРАТЕГІЇ ГОНКИ",
+  "What the plans still need": "Чого ще бракує планам",
+  "Race strategy data guide": "Посібник даних стратегії гонки",
   "{0} OF {1} MEASURED": "ВИМІРЯНО {0} З {1}",
   "Reading every session at this track…": "Читаю всі сесії на цій трасі…",
   "What the strategy and energy plans know at this track, and every run still to drive to measure the rest": "Що знають плани стратегії та енергії на цій трасі, і всі заїзди, які ще треба проїхати, щоб виміряти решту",

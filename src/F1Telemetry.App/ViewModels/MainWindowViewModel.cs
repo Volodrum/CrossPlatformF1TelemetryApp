@@ -46,8 +46,7 @@ public sealed partial class ModeOptionViewModel(GameMode mode, Func<GameFormat, 
 
 /// <summary>
 /// Every place the main window can show. <see cref="MainSection"/> (the rail) and the sub-tabs are derived from it;
-/// <see cref="LapDetail"/> is the laps sub-tab drilled into one lap, <see cref="Compare"/> compares races and
-/// <see cref="CompareLaps"/> laps.
+/// <see cref="LapDetail"/> is the laps sub-tab drilled into one lap.
 /// </summary>
 public enum MainTab
 {
@@ -55,8 +54,6 @@ public enum MainTab
     LapDetail,
     Strategy,
     Energy,
-    Compare,
-    CompareLaps,
     Setups,
     Overlays,
 }
@@ -65,7 +62,6 @@ public enum MainTab
 public enum MainSection
 {
     Session,
-    Compare,
     Setups,
     Overlays,
 }
@@ -81,9 +77,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
     /// <summary>The session sub-tab to come back to from another section (the laps tab remembers an open lap).</summary>
     private MainTab _lastSessionTab = MainTab.Laps;
 
-    /// <summary>The compare sub-tab to come back to.</summary>
-    private MainTab _lastCompareTab = MainTab.Compare;
-
     /// <summary>Recording of the lap open in the lap detail.</summary>
     private long? _lapRecordingId;
 
@@ -96,7 +89,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
         ConnectionViewModel connection,
         SessionViewModel session,
         LapDetailViewModel lapDetail,
-        CompareViewModel compare,
         EnergyViewModel energy,
         SetupsViewModel setups,
         HubViewModel trackHub,
@@ -110,8 +102,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
         Connection = connection;
         Session = session;
         LapDetail = lapDetail;
-        LapCompare = new LapDetailViewModel(runtime) { IsWorkspace = true };
-        Compare = compare;
         Energy = energy;
         Setups = setups;
         Hub = trackHub;
@@ -171,10 +161,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public ConnectionViewModel Connection { get; }
     public SessionViewModel Session { get; }
     public LapDetailViewModel LapDetail { get; }
-
-    /// <summary>Lap vs lap in the compare section: any lap of any recording against any lap on the same track.</summary>
-    public LapDetailViewModel LapCompare { get; }
-    public CompareViewModel Compare { get; }
     public EnergyViewModel Energy { get; }
     public SetupsViewModel Setups { get; }
 
@@ -292,15 +278,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
         StatusMessage = $"Telemetry mode: {GameCatalog.FormatName(mode)}. Set the same UDP Format in the game (Settings → Telemetry).";
     }
 
-    public string RecordButtonText => IsRecording ? "■  STOP RECORDING" : "●  START RECORDING";
-
     public bool OverlaysEnabled
     {
         get => _overlays.GloballyVisible;
         set => _overlays.GloballyVisible = value;
     }
-
-    partial void OnIsRecordingChanged(bool value) => OnPropertyChanged(nameof(RecordButtonText));
 
     partial void OnSelectedRecordingChanged(RecordingItemViewModel? value)
     {
@@ -330,7 +312,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public MainSection Section => SelectedTab switch
     {
-        MainTab.Compare or MainTab.CompareLaps => MainSection.Compare,
         MainTab.Setups => MainSection.Setups,
         MainTab.Overlays => MainSection.Overlays,
         _ => MainSection.Session,
@@ -338,22 +319,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     // What is on screen: one section, or the settings page in place of all of them. Also the rail's highlight.
     public bool IsSessionActive => !IsSettingsOpen && Section == MainSection.Session;
-    public bool IsCompareActive => !IsSettingsOpen && Section == MainSection.Compare;
     public bool IsSetupsActive => !IsSettingsOpen && Section == MainSection.Setups;
     public bool IsOverlaysActive => !IsSettingsOpen && Section == MainSection.Overlays;
-
-    /// <summary>Compare sub-tabs: 0 races, 1 laps.</summary>
-    public int CompareTabIndex
-    {
-        get => _lastCompareTab == MainTab.CompareLaps ? 1 : 0;
-        set
-        {
-            if (Section == MainSection.Compare && value != CompareTabIndex)
-            {
-                SelectedTab = value == 1 ? MainTab.CompareLaps : MainTab.Compare;
-            }
-        }
-    }
 
     /// <summary>The laps sub-tab shows one lap instead of the list.</summary>
     public bool IsLapOpen => SelectedTab == MainTab.LapDetail;
@@ -385,7 +352,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
         IsSettingsOpen = false;
         SelectedTab = section switch
         {
-            MainSection.Compare => _lastCompareTab,
             MainSection.Setups => MainTab.Setups,
             MainSection.Overlays => MainTab.Overlays,
             _ => _lastSessionTab,
@@ -408,10 +374,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
         {
             _lastSessionTab = value;
         }
-        else if (Section == MainSection.Compare)
-        {
-            _lastCompareTab = value;
-        }
 
         // Overlay preview is opt-in on the overlays page and never outlives it.
         if (value != MainTab.Overlays)
@@ -421,19 +383,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
         OnPropertyChanged(nameof(Section));
         OnPropertyChanged(nameof(SessionTabIndex));
-        OnPropertyChanged(nameof(CompareTabIndex));
         OnPropertyChanged(nameof(IsLapOpen));
         RaiseActiveChanged();
 
-        if (value == MainTab.Compare)
-        {
-            _ = ActivateCompareAsync();
-        }
-        else if (value == MainTab.CompareLaps)
-        {
-            _ = ActivateLapCompareAsync();
-        }
-        else if (value == MainTab.Energy)
+        if (value == MainTab.Energy)
         {
             _ = ActivateEnergyAsync();
         }
@@ -457,23 +410,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private void RaiseActiveChanged()
     {
         OnPropertyChanged(nameof(IsSessionActive));
-        OnPropertyChanged(nameof(IsCompareActive));
         OnPropertyChanged(nameof(IsSetupsActive));
         OnPropertyChanged(nameof(IsOverlaysActive));
-    }
-
-    /// <summary>Opens lap vs lap on the sidebar's recordings, starting from the selected one.</summary>
-    public async Task ActivateLapCompareAsync()
-    {
-        try
-        {
-            await LapCompare.ActivateAsync([.. Recordings.Select(r => r.Info)], SelectedRecording?.Info);
-        }
-        catch (Exception ex)
-        {
-            _log.LogError(ex, "Lap comparison failed");
-            StatusMessage = $"Lap comparison failed: {ex.Message}";
-        }
     }
 
     [RelayCommand]
@@ -498,20 +436,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public async Task InitializeAsync() => await RefreshRecordingsAsync();
 
-    /// <summary>Opens the compare tab on the sidebar's recordings, with the selected one as race A.</summary>
-    public async Task ActivateCompareAsync()
-    {
-        try
-        {
-            await Compare.ActivateAsync([.. Recordings], SelectedRecording?.Info);
-        }
-        catch (Exception ex)
-        {
-            _log.LogError(ex, "Race comparison failed");
-            StatusMessage = $"Race comparison failed: {ex.Message}";
-        }
-    }
-
     [RelayCommand]
     private void ToggleRecording() => _runtime.Recorder.Toggle();
 
@@ -521,7 +445,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         var recordings = await _runtime.Store.GetRecordingsAsync();
         var selectedId = select ?? SelectedRecording?.Info.Id;
         Recordings.Clear();
-        // The sidebar lists the current game's recordings: a session, a comparison or a setup never mixes games.
+        // The sidebar lists the current game's recordings: a session or a setup never mixes games.
         foreach (var recording in recordings.Where(r => GameCatalog.ForFormat(r.Format).Id == Game.Id))
         {
             Recordings.Add(new RecordingItemViewModel(recording));

@@ -230,34 +230,7 @@ public sealed class StrategyTests : IAsyncLifetime
     }
 
     [Fact]
-    public void Race_comparison_gap_and_breakdown_add_up()
-    {
-        // Same car and fuel: A one-stops on worn tyres, B two-stops on fresher ones.
-        var a = Race([("Medium", 12, 80.0, 0.15), ("Hard", 12, 80.5, 0.08)], fuelEffect: 0.03, pitLoss: 20);
-        var b = Race([("Medium", 8, 80.0, 0.15), ("Hard", 8, 80.5, 0.08), ("Medium", 8, 80.0, 0.15)], fuelEffect: 0.03, pitLoss: 20);
-        RaceInput Input((List<LapRecord> Laps, List<LapAggregate> Aggregates) race, long id) => new(
-            new RecordingInfo(id, "", "", 11, "Monza", 15, GameFormat.F1_25, DateTimeOffset.UnixEpoch, null),
-            race.Laps, race.Aggregates, StintAnalyzer.Analyze(race.Laps, race.Aggregates, default, 15)!);
-
-        var result = RaceComparison.Compare(Input(a, 1), Input(b, 2), 0.03)!;
-
-        Assert.Equal(24, result.Laps.Count);
-        var totalA = a.Laps.Sum(l => l.LapTimeMs) / 1000.0;
-        var totalB = b.Laps.Sum(l => l.LapTimeMs) / 1000.0;
-        Assert.Equal(totalB - totalA, result.TotalGap, 6);
-        foreach (var part in new[] { result.A, result.B })
-        {
-            Assert.Equal(part.Total, part.PitStops + part.TyreWear + part.FuelLoad + part.BasePace + part.Other, 6);
-        }
-
-        Assert.Equal(20.0, result.B.PitStops - result.A.PitStops, 1);   // one extra stop
-        Assert.True(result.B.TyreWear < result.A.TyreWear);             // shorter stints
-        Assert.Equal(0, result.B.FuelLoad - result.A.FuelLoad, 6);      // same fuel
-        Assert.Equal(3, result.StintsB.Count);
-    }
-
-    [Fact]
-    public async Task Simulated_one_and_two_stop_races_are_compared()
+    public async Task Simulated_two_stop_race_finds_its_stints_and_stops()
     {
         var track = new TrackLibrary(Path.Combine(AppContext.BaseDirectory, "track_maps")).Get("Monza");
         await using var store = new DuckDbTelemetryStore(Path.Combine(_dir, "races.duckdb"));
@@ -282,7 +255,6 @@ public sealed class StrategyTests : IAsyncLifetime
             return (await store.GetRecordingsAsync(TestContext.Current.CancellationToken)).First(r => r.Description == $"{pitLaps.Length}-stop");
         }
 
-        var oneStop = await Record([4], 101);
         var twoStop = await Record([3, 6], 102);
         var analysis = new SessionAnalysisService(store);
 
@@ -295,10 +267,5 @@ public sealed class StrategyTests : IAsyncLifetime
             Assert.InRange(stop.StationarySeconds!.Value, 2.0, 3.0);
             Assert.InRange(stop.LossSeconds, 5, 40);
         });
-
-        var comparison = (await analysis.CompareAsync(oneStop, twoStop, TestContext.Current.CancellationToken))!;
-        Assert.Equal(Enumerable.Range(1, 9), comparison.Laps);
-        Assert.Equal(comparison.B.Total - comparison.A.Total, comparison.TotalGap, 6);
-        Assert.True(comparison.B.PitStops > comparison.A.PitStops);
     }
 }

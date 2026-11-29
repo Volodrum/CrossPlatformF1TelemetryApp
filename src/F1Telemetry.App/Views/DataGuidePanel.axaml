@@ -44,7 +44,7 @@
     <TextBlock Classes="body" Text="{Binding NextText}" IsVisible="{Binding Next, Converter={x:Static ObjectConverters.IsNull}}" />
 
     <StackPanel Spacing="8" IsVisible="{Binding HasGuide}">
-      <TextBlock Classes="label strong" Text="IN PRACTICE" IsVisible="{Binding HasPractice}" />
+      <TextBlock Classes="section" Text="In practice" IsVisible="{Binding HasPractice}" />
       <ItemsControl ItemsSource="{Binding Practice}" ItemTemplate="{StaticResource GuideCard}" IsVisible="{Binding HasPractice}">
         <ItemsControl.ItemsPanel>
           <ItemsPanelTemplate>
@@ -52,7 +52,7 @@
           </ItemsPanelTemplate>
         </ItemsControl.ItemsPanel>
       </ItemsControl>
-      <TextBlock Classes="label strong" Text="IN QUALIFYING" IsVisible="{Binding HasQualifying}" />
+      <TextBlock Classes="section" Text="In qualifying" IsVisible="{Binding HasQualifying}" Margin="0,8,0,0" />
       <ItemsControl ItemsSource="{Binding Qualifying}" ItemTemplate="{StaticResource GuideCard}" IsVisible="{Binding HasQualifying}">
         <ItemsControl.ItemsPanel>
           <ItemsPanelTemplate>
@@ -60,7 +60,7 @@
           </ItemsPanelTemplate>
         </ItemsControl.ItemsPanel>
       </ItemsControl>
-      <TextBlock Classes="label strong" Text="IN THE RACE" IsVisible="{Binding HasRace}" />
+      <TextBlock Classes="section" Text="In the race" IsVisible="{Binding HasRace}" Margin="0,8,0,0" />
       <ItemsControl ItemsSource="{Binding Race}" ItemTemplate="{StaticResource GuideCard}" IsVisible="{Binding HasRace}">
         <ItemsControl.ItemsPanel>
           <ItemsPanelTemplate>

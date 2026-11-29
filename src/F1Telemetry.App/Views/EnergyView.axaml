@@ -21,7 +21,7 @@
   </UserControl.Resources>
 
   <DockPanel Margin="0,16,0,0">
-    <controls:PageHeader DockPanel.Dock="Top" Eyebrow="ENERGY · BATTERY, HARVEST AND DEPLOYMENT" Title="{Binding Header}" Margin="0,0,8,12"
+    <controls:PageHeader DockPanel.Dock="Top" Title="{Binding Header}" Margin="0,0,8,12"
                          Help="The whole session, not one lap: it is analysed on its typical laps (pit, safety car and VSC laps and laps more than 3% off the median are left out). SESSION: what you ran. ERS PLAN: a deploy mode per zone, simulated on the car model. CAR MODEL: what the car's ERS delivers, learned from every lap at this track.">
       <!-- Units for every energy on the tab -->
       <Border Classes="segmented" ToolTip.Tip="Show energy in megajoules or in percent of the 4 MJ battery">
@@ -206,7 +206,7 @@
 
                   <StackPanel Spacing="14" IsVisible="{Binding HasPlan}">
                     <StackPanel Spacing="2">
-                      <TextBlock Classes="label" Text="PREDICTED LAP" />
+                      <TextBlock Classes="section" Text="Predicted lap" />
                       <StackPanel Orientation="Horizontal" Spacing="10">
                         <TextBlock Classes="data-l" Text="{Binding Predicted}" />
                         <TextBlock Classes="data-s" Text="{Binding Gain}" Foreground="{StaticResource FasterBrush}" VerticalAlignment="Bottom" Margin="0,0,0,6" />
@@ -247,7 +247,7 @@
               <Border Classes="panel" Padding="8">
                 <DockPanel>
                   <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="12,6,12,10">
-                    <TextBlock Classes="label strong" Text="LAP BY LAP" VerticalAlignment="Center" />
+                    <TextBlock Classes="section" Text="Lap by lap" VerticalAlignment="Center" />
                     <controls:HelpTip Width="18" Height="18" Text="{Binding TableNote}" />
                   </StackPanel>
                   <Grid DockPanel.Dock="Top" ColumnDefinitions="60,110,72,72,72,96,96,96,*" ColumnSpacing="12" Margin="12,0,12,8">
@@ -298,7 +298,7 @@
               <StackPanel Spacing="14" DataContext="{Binding Plan}">
                 <StackPanel Spacing="4">
                   <StackPanel Orientation="Horizontal" Spacing="8">
-                    <TextBlock Classes="label strong" Text="DEPLOY MODE PER ZONE · SIMULATED ON THE CAR MODEL" VerticalAlignment="Center" />
+                    <TextBlock Classes="section" Text="Deploy mode per zone" VerticalAlignment="Center" />
                     <controls:HelpTip Width="18" Height="18"
                                       Text="RACE: a lap that deploys exactly what it harvests, so it ends with the charge it started with and every race lap can run it. QUALIFYING: one push lap from a full battery. Corners and braking keep your speeds; on the straights the plan changes what the MGU-K gives." />
                   </StackPanel>

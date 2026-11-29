@@ -2,11 +2,11 @@
 {
   // Page
   "Fuel burn by kind of lap (race, race sim, qualifying, quali sim), and the fuel for the race and for a qualifying run": "Витрата пального за типом кола (гонка, симуляція гонки, кваліфікація, симуляція кваліфікації) і пальне на гонку та на кваліфікаційний заїзд",
-  "TRACK HUB · FUEL": "ХАБ ТРАСИ · ПАЛЬНЕ",
+  "Race and qualifying fuel": "Пальне на гонку й кваліфікацію",
   "What each kind of lap burns at this track, from the sessions saved to the hub and every recording here not saved to it. Each run is read as a race, a qualifying run, or in practice a race simulation or a qualifying simulation, so the race fuel comes from laps at race pace and the qualifying fuel from push laps. Pick the race length: the game scales fuel burn to it.": "Скільки пального спалює кожен тип кола на цій трасі, за сесіями, збереженими в хабі, і всіма незбереженими записами тут. Кожен заїзд розпізнається як гонка, кваліфікаційний заїзд або, у тренуванні, симуляція гонки чи симуляція кваліфікації, тож пальне на гонку рахується за колами в гоночному темпі, а на кваліфікацію – за швидкими колами. Виберіть довжину гонки: гра масштабує витрату пального під неї.",
 
   // Burn by kind of lap
-  "FUEL BURN BY KIND OF LAP": "ВИТРАТА ПАЛЬНОГО ЗА ТИПОМ КОЛА",
+  "Fuel burn by kind of lap": "Витрата пального за типом кола",
   "Every run at this track (one set of tyres on one fill of fuel, from the sessions saved to the hub and every recording not saved) is read as what it was driven as: a race, a qualifying run, or in practice a race simulation (5 laps or more at a steady pace, or 3 or more on a heavy tank) or a qualifying simulation (a short run on a light tank, or as fast as the session's best). Inside a run, the laps before the first timed lap are out-laps, those after the last are in-laps, and timed laps more than 5 % off the run's best are cool-down laps. A lap's burn is the fuel at its start less at its end; each card is the median, with the middle half of the laps as its range. The race fuel uses race-pace laps only and the qualifying fuel push laps only, so one doesn't skew the other.": "Кожен заїзд на цій трасі (один комплект шин на одній заправці, із сесій, збережених у хабі, і всіх незбережених записів) розпізнається за тим, як його проїхали: гонка, кваліфікаційний заїзд або, у тренуванні, симуляція гонки (5 кіл і більше в рівному темпі або 3 і більше з повним баком) чи симуляція кваліфікації (короткий заїзд з легким баком або такий же швидкий, як найкраще коло сесії). Усередині заїзду кола до першого кола на час – кола виїзду, після останнього – кола заїзду, а кола на час, повільніші за найкраще коло заїзду більш ніж на 5 %, – кола охолодження. Витрата кола – пальне на його початку мінус пальне в кінці; кожна картка показує медіану, а діапазон – середню половину кіл. Пальне на гонку рахується лише за колами в гоночному темпі, а на кваліфікацію – лише за швидкими колами, тож одне не спотворює інше.",
   "The game scales fuel burn to the race length: the burns come from the sessions run at the length picked (a practice counts for its weekend's race), and from the other lengths for a kind of lap never driven at it. ANY LENGTH pools every session.": "Гра масштабує витрату пального під довжину гонки: витрати беруться із сесій, проїханих на вибраній довжині (тренування рахується для гонки свого вікенду), а для типу кола, якого на ній не проїхали, – з інших довжин. БУДЬ-ЯКА ДОВЖИНА об'єднує всі сесії.",
   "KG/LAP": "КГ/КОЛО",
@@ -27,7 +27,9 @@
   "QUALIFYING & PRACTICE": "КВАЛІФІКАЦІЯ Й ТРЕНУВАННЯ",
   "SC & VSC": "SC І VSC",
   "RACE FUEL": "ПАЛЬНЕ НА ГОНКУ",
+  "Race fuel": "Пальне на гонку",
   "QUALIFYING FUEL": "ПАЛЬНЕ НА КВАЛІФІКАЦІЮ",
+  "Qualifying fuel": "Пальне на кваліфікацію",
   "Green-flag laps of the races: what the race fuel is planned with. Safety car laps and pit laps are left out.": "Кола гонок під зеленим прапором: за ними планується пальне на гонку. Кола за автомобілем безпеки та кола піт-стопів не враховуються.",
   "Laps at race pace of the practice runs read as race simulations (a long run, or a few laps on a heavy tank). They plan the race fuel until a race is recorded here.": "Кола в гоночному темпі тренувальних заїздів, розпізнаних як симуляції гонки (довгий заїзд або кілька кіл з повним баком). За ними планується пальне на гонку, доки тут не записано гонку.",
   "Push laps driven in qualifying. Pooled with the practice qualifying simulations for the qualifying fuel.": "Швидкі кола, проїхані в кваліфікації. Для пального на кваліфікацію об'єднуються із симуляціями кваліфікації в тренуванні.",
@@ -59,7 +61,7 @@
   "MARGIN": "ЗАПАС",
   "Carried the whole race: about {0} s at {1} s/kg ({2}).": "Возиться всю гонку: близько {0} с при {1} с/кг ({2}).",
   "ASSUMED": "ПРИПУЩЕНО",
-  "START LIGHTER AND SAVE": "СТАРТУВАТИ ЛЕГШИМ І ЕКОНОМИТИ",
+  "Start lighter and save": "Стартувати легшим і економити",
   "Starting with less than the race needs and saving the rest by lifting and coasting. Starting lighter by some fuel and saving it evenly, the car is that much lighter at the start and level at the flag: half of it on average, every lap. The gain leaves out what the lifting itself costs, so it pays only when the saving is small.": "Старт із меншим запасом, ніж потрібно на гонку, а решта заощаджується скиданням газу й накатом. Якщо стартувати легшим на якусь кількість пального й заощаджувати її рівномірно, машина на старті легша саме на стільки, а на фініші однакова: у середньому на половину на кожному колі. Виграш не враховує, скільки коштує саме скидання газу, тож він окупається лише за невеликої економії.",
   "−{0} LAP": "−{0} КОЛО",
   "−{0} LAPS": "−{0} {0|КОЛО|КОЛА|КІЛ}",
@@ -76,7 +78,7 @@
   "Out-lap, push laps with a cool-down lap between each, and the in-lap. ASSUMED parts were never driven here and take {0} % of a push lap.": "Коло виїзду, швидкі кола з колом охолодження між ними і коло заїзду. ПРИПУЩЕНІ частини тут ніколи не проїжджали, для них узято {0} % швидкого кола.",
 
   // Runs
-  "RUNS AT THIS TRACK": "ЗАЇЗДИ НА ЦІЙ ТРАСІ",
+  "Runs at this track": "Заїзди на цій трасі",
   "Each run (one set of tyres on one fill of fuel) and what it was read as. Hover a run for why. OTHER runs are shown but feed no calculation.": "Кожен заїзд (один комплект шин на одній заправці) і як його розпізнано. Наведіть на заїзд, щоб побачити чому. Заїзди ІНШЕ показано, але вони не входять у розрахунки.",
   "READ AS": "РОЗПІЗНАНО ЯК",
   "LAPS BY KIND": "КОЛА ЗА ТИПОМ",

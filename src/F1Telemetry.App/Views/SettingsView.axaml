@@ -15,7 +15,7 @@
         <!-- Language: each language in its own name; applied when the app starts -->
         <Border Classes="panel" Padding="18">
           <StackPanel Spacing="10">
-            <TextBlock Classes="label strong" Text="LANGUAGE" FontSize="14" />
+            <TextBlock Classes="section" Text="Language" />
             <StackPanel Orientation="Horizontal" Spacing="16">
               <ComboBox ItemsSource="{Binding Languages}" SelectedItem="{Binding Language}" MinWidth="220" VerticalAlignment="Center"
                         AutomationProperties.Name="Language">
@@ -35,7 +35,7 @@
         <Border Classes="panel" Padding="18">
           <StackPanel Spacing="12">
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <TextBlock Classes="label strong" Text="CONTROLS" FontSize="14" VerticalAlignment="Center" />
+              <TextBlock Classes="section" Text="Controls" VerticalAlignment="Center" />
               <controls:HelpTip Width="18" Height="18"
                                 Text="Every input works while the game has focus; bind an action to a key, a controller button, or both. KEYBOARD: global hotkeys (macOS: grant the Accessibility permission; not available on Wayland). CONTROLLER: read straight from the pad (DualSense, DualShock, Xbox, Switch Pro…). Press SET…, then a button, or hold one button and press another for a combo. The game still sees the press, so pick one it doesn't use. WHEEL: in the game's controls settings, bind a wheel button to the UDP Action chosen here. The press arrives with the telemetry, so any wheel works, on every OS." />
             </StackPanel>
@@ -118,7 +118,7 @@
 
         <Border Classes="panel" Padding="18">
           <StackPanel Spacing="12">
-            <TextBlock Classes="label strong" Text="TELEMETRY &amp; STRATEGY" FontSize="14" />
+            <TextBlock Classes="section" Text="Telemetry and strategy" />
             <Grid ColumnDefinitions="Auto,Auto" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="10" ColumnSpacing="24">
               <TextBlock Classes="h2" Text="UDP port" VerticalAlignment="Center" />
               <NumericUpDown Grid.Column="1" Value="{Binding UdpPort}" Minimum="1024" Maximum="65535" FormatString="0" Width="170" />
@@ -138,7 +138,7 @@
 
         <Border Classes="panel" Padding="18">
           <StackPanel Spacing="10">
-            <TextBlock Classes="label strong" Text="DATA" FontSize="14" />
+            <TextBlock Classes="section" Text="Data" />
             <TextBlock Classes="mono" Text="{Binding DatabasePath}" FontSize="14" Foreground="{StaticResource TextMidBrush}" TextWrapping="Wrap" />
             <Button Theme="{StaticResource SecondaryButton}" Content="OPEN DATA FOLDER" Command="{Binding OpenDataFolderCommand}" HorizontalAlignment="Left" />
           </StackPanel>
@@ -147,7 +147,7 @@
         <!-- Version and auto-update (installed builds only) -->
         <Border Classes="panel" Padding="18" DataContext="{Binding Updates}" x:DataType="vm:UpdatesViewModel">
           <StackPanel Spacing="12">
-            <TextBlock Classes="label strong" Text="UPDATES" FontSize="14" />
+            <TextBlock Classes="section" Text="Updates" />
             <Grid ColumnDefinitions="Auto,Auto" RowDefinitions="Auto,Auto" RowSpacing="10" ColumnSpacing="24">
               <TextBlock Classes="h2" Text="Version" VerticalAlignment="Center" />
               <TextBlock Grid.Column="1" Classes="data-s" Text="{Binding CurrentVersion}" VerticalAlignment="Center" />

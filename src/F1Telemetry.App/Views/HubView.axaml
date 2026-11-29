@@ -44,7 +44,7 @@
     <Panel>
       <!-- SESSIONS -->
       <DockPanel Margin="0,16,0,0" IsVisible="{Binding IsSessionsPage}">
-        <controls:PageHeader DockPanel.Dock="Top" Eyebrow="TRACK HUB" Title="{Binding Header}" Margin="0,0,8,12"
+        <controls:PageHeader DockPanel.Dock="Top" Title="Sessions at this track" Margin="0,0,8,12"
                              Help="Save a session to keep what it taught the strategy and energy planners: its clean laps, tyre wear and fuel, its pit stops, its part of the ERS car model, its typical and fastest laps, and the setups it ran. A saved session stays in the plans after its recording is deleted, so recordings can be cleared out without losing progress. Saving the same recording again updates it. Each session counts for a race length: the game scales tyre wear and fuel to it, so the plans take those figures from the sessions run at the length planned for." />
 
         <TextBlock DockPanel.Dock="Top" Classes="body" Text="{Binding Summary}" TextWrapping="Wrap" Margin="0,0,8,12" />
@@ -86,18 +86,25 @@
 
         <Border Classes="panel" Padding="8" Margin="0,0,8,0" IsVisible="{Binding !IsPreviewing}">
           <DockPanel>
-            <WrapPanel DockPanel.Dock="Bottom" Margin="8,10,8,4" ItemSpacing="8" LineSpacing="8">
-              <Button Theme="{StaticResource SecondaryButton}" Content="TICK UNSAVED" Command="{Binding TickUnsavedCommand}"
-                      ToolTip.Tip="Tick the recordings not saved yet, and those changed since they were saved" />
-              <Button Theme="{StaticResource SecondaryButton}" Content="TICK SAVED RECORDINGS" Command="{Binding TickSavedCommand}"
-                      ToolTip.Tip="Tick the recordings that are saved to the hub as they are: the ones that can be deleted" />
-              <Button Theme="{StaticResource PrimaryButton}" Content="{Binding SaveText}" Command="{Binding SaveCommand}"
-                      ToolTip.Tip="Save the ticked recordings to the hub as they are now (a saved one is updated). You see what changes first." />
-              <Button Theme="{StaticResource SecondaryButton}" Content="{Binding RemoveText}" Command="{Binding RemoveCommand}"
-                      ToolTip.Tip="{Binding RemoveTip}" />
-              <Button Theme="{StaticResource SecondaryButton}" Content="{Binding DeleteText}" Command="{Binding DeleteRecordingsCommand}"
-                      ToolTip.Tip="{Binding DeleteTip}" />
-            </WrapPanel>
+            <!-- Toolbar above the list it acts on: pick on the left, act on what is ticked on the right (save last) -->
+            <Border DockPanel.Dock="Top" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1" Padding="8,6,8,12" Margin="0,0,0,8">
+              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button Theme="{StaticResource SecondaryButton}" Content="TICK UNSAVED" Command="{Binding TickUnsavedCommand}"
+                          ToolTip.Tip="Tick the recordings not saved yet, and those changed since they were saved" />
+                  <Button Theme="{StaticResource SecondaryButton}" Content="TICK SAVED RECORDINGS" Command="{Binding TickSavedCommand}"
+                          ToolTip.Tip="Tick the recordings that are saved to the hub as they are: the ones that can be deleted" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+                  <Button Theme="{StaticResource SecondaryButton}" Content="{Binding DeleteText}" Command="{Binding DeleteRecordingsCommand}"
+                          ToolTip.Tip="{Binding DeleteTip}" />
+                  <Button Theme="{StaticResource SecondaryButton}" Content="{Binding RemoveText}" Command="{Binding RemoveCommand}"
+                          ToolTip.Tip="{Binding RemoveTip}" />
+                  <Button Theme="{StaticResource PrimaryButton}" Content="{Binding SaveText}" Command="{Binding SaveCommand}"
+                          ToolTip.Tip="Save the ticked recordings to the hub as they are now (a saved one is updated). You see what changes first." />
+                </StackPanel>
+              </Grid>
+            </Border>
 
             <Grid DockPanel.Dock="Top" ColumnDefinitions="32,*,210,230,200" ColumnSpacing="12" Margin="12,4,12,8">
               <TextBlock Grid.Column="1" Classes="label" Text="SESSION" />
@@ -145,7 +152,7 @@
       <!-- STRATEGY -->
       <ScrollViewer Margin="0,16,0,0" IsVisible="{Binding IsStrategyPage}">
         <StackPanel Spacing="12" Margin="0,0,8,0">
-          <controls:PageHeader Eyebrow="TRACK HUB · RACE PLANS" Title="{Binding Header}"
+          <controls:PageHeader Title="Race plans"
                                Help="The track's compound library and race plans from the sessions saved to the hub and every recording here not saved to it. Pick the race length to plan for: wear, degradation, cliff and fuel come from the sessions run at it." />
           <views:RacePlansPanel DataContext="{Binding Plans}" />
         </StackPanel>
@@ -154,7 +161,7 @@
       <!-- FUEL -->
       <ScrollViewer Margin="0,16,0,0" IsVisible="{Binding IsFuelPage}">
         <StackPanel Spacing="12" Margin="0,0,8,0">
-          <controls:PageHeader Eyebrow="TRACK HUB · FUEL" Title="{Binding Header}"
+          <controls:PageHeader Title="Race and qualifying fuel"
                                Help="What each kind of lap burns at this track, from the sessions saved to the hub and every recording here not saved to it. Each run is read as a race, a qualifying run, or in practice a race simulation or a qualifying simulation, so the race fuel comes from laps at race pace and the qualifying fuel from push laps. Pick the race length: the game scales fuel burn to it." />
           <views:FuelPanel DataContext="{Binding Fuel}" />
         </StackPanel>
@@ -163,7 +170,7 @@
       <!-- ENERGY -->
       <ScrollViewer Margin="0,16,0,0" IsVisible="{Binding IsEnergyPage}">
         <StackPanel Spacing="12" Margin="0,0,8,0">
-          <controls:PageHeader Eyebrow="TRACK HUB · ERS PLAN" Title="{Binding Header}"
+          <controls:PageHeader Title="ERS plan"
                                Help="The ERS plan of the track: race plans on the typical laps of every session here (saved and unsaved) averaged, qualifying plans on the fastest of their laps, simulated on the car model learned from all of them." />
           <TextBlock Classes="body" FontSize="13" Text="{Binding EnergyNote}" TextWrapping="Wrap" />
           <Border Classes="panel" Padding="18" DataContext="{Binding EnergyPlan}" x:DataType="vm:EnergyPlanViewModel">
@@ -219,7 +226,7 @@
 
                 <StackPanel Grid.Column="1" Spacing="14">
                   <StackPanel Spacing="2">
-                    <TextBlock Classes="label" Text="PREDICTED LAP" />
+                    <TextBlock Classes="section" Text="Predicted lap" />
                     <StackPanel Orientation="Horizontal" Spacing="10">
                       <TextBlock Classes="data-l" Text="{Binding Predicted}" />
                       <TextBlock Classes="data-s" Text="{Binding Gain}" Foreground="{StaticResource FasterBrush}" VerticalAlignment="Bottom" Margin="0,0,0,6" />
@@ -244,7 +251,10 @@
               </Grid>
 
               <StackPanel Spacing="4" IsVisible="{Binding HasPlan}">
-                <TextBlock Classes="label strong" Text="DEPLOY MODE PER ZONE · SIMULATED ON THE CAR MODEL" Margin="0,6,0,4" />
+                <StackPanel Spacing="2" Margin="0,6,0,8">
+                  <TextBlock Classes="section" Text="Deploy mode per zone" />
+                  <TextBlock Classes="body" FontSize="13" Text="Simulated on the car model." />
+                </StackPanel>
                 <Grid ColumnDefinitions="52,120,*,140,80" ColumnSpacing="12" Margin="10,0">
                   <TextBlock Classes="label" Text="ZONE" />
                   <TextBlock Grid.Column="1" Classes="label" Text="LAP DISTANCE" />
@@ -287,21 +297,13 @@
               </StackPanel>
             </StackPanel>
           </Border>
-
-          <!-- The energy data guide: what the car model and the plans rest on here, and the runs that measure the rest -->
-          <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,12,0,0">
-            <TextBlock Classes="label strong" Text="ENERGY DATA GUIDE" FontSize="14" VerticalAlignment="Center" />
-            <controls:HelpTip Width="18" Height="18"
-                              Text="What the car model and the ERS plans rest on at this track, measured from every session here, and what to drive in practice and qualifying to measure the rest. Each card's tooltip says what is recorded, what to do and why it matters." />
-          </StackPanel>
-          <views:DataGuidePanel DataContext="{Binding EnergyGuide}" />
         </StackPanel>
       </ScrollViewer>
 
       <!-- DATA GUIDE: both guides of the track, one score over them, and a checklist of what is left by session -->
       <ScrollViewer Margin="0,16,0,0" IsVisible="{Binding IsGuidePage}">
         <StackPanel Spacing="16" Margin="0,0,8,0">
-          <controls:PageHeader Eyebrow="TRACK HUB · DATA GUIDE" Title="{Binding Header}"
+          <controls:PageHeader Title="What the plans still need"
                                Help="Everything the race plans and the ERS plans rest on at this track, measured from the sessions saved to the hub and every recording here not saved to it, and the runs still to drive to measure the rest. Save the sessions that filled it in: what they measured stays after their recordings are deleted." />
 
           <TextBlock Classes="body" Text="Reading every session at this track…" IsVisible="{Binding GuideLoading}" />
@@ -342,14 +344,14 @@
           </Border>
 
           <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
-            <TextBlock Classes="label strong" Text="RACE STRATEGY DATA GUIDE" FontSize="14" VerticalAlignment="Center" />
+            <TextBlock Classes="section" Text="Race strategy data guide" VerticalAlignment="Center" />
             <controls:HelpTip Width="18" Height="18"
                               Text="What the race plans rest on at this track: each compound's pace and degradation, the fuel effect, the tyre cliff and the pit stop. Each card's tooltip says what is recorded, what to do and why it matters." />
           </StackPanel>
           <views:DataGuidePanel DataContext="{Binding StrategyGuide}" />
 
           <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
-            <TextBlock Classes="label strong" Text="ENERGY DATA GUIDE" FontSize="14" VerticalAlignment="Center" />
+            <TextBlock Classes="section" Text="Energy data guide" VerticalAlignment="Center" />
             <controls:HelpTip Width="18" Height="18"
                               Text="What the car model and the ERS plans rest on at this track, measured from every session here, and what to drive in practice and qualifying to measure the rest. Each card's tooltip says what is recorded, what to do and why it matters." />
           </StackPanel>

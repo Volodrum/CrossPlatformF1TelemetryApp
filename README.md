@@ -1,6 +1,6 @@
 # F1 Telemetry (cross-platform)
 
-Desktop telemetry app for **EA SPORTS F1 25**. It has two telemetry modes: **F1 25** (UDP format `2025`) and **F1 26** (the 2026 Season Pack, UDP format `2026`). It records sessions, calculates strategy (tyre wear, fuel, fuel-corrected tyre degradation, pit-stop loss), compares two races run on different strategies, plots lap telemetry, draws circuit maps, and shows click-through HUD overlays over the game.
+Desktop telemetry app for **EA SPORTS F1 25**. It has two telemetry modes: **F1 25** (UDP format `2025`) and **F1 26** (the 2026 Season Pack, UDP format `2026`). It records sessions, calculates strategy (tyre wear, fuel, fuel-corrected tyre degradation, pit-stop loss), plans race strategy and ERS use per track, plots lap telemetry, draws circuit maps, and shows click-through HUD overlays over the game.
 
 It is a rewrite of the Electron + React + DuckDB app on **.NET 10 + Avalonia 12**, and runs on Windows, macOS and Linux.
 
@@ -40,7 +40,7 @@ It is a rewrite of the Electron + React + DuckDB app on **.NET 10 + Avalonia 12*
           ▼
  DuckDbTelemetryStore (single writer queue, batched appender)
           │
- SessionAnalysisService → LapClassifier + StintAnalyzer + RaceComparison → Laps / Strategy (with position history) / Compare / Lap detail views
+ SessionAnalysisService → LapClassifier + StintAnalyzer → Laps / Strategy (with position history) / Lap detail views
           ├─ CompoundLibraryBuilder → StrategyPlanner → race plans (Strategy)
           ├─ EnergyAnalyzer + ErsModelBuilder → ErsOptimizer → Energy tab, ERS plan overlay
           └─ SetupLibrary → Setups
@@ -51,7 +51,7 @@ It is a rewrite of the Electron + React + DuckDB app on **.NET 10 + Avalonia 12*
 | Project | Responsibility | Depends on |
 |---|---|---|
 | `F1Telemetry.Protocol` | Zero-dependency UDP parser. `FormatLayout` holds every difference between the 2025 and 2026 formats | – |
-| `F1Telemetry.Core` | Domain models, `SessionEngine`, strategy calculators, `LapClassifier`, `StintAnalyzer`, `PaceModel`, `PitStopAnalyzer`, `RaceComparison`, `CompoundLibraryBuilder`, `StrategyPlanner`, `RecordingCoordinator`, energy analysis and ERS plans (`EnergyAnalyzer`, `ErsModelBuilder`, `LapSimulator`, `ErsOptimizer`), the setup library (`SetupLibrary`, `.f1setups` files), overlay layout maths (`CentreSnap`, `ScreenClamp`), track maps (`assets/track_maps/*_coords.json` from the original dashboard, with `.srtt` fallback) | Protocol |
+| `F1Telemetry.Core` | Domain models, `SessionEngine`, strategy calculators, `LapClassifier`, `StintAnalyzer`, `PaceModel`, `PitStopAnalyzer`, `CompoundLibraryBuilder`, `StrategyPlanner`, `RecordingCoordinator`, energy analysis and ERS plans (`EnergyAnalyzer`, `ErsModelBuilder`, `LapSimulator`, `ErsOptimizer`), the setup library (`SetupLibrary`, `.f1setups` files), overlay layout maths (`CentreSnap`, `ScreenClamp`), track maps (`assets/track_maps/*_coords.json` from the original dashboard, with `.srtt` fallback) | Protocol |
 | `F1Telemetry.Simulation` | Spec-exact `PacketWriter` and a physics-lite `SessionSimulator` (speed profile from track curvature, fuel, wear, pit stop, AI cars) | Core |
 | `F1Telemetry.Ingest` | Packet sources (UDP, replay, simulator), `.f1rec` capture format, `TelemetryPipeline` | Core, Simulation |
 | `F1Telemetry.Storage` | DuckDB schema and migrations, batched writer, analytics queries | Core |
@@ -179,7 +179,7 @@ dotnet run --project src/F1Telemetry.App
 dotnet run --project src/F1Telemetry.App -- --mode f1-26 --source demo --record
 ```
 
-Other switches: `--mode f1-25|f1-26`, `--source udp|demo|replay=<file>`, `--record`, `--tab live|laps|lapdetail|strategy|energy|compare|comparelaps|setups|overlays|settings` (`settings` opens the settings page), `--select-latest`, `--lap <n>`, `--preview-overlays` (opens the Overlays page with the preview on), and `--exit-after <s>` for smoke tests.
+Other switches: `--mode f1-25|f1-26`, `--source udp|demo|replay=<file>`, `--record`, `--tab live|laps|lapdetail|strategy|energy|setups|overlays|settings` (`settings` opens the settings page), `--select-latest`, `--lap <n>`, `--preview-overlays` (opens the Overlays page with the preview on), and `--exit-after <s>` for smoke tests.
 
 Start and stop a recording with the button in the toolbar or <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>S</kbd>; Settings → **CONTROLS** rebinds every hotkey and can add a controller or wheel button. Delete a recording with the bin button above the recordings list.
 
@@ -271,9 +271,9 @@ The UI implements the "F1 Telemetry Design Template": a dark, high-contrast race
 - **Tokens:** `src/F1Telemetry.App/Theme/Tokens.axaml` holds colours, fonts and radii. `ViewModels/Palette.cs` mirrors the status colours for code. On the panel background, live values reach 17.3:1 contrast, secondary text 11.4:1, labels 6.3:1 and every status colour at least 6:1.
 - **Type:** JetBrains Mono for every number, Chakra Petch for labels and headings, IBM Plex Sans for body text. All three are embedded (`Assets/Fonts`, SIL OFL). Numbers are 18 px or larger, and each overlay has one headline number of 56 px or larger.
 - **Status is never colour alone:** filled purple = session best, filled green = faster, amber outline = slower, filled red = warning. Deltas carry ▲/▼ and compounds carry a letter (`CompoundBadge`). The shared `Chip` model and template (`App.axaml`) render the same way on overlays, the laps table and lap detail.
-- **Navigation:** a rail on the left, top to bottom in the order you use it. At the top, the **GAME** the app is set up for (see *Games* below). Then review: **SESSION** (one recording) and **COMPARE** (**RACES**: race vs race; **LAPS**: any lap against any lap on the same track). Prepare: **HUB** (per track: **SESSIONS** saved and not, the hub's **STRATEGY**, **FUEL** and **ENERGY** plans, and the **SETUPS** library) and **OVERLAYS** (the HUD over the game). **SETTINGS** (**CONTROLS**, **TELEMETRY & STRATEGY**, **DATA** and **UPDATES**) sits at the foot of the rail. Only SESSION follows the recordings sidebar, and only SESSION shows it. It has three tabs: **LAPS** (click a lap to open its telemetry in place; ← ALL LAPS goes back), **STRATEGY** (pages **THIS SESSION**, **RACE PLANS** and **DATA GUIDE**) and **ENERGY** (pages SESSION, ERS PLAN and CAR MODEL). Starting a recording never changes the page.
+- **Navigation:** a rail on the left, top to bottom in the order you use it. At the top, the **GAME** the app is set up for (see *Games* below). Then review: **SESSION** (one recording). Prepare: **HUB** (per track: **SESSIONS** saved and not, the hub's **STRATEGY**, **FUEL** and **ENERGY** plans, and the **SETUPS** library) and **OVERLAYS** (the HUD over the game). **SETTINGS** (**CONTROLS**, **TELEMETRY & STRATEGY**, **DATA** and **UPDATES**) sits at the foot of the rail. Only SESSION follows the recordings sidebar, and only SESSION shows it. It has three tabs: **LAPS** (click a lap to open its telemetry in place; ← ALL LAPS goes back), **STRATEGY** (pages **THIS SESSION**, **RACE PLANS** and **DATA GUIDE**) and **ENERGY** (pages SESSION, ERS PLAN and CAR MODEL). Starting a recording never changes the page.
 - **Games:** everything that differs between games hangs off one entry in `GameCatalog` (`Core/Games`): its name, its telemetry modes (for F1 the toolbar's F1 25 / F1 26 switch) and the features its telemetry carries (`GameFeatures`: tyre compounds, ERS, setups, a timing feed, damage, a forecast). Pages and tabs built on a feature show only for games that have it, and the recordings sidebar lists the current game's recordings. F1 25 is supported; Le Mans Ultimate and Assetto Corsa Competizione are listed in the rail's game picker as planned. Adding one means its catalog entry, a packet source and an engine for its telemetry (`TelemetryRuntime.Game` is where they plug in), not changes to each page.
-- **Pages:** every page opens with the same header: a context line, the title, and the page's own switches on the right. Explanations sit behind an ⓘ next to the context line (tooltip) instead of taking page space. Every comparison picks its two sides in the same A / B bar (`CompareBar`), with each side's tag in its trace colour.
+- **Pages:** every page opens with the same header: the title, and the page's own switches on the right. A page whose tab or picker doesn't already name it adds a context line above the title. Explanations sit behind an ⓘ next to the title (tooltip) instead of taking page space. Each page leads with its answer: the hub's best race plan sits lifted out of the ranked list with its race time large, the FUEL page opens on the race and qualifying fuel (the kinds of lap not driven yet fade back), and a stint with too few clean laps says so instead of showing an empty chart. Sections inside a page have sentence-case titles; the capitals are kept for table columns and readouts. Toolbars sit above the list they act on (the hub's sessions, the setup library), and a panel with nothing to show says what goes there (no recordings yet, no setup picked). In the toolbar, solid red means a recording is running: idle, START RECORDING is a quiet button with a red dot, and only STOP RECORDING is filled red. Every comparison picks its two sides in the same A / B bar (`CompareBar`), with each side's tag in its trace colour.
 - **Controls:** `Theme/Controls.axaml` defines the primary and secondary buttons, the navigation rail, the segmented mode toggle, section and segment tabs, card lists and text roles (`label`, `h1`, `data-xl`…`data-s`). Strokes are 2 px or thicker and targets 44 px or larger.
 - **ERS deploy modes:** one blue ramp, lighter for more power (None `#3A404C`, Medium `#1F6FB2`, Hotlap `#4DB5FF`, Overtake `#B5E2FF`), always with the mode letter N/M/H/O. It is kept apart from the status colours, so a mode never reads as good or bad.
 - **Charts and map:** panel background, JetBrains Mono ticks, 3 px traces and a dashed grey best-lap reference. The map draws the tarmac at its true width (at least 6 px) between 1 px track limits, with a thin 2.5 px green/amber/red input ribbon, a thin grey comparison lap and a small car marker. Zoom (up to 60×) moves the points apart but keeps every line's on-screen width, so the lines of different laps separate instead of growing fatter.
@@ -281,11 +281,6 @@ The UI implements the "F1 Telemetry Design Template": a dark, high-contrast race
 | Laps | Lap detail | Strategy |
 |---|---|---|
 | ![Laps](docs/screenshots/02-laps.png) | ![Lap detail](docs/screenshots/03-lap-detail.png) | ![Strategy](docs/screenshots/11-strategy-two-stops.png) |
-
-| Race vs race | Gap and pace charts |
-|---|---|
-| ![Race vs race](docs/screenshots/09-compare.png) | ![Gap and pace charts](docs/screenshots/10-compare-charts.png) |
-
 ![HUD overlays](docs/screenshots/07-overlays.png)
 
 ![Timing tower, sector box and damage page](docs/screenshots/08-hud-overlays.png)
@@ -299,12 +294,6 @@ The UI implements the "F1 Telemetry Design Template": a dark, high-contrast race
 Within one stint the two effects can't be told apart, because fuel falls in step with tyre age. When a compound is run in two stints (Medium → Hard → Medium, say), the same tyre age comes round again with less fuel, and the fuel effect is **measured** from the race. Otherwise the app uses **0.03 s/kg**, the usual F1 figure (`StrategyOptions.FuelEffectSecondsPerKg`). The Strategy tab says which one it used.
 
 **Pit-stop loss.** Each stop costs its in-lap plus out-lap minus what those two laps would have been as clean laps: the in-lap on the old tyres, the out-lap on the new ones, predicted from each stint's fit (or the median of the clean laps either side when a stint is too short to fit). The game's pit-lane timer (time in the lane, time stationary) is recorded per stop since v0.2.0. A stop made under a safety car or a virtual safety car is measured against the laps run behind it instead (see the race plans' pit-stop loss below), and a set fitted while the race is stopped by a red flag is no stop at all.
-
-**Race vs race (COMPARE tab).** Pick two recordings of the same track, for example the same race run on a one-stop and a two-stop strategy. You get:
-
-- the lap-by-lap **gap** between them, with every pit stop marked;
-- **fuel-corrected lap times** for both races: each clean lap is a mark (race A blue rings, race B orange dots), each stint's tyre-wear trend a line labelled with its wear in s/lap. Under the plot, a strategy timeline per race shares the lap axis: every stint is a bar in its compound colour, and each stop is a PIT chip with a dotted line rising from it through the plot. Position lap by lap uses the same race colours;
-- **where the time went:** the total gap split into pit stops, tyre wear, fuel load, base pace (compound and driving) and a remainder for the start, traffic and mistakes. Each lap is split into the fitted model plus what it doesn't explain, so the five parts add up to the total gap exactly. Both races use the same fuel effect.
 
 The fits need a few clean laps per stint: with only two or three, wear rates are noisy.
 
@@ -383,7 +372,7 @@ The game resets its per-lap harvest and deploy counters at the line, but not alw
 
 ### Energy data guide
 
-The energy tab's **DATA GUIDE** page, also under the hub's ERS plan, is the energy counterpart of the strategy data guide. `EnergyGuideBuilder` builds it from the track's car model and the laps the plans are built on. It shows what is measured and what to drive next:
+The energy tab's **DATA GUIDE** page, also on the hub's **DATA GUIDE** page, is the energy counterpart of the strategy data guide. `EnergyGuideBuilder` builds it from the track's car model and the laps the plans are built on. It shows what is measured and what to drive next:
 
 | Item | Measured when | Run |
 |---|---|---|
@@ -472,7 +461,7 @@ The **OVERLAYS** page has one line per overlay: SHOW (Always, Session, Never), S
 - Each lap also keeps the safety car that was out on it, apart from its type, so a pit stop under a safety car is known as one (a pit lap's type is PIT). Recordings made before this treat such a stop as a green one until they are rebuilt with `f1tel reimport` (if they have a raw capture).
 - In practice, qualifying and time trial a lap holds only the lap itself. There the game keeps the lap number after a run that ends in the pits: the abandoned lap, the in-lap, the garage and the next out-lap carried the number of the flying lap that followed, so that lap's trajectory and charts showed two or three laps on top of each other. The car crosses the line without the number moving on (in the pit lane, and again at the end of the out-lap), and only the stretch after the last crossing is the lap; the rest, and the first out-lap before the line, is kept on lap 0, which is no lap (`LapRestarts`). Races count every crossing and are unchanged. Recordings made before this are corrected once when the app starts.
 - Packets with session UID 0 (sent while the game leaves a session for the menus) are ignored. They used to look like a session change and back, which auto-split the recording into an extra, empty one.
-- Lap charts plot against elapsed lap time (m:ss) by default, or against lap distance (X AXIS picker in Lap detail). The position chart uses session time. A plain mouse wheel scrolls the page; dragging and Ctrl + wheel zoom only move along the x axis (the value axis is locked), and the view stays within the recorded lap.
+- Lap charts plot against elapsed lap time (m:ss) by default, or against lap distance (X AXIS picker in Lap detail, beside the chart tabs). The position chart uses session time. A plain mouse wheel scrolls the page; dragging and Ctrl + wheel zoom only move along the x axis (the value axis is locked), and the view stays within the recorded lap.
 - Lap detail's charts move together (`ChartSync`): zoom or pan one and every chart, on every tab, shows the same stretch of the lap; the pointer shows as a cursor line on all of them, with the x value on the axis and each trace's value there. They share one plot area, so the cursor lines up down the page. A new lap, comparison or x axis shows the whole lap again.
 - Lap detail shows the S1/S2/S3 split as a strip above full-width chart tabs; the track map has its own **TRAJECTORY** tab.
 - Lap detail compares the opened lap with **any lap**: another lap of the same session or a lap from any other recording on the same track (defaults to the session best). The comparison adds a dashed reference trace, a running time-delta chart and sector deltas.

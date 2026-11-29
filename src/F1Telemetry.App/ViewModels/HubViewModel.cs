@@ -248,7 +248,7 @@ public sealed partial class HubViewModel : ObservableObject
     /// <summary>The selected track's outline, under the ERS plan on the energy page.</summary>
     [ObservableProperty] public partial F1Telemetry.Core.Tracks.TrackOutline? Outline { get; set; }
 
-    /// <summary>The energy data guide of the selected track, under its ERS plan.</summary>
+    /// <summary>The energy data guide of the selected track, on the guide page.</summary>
     public DataGuideViewModel EnergyGuide { get; } = new();
 
     /// <summary>The race strategy data guide of the selected track, on the guide page.</summary>
@@ -518,8 +518,6 @@ public sealed partial class HubViewModel : ObservableObject
                     var (inputs, unavailable) = await _runtime.Hub.PlanInputsAsync(track.Format, track.TrackId, model);
                     EnergyNote = $"Car model from {Count(model.PowerLaps, "lap")} with engine power at this track (the hub's and every unsaved recording's).";
                     await EnergyPlan.SetSessionAsync(inputs, unavailable);
-                    var guide = await Task.Run(() => EnergyGuideBuilder.Build(model, inputs?.Race, inputs?.Qualifying));
-                    EnergyGuide.Load(guide, EnergyViewModel.ScoreText(guide, track.Name), EnergyViewModel.AllMeasured);
                     break;
 
                 case HubPage.Setups:

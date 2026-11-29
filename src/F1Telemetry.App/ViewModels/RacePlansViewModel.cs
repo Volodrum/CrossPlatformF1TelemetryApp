@@ -90,6 +90,9 @@ public sealed record PlanStopViewModel(PlannedStop Stop)
 public sealed record PlanRowViewModel(int Rank, RacePlan Plan, IReadOnlyList<PlanSegmentViewModel> Segments, IBrush RankBrush)
 {
     public string RankText => $"#{Rank}";
+
+    /// <summary>The plan to run: drawn as the page's answer, above the others.</summary>
+    public bool IsBest => Rank == 1;
     public string StopsText => Plan.StopCount == 1 ? "1 STOP" : $"{Plan.StopCount} STOPS";
     public string Mix => string.Join(" → ", Plan.Stints.Select(s => $"{Palette.CompoundLetter(s.Compound)}{s.Laps}{(s.StartWear > 0 ? $" ({s.StartWear:0} %)" : "")}"));
     public string Time => RaceTime(Plan.RaceSeconds);

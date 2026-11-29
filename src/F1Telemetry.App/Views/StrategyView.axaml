@@ -7,7 +7,7 @@
              x:DataType="vm:SessionViewModel">
   <!-- Design: Strategy.dc.html -->
   <DockPanel Margin="0,16,0,0">
-    <controls:PageHeader DockPanel.Dock="Top" Eyebrow="RACE STRATEGY" Title="{Binding Header}" Margin="0,0,8,12"
+    <controls:PageHeader DockPanel.Dock="Top" Title="{Binding Header}" Margin="0,0,8,12"
                          Help="THIS SESSION: what happened. Stints come from the game's tyre history; pit, safety-car and out-laps are excluded from every average. Pick a stint to see its tyre life, degradation and fuel. RACE PLANS: what to do in the race, from every recording at this track. DATA GUIDE: what those plans rest on, and what to drive in practice, qualifying and the race to measure the rest." />
 
     <!-- Pages: the session as it went, the plans for the race, and how to feed the plans -->
@@ -57,7 +57,7 @@
               <!-- Tyre life -->
               <Border Classes="panel" Padding="18">
                 <StackPanel Spacing="14">
-                  <TextBlock Classes="label strong" Text="TYRE LIFE" FontSize="14" />
+                  <TextBlock Classes="section" Text="Tyre life" />
                   <StackPanel Orientation="Horizontal" Spacing="10" Background="Transparent" ToolTip.Tip="{Binding LifespanNote}">
                     <TextBlock Classes="data-xl" Text="{Binding Lifespan}" />
                     <TextBlock Classes="unit" Text="LAPS · FRESH SET" FontSize="17" VerticalAlignment="Bottom" Margin="0,0,0,8" />
@@ -94,12 +94,19 @@
               <!-- Pace degradation -->
               <Border Grid.Column="1" Classes="panel" Padding="18">
                 <StackPanel Spacing="14">
-                  <TextBlock Classes="label strong" Text="TYRE DEGRADATION" FontSize="14" />
-                  <StackPanel Orientation="Horizontal" Spacing="10" Background="Transparent" ToolTip.Tip="{Binding PaceTip}">
+                  <TextBlock Classes="section" Text="Tyre degradation" />
+                  <StackPanel Orientation="Horizontal" Spacing="10" Background="Transparent" ToolTip.Tip="{Binding PaceTip}" IsVisible="{Binding HasPace}">
                     <TextBlock Classes="data-xl" Text="{Binding Pace}" Foreground="{Binding PaceBrush}" />
                     <TextBlock Classes="unit" Text="S / LAP" FontSize="17" VerticalAlignment="Bottom" Margin="0,0,0,8" />
                   </StackPanel>
-                  <ItemsControl ItemsSource="{Binding Bars}" Height="130">
+                  <!-- Too few clean laps: say what is missing instead of a dash and a lone bar -->
+                  <Border Classes="raised" IsVisible="{Binding !HasPace}">
+                    <StackPanel Spacing="4">
+                      <TextBlock Classes="h2" FontSize="15" Text="Not enough clean laps yet" />
+                      <TextBlock Classes="body" FontSize="13" Text="The degradation needs 2 clean laps or more in the stint. Pit, safety-car and out-laps don't count." />
+                    </StackPanel>
+                  </Border>
+                  <ItemsControl ItemsSource="{Binding Bars}" Height="130" IsVisible="{Binding HasPace}">
                     <ItemsControl.ItemsPanel>
                       <ItemsPanelTemplate>
                         <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Bottom" />
@@ -127,14 +134,24 @@
                 </StackPanel>
               </Border>
 
-              <!-- Fuel -->
+              <!-- Fuel: the stint's burn, and what a given number of laps at that burn needs -->
               <Border Grid.Column="2" Classes="panel" Padding="18">
                 <StackPanel Spacing="14">
-                  <TextBlock Classes="label strong" Text="FUEL" FontSize="14" />
+                  <TextBlock Classes="section" Text="Fuel" />
                   <StackPanel Orientation="Horizontal" Spacing="10" Background="Transparent" ToolTip.Tip="{Binding FuelNote}">
                     <TextBlock Classes="data-xl" Text="{Binding Fuel}" />
                     <TextBlock Classes="unit" Text="KG / LAP" FontSize="17" VerticalAlignment="Bottom" Margin="0,0,0,8" />
                   </StackPanel>
+                  <Border Classes="raised" Padding="12" DataContext="{Binding $parent[views:StrategyView].((vm:SessionViewModel)DataContext), FallbackValue={x:Null}}"
+                          x:DataType="vm:SessionViewModel"
+                          ToolTip.Tip="Fuel to carry for that many laps at this stint's burn.">
+                    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="8">
+                      <TextBlock Classes="h2" FontSize="15" Text="Laps" VerticalAlignment="Center" />
+                      <NumericUpDown Grid.Column="1" Value="{Binding TargetLaps}" Minimum="1" Maximum="100" Increment="1" FormatString="0" Width="140" />
+                      <TextBlock Grid.Row="1" Classes="data-l" Text="{Binding FuelForTarget}" Foreground="#FFD12E" />
+                      <TextBlock Grid.Row="1" Grid.Column="1" Classes="unit" Text="KG TO ADD" VerticalAlignment="Center" HorizontalAlignment="Right" />
+                    </Grid>
+                  </Border>
                 </StackPanel>
               </Border>
             </Grid>
@@ -145,7 +162,10 @@
       <!-- Pit stops: in-lap + out-lap against what each would have been as a clean lap -->
       <Border Classes="panel" Padding="18" IsVisible="{Binding HasPitStops}">
         <StackPanel Spacing="12">
-          <TextBlock Classes="label strong" Text="PIT STOPS · TIME LOST ON THE IN-LAP AND OUT-LAP" />
+          <StackPanel Spacing="2">
+            <TextBlock Classes="section" Text="Pit stops" />
+            <TextBlock Classes="body" FontSize="13" Text="Time lost on the in-lap and out-lap against clean laps." />
+          </StackPanel>
           <ItemsControl ItemsSource="{Binding PitStops}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:PitStopRowViewModel">
@@ -169,19 +189,6 @@
       <!-- Position history (was its own tab) -->
       <Border Classes="panel" Padding="0" Height="260" IsVisible="{Binding PositionChart, Converter={x:Static ObjectConverters.IsNotNull}}">
         <controls:TelemetryPlot Model="{Binding PositionChart}" />
-      </Border>
-
-      <!-- Fuel load calculator (session-level: uses the selected stint's rate) -->
-      <Border Classes="panel" HorizontalAlignment="Left" MinWidth="460" Padding="18">
-        <StackPanel Spacing="12">
-          <TextBlock Classes="label strong" Text="FUEL LOAD CALCULATOR · SELECTED STINT RATE" />
-          <StackPanel Orientation="Horizontal" Spacing="16">
-            <TextBlock Classes="h2" Text="Target laps" VerticalAlignment="Center" />
-            <NumericUpDown Value="{Binding TargetLaps}" Minimum="1" Maximum="100" Increment="1" FormatString="0" Width="140" />
-            <TextBlock Classes="data-l" Text="{Binding FuelForTarget}" Foreground="#FFD12E" VerticalAlignment="Center" />
-            <TextBlock Classes="unit" Text="KG TO ADD" VerticalAlignment="Center" />
-          </StackPanel>
-        </StackPanel>
       </Border>
 
     </StackPanel>
@@ -249,7 +256,7 @@
                  IsVisible="{Binding NextGuide, Converter={x:Static ObjectConverters.IsNull}}" />
 
       <StackPanel Spacing="8" IsVisible="{Binding HasGuide}">
-        <TextBlock Classes="label strong" Text="IN PRACTICE" />
+        <TextBlock Classes="section" Text="In practice" />
         <ItemsControl ItemsSource="{Binding PracticeGuide}" ItemTemplate="{StaticResource GuideCard}">
           <ItemsControl.ItemsPanel>
             <ItemsPanelTemplate>
@@ -257,7 +264,7 @@
             </ItemsPanelTemplate>
           </ItemsControl.ItemsPanel>
         </ItemsControl>
-        <TextBlock Classes="label strong" Text="IN THE RACE" />
+        <TextBlock Classes="section" Text="In the race" Margin="0,8,0,0" />
         <ItemsControl ItemsSource="{Binding RaceGuide}" ItemTemplate="{StaticResource GuideCard}">
           <ItemsControl.ItemsPanel>
             <ItemsPanelTemplate>

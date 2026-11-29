@@ -64,7 +64,7 @@ public sealed class SessionAnalysisService(ITelemetryStore store, StrategyOption
         return StintAnalyzer.Analyze(classifiedLaps, aggregates, wear, recording.SessionType, options);
     }
 
-    /// <summary>Everything <see cref="RaceComparison"/> needs about one recording; null when it has no laps.</summary>
+    /// <summary>Everything the strategy, fuel and hub analyses need about one recording; null when it has no laps.</summary>
     public async Task<RaceInput?> LoadRaceAsync(RecordingInfo recording, CancellationToken ct = default)
     {
         var finished = recording.EndTime is not null;
@@ -102,8 +102,6 @@ public sealed class SessionAnalysisService(ITelemetryStore store, StrategyOption
         _finishedLaps.TryRemove(recordingId, out _);
         _finished.TryRemove(recordingId, out _);
     }
-
-    public double DefaultFuelEffect => (options ?? new StrategyOptions()).FuelEffectSecondsPerKg;
 
     /// <summary>
     /// Every session at a track in one game format: each recording (with its copy in the track hub when it was saved),
@@ -232,11 +230,4 @@ public sealed class SessionAnalysisService(ITelemetryStore store, StrategyOption
 
     /// <summary>The fuel these sessions burn, by what each run was driven as (see <see cref="FuelModelBuilder"/>).</summary>
     public FuelModel BuildFuelModel(IReadOnlyList<RaceInput> sessions, int raceLength = 0) => FuelModelBuilder.Build(sessions, raceLength, options);
-
-    public async Task<RaceComparisonResult?> CompareAsync(RecordingInfo a, RecordingInfo b, CancellationToken ct = default)
-    {
-        var raceA = await LoadRaceAsync(a, ct);
-        var raceB = await LoadRaceAsync(b, ct);
-        return raceA is null || raceB is null ? null : RaceComparison.Compare(raceA, raceB, DefaultFuelEffect);
-    }
 }

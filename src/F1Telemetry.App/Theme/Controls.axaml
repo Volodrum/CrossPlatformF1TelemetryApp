@@ -107,18 +107,22 @@
         </Style>
       </ControlTheme>
 
-      <!-- Page header: context line (+ ⓘ) over the title; the page's own tools on the right. -->
+      <!--
+        Page header: an optional context line over the title, the ⓘ beside the title, the page's own tools on the right.
+        Pages whose tab or picker already names them leave the context line out.
+      -->
       <ControlTheme x:Key="{x:Type c:PageHeader}" TargetType="c:PageHeader">
         <Setter Property="Margin" Value="0,0,0,12" />
         <Setter Property="Template">
           <ControlTemplate>
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
               <StackPanel Spacing="4" VerticalAlignment="Bottom">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <TextBlock Classes="label" Text="{TemplateBinding Eyebrow}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                  <c:HelpTip Text="{TemplateBinding Help}" Width="18" Height="18" />
+                <TextBlock Classes="label" Text="{TemplateBinding Eyebrow}" TextTrimming="CharacterEllipsis"
+                           IsVisible="{TemplateBinding Eyebrow, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <TextBlock Classes="h1" Text="{TemplateBinding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                  <c:HelpTip Text="{TemplateBinding Help}" Width="20" Height="20" VerticalAlignment="Center" Margin="0,4,0,0" />
                 </StackPanel>
-                <TextBlock Classes="h1" Text="{TemplateBinding Title}" TextTrimming="CharacterEllipsis" />
               </StackPanel>
               <ContentPresenter Name="PART_ContentPresenter" Grid.Column="1" Content="{TemplateBinding Content}"
                                 ContentTemplate="{TemplateBinding ContentTemplate}" VerticalAlignment="Bottom" />
@@ -433,6 +437,16 @@
     <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
     <Setter Property="FontSize" Value="17" />
     <Setter Property="FontWeight" Value="Bold" />
+  </Style>
+  <!--
+    Section title inside a page (session and hub pages): sentence case, so the one big number under it leads and the
+    caps labels stay for table columns and the timing-screen readouts.
+  -->
+  <Style Selector="TextBlock.section">
+    <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
+    <Setter Property="FontSize" Value="18" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{StaticResource TextHiBrush}" />
   </Style>
   <Style Selector="TextBlock.body">
     <Setter Property="FontFamily" Value="{StaticResource BodyFont}" />

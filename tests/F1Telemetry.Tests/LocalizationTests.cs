@@ -53,8 +53,8 @@ public sealed partial class LocalizationTests
     public void Labels_built_of_parts_are_translated_part_by_part() => InUkrainian(() =>
     {
         Assert.Equal("Monza · Гонка · 12 кіл", Loc.T("Monza · Race · 12 laps"));
-        Assert.Equal("Обидві гонки пройшли 12 кіл. Вплив пального 0.027 с/кг, типове значення F1.",
-            Loc.T("After 12 laps both races completed. Fuel effect 0.027 s/kg, typical F1 value."));
+        Assert.Equal("Жоден план із не більше ніж 2 піт-стопами не тримає кожен комплект у межах ресурсу на 12 кіл з доступними комплектами (Soft і Medium).",
+            Loc.T("No plan with up to 2 stops keeps every set within its tyre life over 12 laps with the sets available (soft and medium)."));
     });
 
     [Fact]

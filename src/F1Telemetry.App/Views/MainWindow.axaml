@@ -37,7 +37,23 @@
         </StackPanel>
 
         <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto" ColumnSpacing="20" VerticalAlignment="Center">
-          <Button Theme="{StaticResource PrimaryButton}" Content="{Binding RecordButtonText}" Command="{Binding ToggleRecordingCommand}" MinWidth="200" />
+          <!-- Solid red only while recording, so red always means "recording now"; idle, it is a quiet button with a red dot -->
+          <Panel>
+            <Button Theme="{StaticResource SecondaryButton}" Command="{Binding ToggleRecordingCommand}" MinWidth="200" IsVisible="{Binding !IsRecording}"
+                    ToolTip.Tip="Start recording this session. Its start/stop hotkey is in Settings.">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <Ellipse Width="12" Height="12" Fill="{StaticResource BrandBrush}" VerticalAlignment="Center" />
+                <TextBlock Text="START RECORDING" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Theme="{StaticResource PrimaryButton}" Command="{Binding ToggleRecordingCommand}" MinWidth="200" IsVisible="{Binding IsRecording}"
+                    ToolTip.Tip="Stop and save the recording">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <Border Width="11" Height="11" CornerRadius="2" Background="White" VerticalAlignment="Center" />
+                <TextBlock Text="STOP RECORDING" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </Panel>
 
           <!-- Telemetry mode of the current game (F1: must match the game's Settings → Telemetry → UDP Format).
                Hidden for a game with nothing to choose. -->
@@ -176,14 +192,6 @@
             <TextBlock Text="SESSION" HorizontalAlignment="Center" />
           </StackPanel>
         </Button>
-        <Button Theme="{StaticResource RailButton}" Classes.selected="{Binding IsCompareActive}"
-                Command="{Binding NavigateCommand}" CommandParameter="{x:Static vm:MainSection.Compare}"
-                ToolTip.Tip="Race vs race: two recordings of the same track" AutomationProperties.Name="Compare">
-          <StackPanel Spacing="6">
-            <PathIcon Width="24" Height="24" HorizontalAlignment="Center" Data="M21,9L17,5V8H10V10H17V13M7,11L3,15L7,19V16H14V14H7V11Z" />
-            <TextBlock Text="COMPARE" HorizontalAlignment="Center" />
-          </StackPanel>
-        </Button>
         <Border Classes="divider" Margin="18,4" />
         <Button Theme="{StaticResource RailButton}" Classes.selected="{Binding IsSetupsActive}" IsVisible="{Binding HasSetups}"
                 Command="{Binding NavigateCommand}" CommandParameter="{x:Static vm:MainSection.Setups}"
@@ -212,7 +220,7 @@
             IsVisible="{Binding IsSessionActive}">
       <DockPanel Margin="16,20">
         <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="0,0,0,12">
-          <TextBlock Classes="label strong" Text="RECORDINGS" LetterSpacing="2" VerticalAlignment="Center" />
+          <TextBlock Classes="section" Text="Recordings" VerticalAlignment="Center" />
           <Button Grid.Column="1" Theme="{StaticResource SecondaryButton}" Padding="0" Width="44" Command="{Binding RefreshRecordingsCommand}"
                   ToolTip.Tip="Refresh recordings" AutomationProperties.Name="Refresh recordings">
             <PathIcon Width="18" Height="18" Foreground="{StaticResource TextMidBrush}"
@@ -242,6 +250,13 @@
           </StackPanel>
         </Border>
 
+        <!-- Nothing recorded yet for this game: say how a recording gets here -->
+        <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="2,4,2,0" IsVisible="{Binding !Recordings.Count}">
+          <TextBlock Classes="h2" FontSize="15" Text="No recordings yet" />
+          <TextBlock Classes="body" FontSize="13"
+                     Text="Press START RECORDING, then drive: each session you record shows up here, with its laps, strategy and energy." />
+        </StackPanel>
+
         <ListBox Classes="cards" ItemsSource="{Binding Recordings}" SelectedItem="{Binding SelectedRecording}">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:RecordingItemViewModel">
@@ -264,7 +279,7 @@
     <!-- Main area: the rail's section, or the settings page (opened from the toolbar) in its place -->
     <Panel>
       <DockPanel Margin="20,12,20,16" IsVisible="{Binding IsSettingsOpen}">
-        <controls:PageHeader DockPanel.Dock="Top" Eyebrow="APP · CONTROLS, CONNECTION AND DATA" Title="Settings" Margin="0,4,0,0"
+        <controls:PageHeader DockPanel.Dock="Top" Title="Settings" Margin="0,4,0,0"
                              Help="Overlays are set up on their own page: OVERLAYS in the rail. The game is picked at the top of the rail.">
           <Button Theme="{StaticResource SecondaryButton}" Content="DONE" Command="{Binding CloseSettingsCommand}" MinWidth="120" ToolTip.Tip="Back (Esc)" />
         </controls:PageHeader>
@@ -289,16 +304,6 @@
         </TabItem>
         <TabItem Header="ENERGY" IsVisible="{Binding HasEnergy}">
           <views:EnergyView DataContext="{Binding Energy}" />
-        </TabItem>
-      </TabControl>
-
-      <!-- Compare: race vs race, or lap vs lap across recordings of a track. -->
-      <TabControl Classes="sections" SelectedIndex="{Binding CompareTabIndex}" Margin="20,12,20,16" IsVisible="{Binding IsCompareActive}">
-        <TabItem Header="RACES">
-          <views:CompareView DataContext="{Binding Compare}" />
-        </TabItem>
-        <TabItem Header="LAPS">
-          <views:LapDetailView DataContext="{Binding LapCompare}" />
         </TabItem>
       </TabControl>
 

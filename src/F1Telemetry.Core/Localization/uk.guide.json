@@ -1,6 +1,6 @@
 // Ukrainian: the energy data guide (EnergyGuideBuilder) and where it is shown.
 {
-  "ENERGY DATA GUIDE": "ПОСІБНИК ДАНИХ ЕНЕРГІЇ",
+  "Energy data guide": "Посібник даних енергії",
   "What the car model and the plans rest on here, and what to drive to measure the rest": "На чому тут стоять модель боліда й плани і що проїхати, щоб виміряти решту",
   "What the car model and the ERS plans rest on at this track, measured from every session here, and what to drive in practice and qualifying to measure the rest. Each card's tooltip says what is recorded, what to do and why it matters.": "На чому стоять модель боліда й плани ERS на цій трасі, виміряно за всіма тутешніми сесіями, і що проїхати в тренуванні та кваліфікації, щоб виміряти решту. Підказка кожної картки каже, що записано, що робити і чому це важливо.",
   "Next: {0}. {1}": "Далі: {0}. {1}",

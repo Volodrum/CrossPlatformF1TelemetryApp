@@ -175,7 +175,7 @@ if (!overlaysOnly)
 
 void CaptureMainWindow()
 {
-// Two finished 12-lap races at Monza for the compare tab: one stop against two.
+// Two finished 12-lap races at Monza for the strategy tab and its race plans: one stop against two.
 Seed(new SimulationOptions
 {
     Format = GameFormat.F1_26, Track = runtime.Tracks.ForTrackId(11), TrackId = 11, Laps = 12, PitLaps = [6], TickRateHz = 30, Seed = 11, SessionUid = 1001,
@@ -237,26 +237,6 @@ if (window.GetVisualDescendants().OfType<OverlaysView>().FirstOrDefault()?.GetVi
     Capture(window, "06b-overlay-options");
     overlaysScroll.Offset = default;
 }
-
-// Race vs race: the one-stop race as A, the two-stop race as B; the second shot scrolls down to the charts.
-vm.SelectedRecording = vm.Recordings.First(r => r.Description == "One stop");
-Pump(vm.Session.RefreshAsync(), 300);
-vm.SelectedTab = MainTab.Compare;
-Pump(vm.ActivateCompareAsync(), 800);
-vm.Compare.SelectedB = vm.Compare.RecordingsB.First(r => r.Description == "Two stops");
-Capture(window, "09-compare");
-if (window.GetVisualDescendants().OfType<CompareView>().FirstOrDefault()?.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault() is { } compareScroll)
-{
-    compareScroll.Offset = compareScroll.Offset.WithY(640);
-    Capture(window, "10-compare-charts");
-    compareScroll.Offset = compareScroll.Offset.WithY(10_000); // the stints under the pace chart
-    Capture(window, "10b-compare-stints");
-}
-
-// Lap vs lap: the one-stop race's best lap against the best lap of another recording at the track.
-vm.SelectedTab = MainTab.CompareLaps;
-Pump(vm.ActivateLapCompareAsync(), 1500);
-Capture(window, "17-compare-laps");
 
 vm.SelectedRecording = vm.Recordings.First(r => r.Description == "Two stops");
 Pump(vm.Session.RefreshAsync(), 300);
@@ -347,8 +327,8 @@ Capture(window, "28-hub-energy");
 if (window.GetVisualDescendants().OfType<HubView>().FirstOrDefault()?.GetVisualDescendants().OfType<ScrollViewer>()
         .FirstOrDefault(s => s.IsEffectivelyVisible) is { } hubScroll)
 {
-    hubScroll.Offset = hubScroll.Offset.WithY(10_000); // the energy data guide under the plan
-    Capture(window, "28b-hub-energy-guide");
+    hubScroll.Offset = hubScroll.Offset.WithY(10_000); // the deploy mode per zone under the plan
+    Capture(window, "28b-hub-energy-zones");
     hubScroll.Offset = default;
 }
 
@@ -369,6 +349,11 @@ vm.Setups.Rows[0].Favourite = true;
 Capture(window, "14-setups");
 
 vm.SelectedTab = MainTab.Laps;
+
+// Not recording: the toolbar's quiet START button (solid red is kept for a recording in progress).
+runtime.Recorder.Stop();
+Pump(runtime.Store.FlushAsync(), 600);
+Capture(window, "01-idle");
 }
 
 // Overlays in preview state, on the worst-case bright background used in the design's overlay board.
