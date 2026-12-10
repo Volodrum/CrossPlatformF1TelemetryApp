@@ -273,6 +273,40 @@ public sealed partial class TrackConditionsOverlayViewModel : OverlayViewModelBa
     [ObservableProperty] public partial string Weather { get; set; } = "WAITING FOR DATA";
     [ObservableProperty] public partial string SafetyCar { get; set; } = "";
     [ObservableProperty] public partial bool HasSafetyCar { get; set; }
+
+    /// <summary>Below this margin (seconds) the SC delta turns amber: one more push and it goes negative.</summary>
+    public const float SafetyCarDeltaWarning = 0.5f;
+
+    private byte _safetyCarStatus;
+
+    [ObservableProperty] public partial bool HasSafetyCarDelta { get; set; }
+    [ObservableProperty] public partial string SafetyCarDeltaLabel { get; set; } = "SC DELTA";
+    [ObservableProperty] public partial string SafetyCarDelta { get; set; } = "";
+    [ObservableProperty] public partial string SafetyCarDeltaHint { get; set; } = "";
+    [ObservableProperty] public partial IBrush SafetyCarDeltaBrush { get; set; } = Palette.TextHi;
+
+    /// <summary>
+    /// Live SC/VSC delta from the game (seconds; above zero is legal, below zero is too fast and risks a penalty).
+    /// Null hides the block: no safety car is out.
+    /// </summary>
+    public void UpdateSafetyCarDelta(float? seconds)
+    {
+        HasSafetyCarDelta = seconds is not null;
+        if (seconds is not { } delta)
+        {
+            return;
+        }
+
+        SafetyCarDeltaLabel = _safetyCarStatus == SafetyCarStatus.Virtual ? "VSC DELTA" : "SC DELTA";
+        SafetyCarDelta = delta.ToString("+0.00;−0.00;0.00", System.Globalization.CultureInfo.InvariantCulture);
+        (SafetyCarDeltaHint, SafetyCarDeltaBrush) = delta switch
+        {
+            < 0 => ("TOO FAST · BACK OFF", Palette.Danger),
+            < SafetyCarDeltaWarning => ("CLOSE TO THE LIMIT", Palette.Slower),
+            _ => ("KEEP ABOVE ZERO", Palette.Faster),
+        };
+    }
+
     [ObservableProperty] public partial string TrackTemp { get; set; } = "–";
     [ObservableProperty] public partial string AirTemp { get; set; } = "–";
     [ObservableProperty] public partial string Compound { get; set; } = "Unknown";
@@ -293,6 +327,7 @@ public sealed partial class TrackConditionsOverlayViewModel : OverlayViewModelBa
         Weather = WeatherTypes.Name(c.Weather).ToUpperInvariant();
         TrackTemp = $"{c.TrackTemperature}°";
         AirTemp = $"{c.AirTemperature}°";
+        _safetyCarStatus = c.SafetyCarStatus;
         SafetyCar = c.SafetyCarStatus switch
         {
             SafetyCarStatus.Full => "SAFETY CAR",
@@ -359,6 +394,7 @@ public sealed partial class TrackConditionsOverlayViewModel : OverlayViewModelBa
             FrontLeftWingDamage: 54, FrontRightWingDamage: 0, RearWingDamage: 4, FloorDamage: 31, DiffuserDamage: 0, SidepodDamage: 22,
             DrsFault: false, ErsFault: false, GearBoxDamage: 14, EngineDamage: 3, EngineMguhWear: 18, EngineEsWear: 7, EngineCeWear: 5,
             EngineIceWear: 12, EngineMgukWear: 9, EngineTcWear: 10, EngineBlown: false, EngineSeized: false));
+        UpdateSafetyCarDelta(1.38f);
     }
 
     public override void Reset()
@@ -366,6 +402,8 @@ public sealed partial class TrackConditionsOverlayViewModel : OverlayViewModelBa
         Weather = "WAITING FOR DATA";
         SafetyCar = "";
         HasSafetyCar = false;
+        _safetyCarStatus = SafetyCarStatus.None;
+        UpdateSafetyCarDelta(null);
         TrackTemp = "–";
         AirTemp = "–";
         Compound = "Unknown";

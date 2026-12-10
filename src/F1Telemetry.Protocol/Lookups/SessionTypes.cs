@@ -59,6 +59,9 @@ public static class SafetyCarStatus
     public const byte Full = 1;
     public const byte Virtual = 2;
     public const byte FormationLap = 3;
+
+    /// <summary>A full or virtual safety car: the game holds each driver to a minimum time (the SC delta).</summary>
+    public static bool IsNeutralised(byte status) => status is Full or Virtual;
 }
 
 public static class Formulas

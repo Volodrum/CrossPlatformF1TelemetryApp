@@ -96,6 +96,12 @@ public sealed class SessionEngine
     public event Action<LapTimingSnapshot>? LapTimingUpdated;
     public event Action<DeltaUpdate>? DeltaUpdated;
 
+    /// <summary>
+    /// The player's safety-car delta in seconds, as the game shows it under an SC or VSC (above zero is legal, below
+    /// zero is too fast), on every lap-data packet. Null while no safety car is out.
+    /// </summary>
+    public event Action<float?>? SafetyCarDeltaUpdated;
+
     /// <summary>Raised when the player crosses the line. Arg: the lap number just completed.</summary>
     public event Action<int>? LapCompleted;
 
@@ -319,6 +325,7 @@ public sealed class SessionEngine
         _lapData = packet;
         _field.OnLapData(packet);
         var lap = packet.Player;
+        SafetyCarDeltaUpdated?.Invoke(Protocol.Lookups.SafetyCarStatus.IsNeutralised(SafetyCarStatus) ? lap.SafetyCarDelta : null);
         if (lap.CurrentLapNum == 0)
         {
             return;

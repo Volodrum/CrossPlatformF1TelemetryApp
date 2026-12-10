@@ -324,6 +324,35 @@ public class OverlayTimingTests
     }
 
     [Fact]
+    public void Engine_reports_the_safety_car_delta_only_under_a_safety_car_or_vsc()
+    {
+        var engine = new SessionEngine();
+        var deltas = new List<float?>();
+        engine.SafetyCarDeltaUpdated += deltas.Add;
+
+        void Session(byte safetyCar) => engine.Process(new SessionPacket(Header(PacketId.Session), new SessionData(0, 30, 20, 20, 5000,
+            15, 11, 0, 3600, 3600, 80, false, safetyCar, false, [], 0, 0, 0, 0, 0, 0, 0, 0, 1600, 3300, null)));
+
+        void Drive(float scDelta)
+        {
+            var cars = new LapData[FormatLayout.F1_25.MaxCars];
+            cars[0] = Lap(3, 0, 1000, distance: 1200) with { SafetyCarDelta = scDelta };
+            engine.Process(new LapDataPacket(Header(PacketId.LapData), cars, 255, 255));
+        }
+
+        Session(SafetyCarStatus.None);
+        Drive(0);
+        Session(SafetyCarStatus.Full);
+        Drive(1.25f);
+        Session(SafetyCarStatus.Virtual);
+        Drive(-0.4f);
+        Session(SafetyCarStatus.FormationLap);
+        Drive(2);
+
+        Assert.Equal([null, 1.25f, -0.4f, null], deltas);
+    }
+
+    [Fact]
     public void Engine_reports_button_presses_but_not_holds_or_releases()
     {
         var engine = new SessionEngine();

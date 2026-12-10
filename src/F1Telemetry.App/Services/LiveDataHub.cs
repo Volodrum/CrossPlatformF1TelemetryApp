@@ -18,6 +18,9 @@ public sealed class LiveDataHub : IDisposable
     private readonly DispatcherTimer _timer;
     private volatile bool _dirty;
 
+    // A float (not float?) so the ingest thread's write is atomic; NaN means no safety car.
+    private volatile float _safetyCarDelta = float.NaN;
+
     public LiveDataHub(TelemetryRuntime runtime)
     {
         _runtime = runtime;
@@ -30,6 +33,15 @@ public sealed class LiveDataHub : IDisposable
         engine.FieldUpdated += f => { Field = f; _dirty = true; };
         engine.SectorBoxUpdated += b => { SectorBox = b; _dirty = true; };
         engine.DamageUpdated += d => { Damage = d; _dirty = true; };
+        engine.SafetyCarDeltaUpdated += d =>
+        {
+            var value = d ?? float.NaN;
+            if (!value.Equals(_safetyCarDelta))
+            {
+                _safetyCarDelta = value;
+                _dirty = true;
+            }
+        };
         engine.DamageTaken += _ => Post(() => DamageTaken?.Invoke());
         engine.ButtonsPressed += b => Post(() => ButtonsPressed?.Invoke(b));
         engine.SampleCaptured += s =>
@@ -50,6 +62,7 @@ public sealed class LiveDataHub : IDisposable
             Field = null;
             SectorBox = null;
             Damage = null;
+            _safetyCarDelta = float.NaN;
             Post(() => SessionChanged?.Invoke(s));
         };
         engine.SessionInfoUpdated += s => Post(() => SessionChanged?.Invoke(s));
@@ -75,6 +88,9 @@ public sealed class LiveDataHub : IDisposable
     public FieldSnapshot? Field { get; private set; }
     public SectorBoxSnapshot? SectorBox { get; private set; }
     public CarDamage? Damage { get; private set; }
+
+    /// <summary>The player's SC/VSC delta in seconds (above zero is legal), or null while no safety car is out.</summary>
+    public float? SafetyCarDelta => _safetyCarDelta is var d && float.IsNaN(d) ? null : d;
 
     /// <summary>Latest timing board (UI thread).</summary>
     public LapTimingSnapshot? LapTiming { get; private set; }

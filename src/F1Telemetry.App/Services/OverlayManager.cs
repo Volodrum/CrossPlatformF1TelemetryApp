@@ -251,6 +251,8 @@ public sealed class OverlayManager
             TrackConditions.Update(conditions);
         }
 
+        TrackConditions.UpdateSafetyCarDelta(_hub.SafetyCarDelta);
+
         if (_hub.Strategy is { } strategy)
         {
             TrackConditions.Update(strategy);
