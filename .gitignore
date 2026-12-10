@@ -12,3 +12,6 @@ publish/
 *.duckdb
 *.duckdb.wal
 *.f1rec
+
+# Coursework write-up (kept out of the repository)
+coursework/
