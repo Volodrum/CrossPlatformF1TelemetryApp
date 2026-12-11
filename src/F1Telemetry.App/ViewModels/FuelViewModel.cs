@@ -125,8 +125,6 @@ public sealed partial class FuelViewModel(TelemetryRuntime runtime) : Observable
     /// <summary>Laps of fuel carried on top of what the race needs.</summary>
     [ObservableProperty] public partial double MarginLaps { get; set; } = 1;
 
-    [ObservableProperty] public partial bool FormationLap { get; set; } = true;
-
     /// <summary>Push laps in a qualifying run.</summary>
     [ObservableProperty] public partial int PushLaps { get; set; } = 1;
 
@@ -216,8 +214,6 @@ public sealed partial class FuelViewModel(TelemetryRuntime runtime) : Observable
 
     partial void OnMarginLapsChanged(double value) => Recalculate();
 
-    partial void OnFormationLapChanged(bool value) => Recalculate();
-
     partial void OnPushLapsChanged(int value) => Recalculate();
 
     partial void OnQualiInLapChanged(bool value) => Recalculate();
@@ -266,7 +262,7 @@ public sealed partial class FuelViewModel(TelemetryRuntime runtime) : Observable
         Cards.Add(new("PUSH LAP", "PRACTICE QUALI SIMS", model.QualiSim,
             "Push laps of the practice runs read as qualifying simulations (a short run on a light tank, or as fast as the session's best). Pooled with qualifying for the qualifying fuel.", pushSource));
         Cards.Add(new("OUT-LAP", "QUALIFYING & PRACTICE", model.OutLap,
-            "The lap out of the pits or the garage, from qualifying runs when there are some. The qualifying fuel's out-lap, and the race's formation lap.", ""));
+            "The lap out of the pits or the garage, from qualifying runs when there are some. The qualifying fuel's out-lap.", ""));
         Cards.Add(new("IN-LAP", "QUALIFYING & PRACTICE", model.InLap,
             "The lap back into the pits after a run. Out- and in-laps with fuel changed in the garage on them are left out.", ""));
         Cards.Add(new("COOL-DOWN LAP", "QUALIFYING & PRACTICE", model.CoolDown,
@@ -311,7 +307,7 @@ public sealed partial class FuelViewModel(TelemetryRuntime runtime) : Observable
     {
         RaceLines.Clear();
         Lighter.Clear();
-        var plan = model.PlanRace(RaceLaps, MarginLaps, FormationLap, _fuelEffect);
+        var plan = model.PlanRace(RaceLaps, MarginLaps, _fuelEffect);
         HasRacePlan = plan is not null;
         if (plan is null)
         {
@@ -328,12 +324,6 @@ public sealed partial class FuelViewModel(TelemetryRuntime runtime) : Observable
         RaceBasis = Inv($"{plan.BurnKgPerLap:0.00} kg a lap at race pace, from the {source}")
                     + (plan.FromOtherLengths ? " at other race lengths: none was driven at the length picked." : ".");
         RaceLines.Add(new("RACE LAPS", Inv($"{plan.Laps} × {plan.BurnKgPerLap:0.00} kg"), Kg(plan.Laps * plan.BurnKgPerLap), ""));
-        if (FormationLap)
-        {
-            RaceLines.Add(new("FORMATION LAP", plan.FormationMeasured ? "an out-lap's burn" : Inv($"{FuelModel.SlowLapShare * 100:0} % of a racing lap"),
-                Kg(plan.FormationKg), "", Assumed: !plan.FormationMeasured));
-        }
-
         RaceLines.Add(new("FUEL NEEDED", "to see the flag", Kg(plan.NeededKg), "", Total: true));
         if (plan.MarginKg > 0)
         {

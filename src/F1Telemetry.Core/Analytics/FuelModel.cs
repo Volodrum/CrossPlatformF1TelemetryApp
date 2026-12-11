@@ -89,8 +89,6 @@ public sealed record LighterStart(double LapsLess, double StartKg, double SaveKg
 
 /// <param name="BurnKgPerLap">The race burn planned with.</param>
 /// <param name="FromRaceSims">No race was recorded: the burn is the practice race simulations'.</param>
-/// <param name="FormationKg">The formation lap's fuel; 0 when left out.</param>
-/// <param name="FormationMeasured">Whether that is a measured out-lap's burn (or a share of the race burn).</param>
 /// <param name="MarginKg">The margin carried on top.</param>
 /// <param name="MarginCostSeconds">What carrying the margin the whole race costs.</param>
 public sealed record RaceFuelPlan(
@@ -98,8 +96,6 @@ public sealed record RaceFuelPlan(
     double BurnKgPerLap,
     bool FromRaceSims,
     bool FromOtherLengths,
-    double FormationKg,
-    bool FormationMeasured,
     double MarginLaps,
     double MarginKg,
     double MarginCostSeconds,
@@ -130,7 +126,7 @@ public sealed record FuelModel(IReadOnlyList<FuelRun> Runs, int RaceLength)
     /// <summary>A timed lap slower than the run's best by more than this ratio is a cool-down lap.</summary>
     public const double CoolDownRatio = 1.05;
 
-    /// <summary>A lap's share of the race burn assumed for laps never measured (out-lap, in-lap, cool-down, formation).</summary>
+    /// <summary>A lap's share of the race burn assumed for laps never measured (out-lap, in-lap, cool-down).</summary>
     public const double SlowLapShare = 0.6;
 
     public FuelBurn? Race { get; init; }
@@ -151,12 +147,12 @@ public sealed record FuelModel(IReadOnlyList<FuelRun> Runs, int RaceLength)
     public bool HasData => Runs.Count > 0;
 
     /// <summary>
-    /// The fuel to start a race of <paramref name="laps"/> laps with: every lap at the race burn, the formation lap, and
-    /// <paramref name="marginLaps"/> laps' more; with lighter starts (1, 2 and 3 laps less than the fuel needed) and what
+    /// The fuel to start a race of <paramref name="laps"/> laps with: every lap at the race burn and
+    /// <paramref name="marginLaps"/> laps' more (the game burns no fuel on the formation lap); with lighter starts (1, 2 and 3 laps less than the fuel needed) and what
     /// they take and give. Null when no race or race simulation was measured.
     /// </summary>
     /// <param name="fuelEffect">Lap time cost of fuel, s/kg.</param>
-    public RaceFuelPlan? PlanRace(int laps, double marginLaps, bool formationLap, double fuelEffect)
+    public RaceFuelPlan? PlanRace(int laps, double marginLaps, double fuelEffect)
     {
         if (RaceBurn is not { KgPerLap: > 0 } burn || laps <= 0)
         {
@@ -164,8 +160,7 @@ public sealed record FuelModel(IReadOnlyList<FuelRun> Runs, int RaceLength)
         }
 
         var perLap = burn.KgPerLap;
-        var formation = !formationLap ? 0 : OutLap?.KgPerLap ?? SlowLapShare * perLap;
-        var needed = laps * perLap + formation;
+        var needed = laps * perLap;
         var margin = Math.Max(0, marginLaps) * perLap;
 
         // Starting Δ lighter and saving it evenly, the car is Δ lighter at the start and level at the flag: Δ / 2 a lap on
@@ -175,7 +170,7 @@ public sealed record FuelModel(IReadOnlyList<FuelRun> Runs, int RaceLength)
             .Where(x => x.Kg < needed)
             .Select(x => new LighterStart(x.Laps, needed - x.Kg, x.Kg / laps, 100.0 * x.Kg / laps / perLap, fuelEffect * x.Kg / 2 * laps))
             .ToList();
-        return new RaceFuelPlan(laps, perLap, Race is null, burn.FromOtherLengths, formation, formationLap && OutLap is not null, marginLaps, margin,
+        return new RaceFuelPlan(laps, perLap, Race is null, burn.FromOtherLengths, marginLaps, margin,
             fuelEffect * margin * laps, needed, needed + margin, lighter);
     }
 
@@ -224,7 +219,7 @@ public sealed record FuelModel(IReadOnlyList<FuelRun> Runs, int RaceLength)
 /// its pit laps); a timed lap over <see cref="FuelModel.CoolDownRatio"/> of the run's best is a cool-down lap.</item>
 /// </list>
 /// A lap's burn is its fuel at the start less at the end; out- and in-laps burning more than 1.5 times the run's push
-/// laps had fuel changed in the garage and aren't used.
+/// laps (the session's, for a run without any) had fuel changed in the garage and aren't used.
 /// </summary>
 public static class FuelModelBuilder
 {
@@ -326,20 +321,26 @@ public static class FuelModelBuilder
             var firstTimed = timed.Count > 0 ? timed[0].LapNumber : int.MaxValue;
             var lastTimed = timed.Count > 0 ? timed[^1].LapNumber : int.MinValue;
             var fuelLaps = laps.Select(l => new FuelLap(l.LapNumber, Kind(l, race, laps[0].LapNumber, firstTimed, lastTimed, best), Burnt(l.LapNumber), l.LapTimeMs)).ToList();
-
-            // Out- and in-laps with fuel changed in the garage on them.
-            var push = fuelLaps.Where(l => l.Kind == FuelLapKind.Push && l.Kg > 0).Select(l => l.Kg).ToList();
-            if (push.Count > 0)
-            {
-                var cap = 1.5 * PaceModel.Median(push);
-                fuelLaps = [.. fuelLaps.Select(l => l.Kind is FuelLapKind.OutLap or FuelLapKind.InLap && l.Kg > cap ? l with { Kg = 0 } : l)];
-            }
-
             runs.Add((stint, fuelLaps, aggregates.TryGetValue(laps[0].LapNumber, out var first) ? first.MaxFuel : 0));
         }
 
-        var sessionPush = runs.SelectMany(r => r.Laps).Where(l => l.Kind == FuelLapKind.Push && l.Kg > 0).Select(l => l.Kg).ToList();
+        static List<double> PushKg(IEnumerable<FuelLap> laps) => [.. laps.Where(l => l.Kind == FuelLapKind.Push && l.Kg > 0).Select(l => l.Kg)];
+        var sessionPush = PushKg(runs.SelectMany(r => r.Laps));
         var sessionBurn = sessionPush.Count > 0 ? PaceModel.Median(sessionPush) : 0;
+
+        // Out- and in-laps with fuel changed in the garage on them: burning more than 1.5 times the run's push laps, or the
+        // session's when the run has none (a run of garage time alone, its tank set and set again, has no push lap).
+        for (var i = 0; i < runs.Count; i++)
+        {
+            var push = PushKg(runs[i].Laps);
+            var reference = push.Count > 0 ? PaceModel.Median(push) : sessionBurn;
+            if (reference > 0)
+            {
+                var cap = 1.5 * reference;
+                runs[i] = runs[i] with { Laps = [.. runs[i].Laps.Select(l => l.Kind is FuelLapKind.OutLap or FuelLapKind.InLap && l.Kg > cap ? l with { Kg = 0 } : l)] };
+            }
+        }
+
         var sessionBest = runs.SelectMany(r => r.Laps).Where(l => l.Kind == FuelLapKind.Push).Select(l => l.LapTimeMs).DefaultIfEmpty().Min();
 
         return

@@ -124,14 +124,30 @@ public sealed class FuelModelTests
     }
 
     [Fact]
-    public void Race_plan_adds_the_formation_lap_and_margin_and_prices_lighter_starts()
+    public void A_garage_fuel_change_on_a_run_without_timed_laps_is_not_an_out_lap_burn()
+    {
+        // As in a real Austria practice: a long run, then the tank set to 9 kg in the garage and changed again before
+        // the session ended, read as one untimed lap "burning" 7 kg. It must not become the out-lap burn.
+        var practice = Session(1, Practice, RaceLengths.Medium,
+            ("Hard", 20.0, Repeat(17, 68.0, 1.0)),
+            ("Medium", 9.0, [new L(0, 6.96)]));
+
+        var runs = FuelModelBuilder.Runs(practice);
+        Assert.Equal(0, runs[^1].Laps.Single().Kg);
+
+        var model = FuelModelBuilder.Build([practice]);
+        Assert.Null(model.OutLap);
+    }
+
+    [Fact]
+    public void Race_plan_is_race_laps_at_race_pace_plus_the_margin_and_prices_lighter_starts()
     {
         var model = FuelModelBuilder.Build([PracticeWithBothSims()]);
-        var plan = model.PlanRace(laps: 20, marginLaps: 1, formationLap: true, fuelEffect: 0.03)!;
+        var plan = model.PlanRace(laps: 20, marginLaps: 1, fuelEffect: 0.03)!;
 
+        // The race sim's 1.6 kg, not the quali sim's 2.0 nor its out-lap; no formation lap (the game burns none on it).
         Assert.True(plan.FromRaceSims);
-        Assert.Equal(1.0, plan.FormationKg, 6); // the out-lap's burn
-        Assert.Equal(20 * 1.6 + 1.0, plan.NeededKg, 6);
+        Assert.Equal(20 * 1.6, plan.NeededKg, 6);
         Assert.Equal(plan.NeededKg + 1.6, plan.StartKg, 6);
         Assert.Equal(0.03 * 1.6 * 20, plan.MarginCostSeconds, 6);
 
@@ -141,7 +157,7 @@ public sealed class FuelModelTests
         Assert.Equal(5.0, oneLess.SavePercent, 6);
         Assert.Equal(0.03 * 1.6 / 2 * 20, oneLess.GainSeconds, 6);
 
-        Assert.Equal(20 * 1.6, model.PlanRace(20, 0, false, 0.03)!.StartKg, 6);
+        Assert.Equal(20 * 1.6, model.PlanRace(20, 0, 0.03)!.StartKg, 6);
     }
 
     [Fact]

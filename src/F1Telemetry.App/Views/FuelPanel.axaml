@@ -38,8 +38,6 @@
                 <TextBlock Classes="label strong" Text="MARGIN · LAPS" VerticalAlignment="Center" />
                 <NumericUpDown Value="{Binding MarginLaps}" Minimum="0" Maximum="5" Increment="0.5" FormatString="0.0" Width="150" />
               </StackPanel>
-              <ToggleSwitch IsChecked="{Binding FormationLap}" OnContent="FORMATION LAP" OffContent="FORMATION LAP" HorizontalAlignment="Right"
-                            ToolTip.Tip="Count the formation lap's fuel: switch off when the race starts without one." />
             </StackPanel>
           </Grid>
           <TextBlock Classes="body" FontSize="13" Text="{Binding RaceEmpty}" TextWrapping="Wrap" Foreground="{StaticResource SlowerBrush}" IsVisible="{Binding !HasRacePlan}" />
