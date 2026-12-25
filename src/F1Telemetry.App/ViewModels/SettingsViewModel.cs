@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.Net.Sockets;
 using Avalonia;
 using Avalonia.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -205,6 +206,7 @@ public sealed partial class OverlaySettingsViewModel : ObservableObject
 public sealed partial class SettingsViewModel : ObservableObject
 {
     private readonly SettingsService _settings;
+    private readonly TelemetryRuntime _runtime;
     private const string PadPrefix = "pad:";
 
     private readonly HotkeyService _hotkeys;
@@ -213,9 +215,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly OverlayManager _overlays;
     private string? _capturingFor;
 
-    public SettingsViewModel(SettingsService settings, HotkeyService hotkeys, GamepadService gamepads, OverlayManager overlays, AppPaths paths, UpdatesViewModel updates)
+    public SettingsViewModel(SettingsService settings, TelemetryRuntime runtime, HotkeyService hotkeys, GamepadService gamepads, OverlayManager overlays, AppPaths paths, UpdatesViewModel updates)
     {
         _settings = settings;
+        _runtime = runtime;
         _hotkeys = hotkeys;
         _gamepads = gamepads;
         gamepads.Captured += OnPadCaptured;
@@ -449,7 +452,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
 
         EndCapture();
-        Save();
+        _ = SaveAsync();
         return true;
     }
 
@@ -463,10 +466,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void Save()
+    private async Task SaveAsync()
     {
         var s = _settings.Current;
-        var needsRestart = s.UdpPort != UdpPort || Math.Abs(s.TyreWearLimitPercent - TyreWearLimit) > 0.01;
+        var wearLimitChanged = Math.Abs(s.TyreWearLimitPercent - TyreWearLimit) > 0.01;
         s.UdpPort = UdpPort;
         s.ListenOnStartup = ListenOnStartup;
         s.TyreWearLimitPercent = TyreWearLimit;
@@ -476,7 +479,22 @@ public sealed partial class SettingsViewModel : ObservableObject
         s.StrategyPageHotkey = StrategyPageHotkey;
         s.ErsPlanHotkey = ErsPlanHotkey;
         _settings.Save();
-        SaveStatus = needsRestart ? $"Saved {DateTime.Now:T}. Restart the source (UDP port) or the app (wear limit) to apply." : $"Saved {DateTime.Now:T}.";
+
+        var saved = $"Saved {DateTime.Now:T}.";
+        try
+        {
+            if (await _runtime.ApplyUdpPortAsync())
+            {
+                saved += $" Now listening on UDP port {s.UdpPort}.";
+            }
+        }
+        catch (SocketException ex)
+        {
+            var reason = ex.SocketErrorCode == SocketError.AddressAlreadyInUse ? "another program is using it." : ex.Message;
+            saved += $" Can't listen on UDP port {s.UdpPort}: {reason}";
+        }
+
+        SaveStatus = wearLimitChanged ? saved + " Restart the app to apply the wear limit." : saved;
     }
 
     [RelayCommand]

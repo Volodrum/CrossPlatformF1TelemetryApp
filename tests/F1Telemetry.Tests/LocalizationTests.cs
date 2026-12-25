@@ -70,6 +70,15 @@ public sealed partial class LocalizationTests
     });
 
     [Fact]
+    public void What_saving_the_settings_did_is_translated() => InUkrainian(() =>
+    {
+        Assert.Equal("Збережено о 3:36:19 PM.", Loc.T("Saved 3:36:19 PM."));
+        Assert.Equal("Збережено о 15:36:19. Тепер застосунок слухає UDP-порт 20778.", Loc.T("Saved 15:36:19. Now listening on UDP port 20778."));
+        Assert.Equal("Збережено о 15:36:19. Не вдалося слухати UDP-порт 20778: його використовує інша програма. Перезапустіть застосунок, щоб застосувати межу зносу.",
+            Loc.T("Saved 15:36:19. Can't listen on UDP port 20778: another program is using it. Restart the app to apply the wear limit."));
+    });
+
+    [Fact]
     public void Capitals_find_their_key_in_any_case() => InUkrainian(() =>
     {
         Assert.Equal("ПЛАН ГОНКИ", Loc.T("RACE PLAN"));

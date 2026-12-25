@@ -18,6 +18,9 @@ public sealed class TelemetryPipeline(SessionEngine engine, PacketStatistics sta
     private readonly SemaphoreSlim _switchGate = new(1, 1);
     private CancellationTokenSource? _cts;
     private Task? _loop;
+
+    /// <summary>The source that failed last (a port in use, say): it is still the active one, but nothing reads it.</summary>
+    private volatile IPacketSource? _failed;
     private PacketFileWriter? _capture;
 
     private volatile object? _mode;
@@ -59,6 +62,24 @@ public sealed class TelemetryPipeline(SessionEngine engine, PacketStatistics sta
         }
 
         SourceChanged?.Invoke(source);
+    }
+
+    /// <summary>
+    /// Moves a running UDP source to another port, or restarts it on the same one if it had stopped (the port was in
+    /// use). False when there is nothing to do: it already listens there, or the source isn't UDP. Throws
+    /// <see cref="System.Net.Sockets.SocketException"/> when the port can't be opened; the current source then stays.
+    /// </summary>
+    public async Task<bool> MoveUdpAsync(int port)
+    {
+        if (ActiveSource is not UdpPacketSource current || (current.Port == port && !ReferenceEquals(current, _failed)))
+        {
+            return false;
+        }
+
+        var source = new UdpPacketSource(port);
+        source.Open();
+        await StartAsync(source);
+        return true;
     }
 
     public async Task StopAsync()
@@ -158,6 +179,7 @@ public sealed class TelemetryPipeline(SessionEngine engine, PacketStatistics sta
         catch (Exception ex)
         {
             _log.LogError(ex, "Packet source {Source} failed", source.Name);
+            _failed = source;
             Faulted?.Invoke(ex);
         }
     }

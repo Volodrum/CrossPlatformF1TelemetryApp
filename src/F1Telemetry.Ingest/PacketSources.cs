@@ -21,11 +21,23 @@ public sealed class UdpPacketSource(int port = UdpPacketSource.DefaultPort, IPAd
 {
     public const int DefaultPort = 20777;
 
+    private UdpClient? _opened;
+
+    public int Port => port;
+
     public string Name => $"UDP :{port}";
+
+    /// <summary>
+    /// Takes the port now instead of when reading starts, so the caller learns that it is in use
+    /// (<see cref="SocketException"/>). <see cref="ReadAllAsync"/> then reads from it and closes it.
+    /// </summary>
+    public void Open() => _opened ??= Bind();
+
+    private UdpClient Bind() => new(new IPEndPoint(bindAddress ?? IPAddress.Any, port));
 
     public async IAsyncEnumerable<RawPacket> ReadAllAsync([EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        using var client = new UdpClient(new IPEndPoint(bindAddress ?? IPAddress.Any, port));
+        using var client = Interlocked.Exchange(ref _opened, null) ?? Bind();
         client.Client.ReceiveBufferSize = 4 * 1024 * 1024;
         var clock = Stopwatch.StartNew();
 
