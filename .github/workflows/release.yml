@@ -11,6 +11,10 @@ name: Release
 # A tagged build also downloads the previous release's package for its OS first, so vpk pack makes a delta package
 # beside the full one and installed copies update by downloading only what changed.
 #
+# The AppImage is packed from separate files, not the single-file program the other packages hold. It is one compressed
+# file to Velopack, so its delta depends on how much of the compressed data stays the same: with one big program inside,
+# a changed library moves everything after it and the delta was 65 MB; with separate files it is about 1 MB.
+#
 # Code signing is used when the repository has the secrets for it (README → Signing and notarisation); without them
 # the packages are built unsigned, as before:
 #   Windows (the program, Velopack's setup and updater, and the install wizard), either
@@ -50,16 +54,19 @@ jobs:
             rid: win-x64
             exe: F1Telemetry.exe
             icon: src/F1Telemetry.App/Assets/Brand/app.ico
+            packDir: publish/win-x64
             zip: true
           - os: ubuntu-latest
             rid: linux-x64
             exe: F1Telemetry
             icon: src/F1Telemetry.App/Assets/Brand/icon-512.png
+            packDir: publish/linux-x64-appimage
             zip: true
           - os: macos-latest
             rid: osx-arm64
             exe: F1Telemetry
             icon: ""
+            packDir: publish/osx-arm64
             zip: false
     runs-on: ${{ matrix.os }}
     defaults:
@@ -88,12 +95,20 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          dotnet publish src/F1Telemetry.App -c Release -r "${{ matrix.rid }}" --self-contained \
-            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none \
-            -p:Version="$VERSION" -o "publish/${{ matrix.rid }}"
-          rm -f publish/${{ matrix.rid }}/*.pdb
-          cp README.md src/F1Telemetry.App/Assets/Fonts/OFL.txt "publish/${{ matrix.rid }}/"
-          if [[ "${{ matrix.rid }}" != win-* ]]; then chmod +x "publish/${{ matrix.rid }}/F1Telemetry"; fi
+          publish() {
+            local dir="$1"
+            shift
+            dotnet publish src/F1Telemetry.App -c Release -r "${{ matrix.rid }}" --self-contained \
+              -p:DebugType=none -p:Version="$VERSION" "$@" -o "$dir"
+            rm -f "${dir:?}"/*.pdb
+            cp README.md src/F1Telemetry.App/Assets/Fonts/OFL.txt "$dir/"
+            if [[ "${{ matrix.rid }}" != win-* ]]; then chmod +x "$dir/F1Telemetry"; fi
+          }
+          publish "publish/${{ matrix.rid }}" -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+          # The AppImage's own copy, as separate files (see the top of this file).
+          if [[ "${{ runner.os }}" == "Linux" ]]; then
+            publish "${{ matrix.packDir }}" -p:PublishSingleFile=false
+          fi
 
       # Windows signing: signtool parameters for Azure Artifact Signing or a .pfx, used for the program here, by vpk for
       # Velopack's setup and updater, and for the install wizard.
@@ -227,7 +242,7 @@ jobs:
               --signEntitlements installer/F1Telemetry.entitlements --notaryProfile f1telemetry-notary)
           fi
           vpk pack --packId "$PACK_ID" --packVersion "$VERSION" --packTitle "F1 Telemetry" --packAuthors Volodrum \
-            --packDir "publish/${{ matrix.rid }}" --mainExe "${{ matrix.exe }}" --runtime "${{ matrix.rid }}" \
+            --packDir "${{ matrix.packDir }}" --mainExe "${{ matrix.exe }}" --runtime "${{ matrix.rid }}" \
             --channel "${{ matrix.rid }}" "${options[@]}" --outputDir releases
           # Only what people download and what updates read (this version's full and delta packages and
           # releases.<channel>.json). Left out: the previous release's full package (already in its own release), the
@@ -247,6 +262,36 @@ jobs:
           mkdir -p dist
           cp releases/*-"$VERSION"-*-full.nupkg releases/*-"$VERSION"-*-delta.nupkg releases/releases.*.json "${installer[@]}" dist/
           ls -la dist
+
+      # The AppImage has to start before it is released: on a virtual screen it opens its window, records the demo for a few
+      # seconds and closes. A failed start never closes by itself, so the time limit catches it.
+      - name: Start-up check (AppImage)
+        if: runner.os == 'Linux'
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: 1 # the runner has no FUSE 2
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libsm6 libice6 libfontconfig1 > /dev/null
+          export F1TELEMETRY_DATA_DIR="$RUNNER_TEMP/start-check"
+          mkdir -p "$F1TELEMETRY_DATA_DIR"
+          echo '{ "CheckForUpdates": false }' > "$F1TELEMETRY_DATA_DIR/settings.json"
+          code=0
+          timeout --kill-after=10 90 xvfb-run -a dist/*.AppImage --source demo --record --exit-after 10 || code=$?
+          log="$RUNNER_TEMP/start-check.log"
+          cat "$F1TELEMETRY_DATA_DIR"/logs/*.log > "$log" || true
+          cat "$log"
+          if [[ $code -ne 0 ]]; then
+            echo "::error::The AppImage did not start and close cleanly (exit code $code)."
+            exit 1
+          fi
+          if [[ -e "$F1TELEMETRY_DATA_DIR/logs/crash.log" ]] || grep -qE '\[(ERRO|CRIT)\]' "$log"; then
+            echo "::error::The AppImage started with errors."
+            exit 1
+          fi
+          if ! grep -q 'Ingest started from Simulator' "$log" || ! grep -qE 'Recording .*started' "$log"; then
+            echo "::error::The AppImage did not record the demo."
+            exit 1
+          fi
 
       # Windows also gets an install wizard that asks for the folder and then runs the Velopack setup into it.
       - name: Install wizard (Inno Setup)
