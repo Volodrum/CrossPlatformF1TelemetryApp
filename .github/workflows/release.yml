@@ -85,7 +85,7 @@ jobs:
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
           else
-            echo "version=0.0.0-ci.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+            echo "version=0.0.1-ci.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Test
@@ -228,7 +228,7 @@ jobs:
           fi
 
           # Delta updates: with the previous release's full package in releases/, vpk pack also makes a delta from it.
-          # Only for a version tag: a hand-run build's 0.0.0-ci version is older than any release.
+          # Only for a version tag: a hand-run build's 0.0.1-ci version is older than any release.
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             vpk download github --repoUrl "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --channel "${{ matrix.rid }}" \
               --token "$GITHUB_TOKEN" --outputDir releases || echo "No earlier release to make a delta from: full package only."
