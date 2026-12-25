@@ -130,6 +130,8 @@ The version comes from the tag. Velopack packs each OS in its own channel, named
 
 **Delta updates.** Before packing, a tagged build downloads the previous release's package for its channel (`vpk download github`), so `vpk pack` also makes a `-delta.nupkg` of only what changed and lists it in `releases.<channel>.json`. A copy one version behind downloads just that; one further behind, or a first release, gets the full package.
 
+The AppImage is one compressed file to Velopack, so it is packed from separate files instead of the single-file program: with one big program inside, a small change moved most of the compressed data and the delta was 65 MB; now it is about 1 MB. The Linux zip still has the single-file program. Before a release is published, the workflow starts the AppImage on a virtual screen, records the demo for a few seconds and stops the release if that fails.
+
 ### Signing and notarisation
 
 The release workflow signs when the repository has the secrets for it (Settings → Secrets and variables → Actions), and builds unsigned packages otherwise.
