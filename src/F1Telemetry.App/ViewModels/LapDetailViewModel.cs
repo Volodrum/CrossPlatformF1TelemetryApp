@@ -1,23 +1,36 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using F1Telemetry.App.Controls;
 using F1Telemetry.App.Services;
+using F1Telemetry.Core.Analytics;
 using F1Telemetry.Core.Formatting;
+using F1Telemetry.Core.Localization;
 using F1Telemetry.Core.Models;
 using F1Telemetry.Core.Tracks;
 using F1Telemetry.Protocol.Lookups;
 
 namespace F1Telemetry.App.ViewModels;
 
-/// <summary>A lap-detail tab: a group of charts, or (<paramref name="IsTrajectory"/>) the full-size track map.</summary>
-public sealed record ChartTabViewModel(string Name, IReadOnlyList<ChartModel> Charts, bool IsTrajectory = false);
+/// <summary>A tab of the lap page: a stack of rows, or (<paramref name="isTrajectory"/>) the full-size track map.</summary>
+public sealed partial class ChartTabViewModel(string name, bool isTrajectory = false) : ObservableObject
+{
+    public string Name { get; } = name;
 
-public sealed record SectorCard(string Label, string Time, Chip Delta);
+    public bool IsTrajectory { get; } = isTrajectory;
+
+    [ObservableProperty] public partial IReadOnlyList<TraceRow> Rows { get; set; } = [];
+
+    public override string ToString() => Name;
+}
 
 /// <summary>One entry of the lap pickers. <see cref="Lap"/> is null for the "no comparison" entry.</summary>
 public sealed record LapOption(RecordingInfo? Recording, LapRecord? Lap, string Label)
 {
     public static LapOption None { get; } = new(null, null, "NO COMPARISON");
+
+    /// <summary>Which lap of which recording; null for "no comparison".</summary>
+    public LapKey? Key => Recording is { } recording && Lap is { } lap ? new LapKey(recording.Id, lap.LapNumber) : null;
 
     public static LapOption For(RecordingInfo recording, LapRecord lap)
     {
@@ -55,19 +68,37 @@ public sealed record XAxisOption(XAxisMode Mode, string Label)
 }
 
 /// <summary>
-/// Full telemetry of one lap: grouped charts, map and sector deltas, compared against any other lap — from the
-/// same session or another recording on the same track (defaults to the session-best lap).
+/// Full telemetry of one lap as one stack of traces, with its sectors, corners and map, compared against any other lap —
+/// from the same session or another recording on the same track (the session's best lap until another is picked).
 /// </summary>
-public sealed partial class LapDetailViewModel(TelemetryRuntime runtime) : ObservableObject
+public sealed partial class LapDetailViewModel : ObservableObject
 {
-    private readonly Dictionary<(long Recording, int Lap), IReadOnlyList<TelemetrySample>> _cache = [];
+    private const string HelpFormat =
+        "Lap A is the solid line, lap B the dashed one: B can be any lap of any recording on the same track. The delta is amber where A is behind and green where it is ahead. "
+        + "Point at a row to read both laps there. Ctrl + scroll zooms, drag pans, double-click shows the whole lap; the zoom stays when you change laps. On the trajectory the wheel zooms and a double-click resets. "
+        + "← and → change the lap, 1 to 5 the charts, Esc goes back. Corners (C1, C2…) are found from how the car turned, so their numbers can differ from the official ones. "
+        + "Samples in this lap: {0}.";
+
+    private readonly TelemetryRuntime _runtime;
+    private readonly Dictionary<LapKey, IReadOnlyList<TelemetrySample>> _cache = [];
+    private readonly Dictionary<long, IReadOnlyList<LapCorner>> _corners = [];
     private RecordingInfo? _recording;
+    private CompareChoice _choice = new();
     private bool _suppress;
     private int _loadVersion;
+    private LapRecord? _lap;
     private LapOption? _reference;
+    private IReadOnlyList<LapCorner> _lapCorners = [];
 
-    [ObservableProperty] public partial string Context { get; set; } = "LAP DETAIL";
-    [ObservableProperty] public partial string Title { get; set; } = "Open a lap from the Laps tab";
+    public LapDetailViewModel(TelemetryRuntime runtime)
+    {
+        _runtime = runtime;
+        SelectedTab = Tabs[0];
+        ChartSync.CursorChanged += _ => ReadValues();
+    }
+
+    [ObservableProperty] public partial string Context { get; set; } = "";
+    [ObservableProperty] public partial string Help { get; set; } = "";
 
     /// <summary>Raised by the back button: return to the lap list.</summary>
     public event Action? BackRequested;
@@ -96,26 +127,44 @@ public sealed partial class LapDetailViewModel(TelemetryRuntime runtime) : Obser
 
     partial void OnSelectedTabChanged(ChartTabViewModel? value)
     {
+        ReadValues();
         OnPropertyChanged(nameof(ShowTrajectory));
         OnPropertyChanged(nameof(ShowCharts));
     }
 
-    [ObservableProperty] public partial LapOption? SelectedLap { get; set; }
+    /// <summary>The sectors above the rows, with their times and deltas.</summary>
+    [ObservableProperty] public partial IReadOnlyList<BandSector> BandSectors { get; set; } = [];
+
+    /// <summary>The corners above the rows.</summary>
+    [ObservableProperty] public partial IReadOnlyList<BandCorner> BandCorners { get; set; } = [];
+
+    public bool IsTimeAxis => SelectedXAxis.Mode == XAxisMode.LapTime;
+
+    public string XAxisLabel => LapAxis.Label(SelectedXAxis.Mode);
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(StepCommand))]
+    public partial LapOption? SelectedLap { get; set; }
+
     [ObservableProperty] public partial RecordingOption? SelectedCompareRecording { get; set; }
     [ObservableProperty] public partial LapOption? SelectedCompareLap { get; set; }
-    [ObservableProperty] public partial XAxisOption SelectedXAxis { get; set; } = XAxisOptions[0];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsTimeAxis), nameof(XAxisLabel))]
+    public partial XAxisOption SelectedXAxis { get; set; } = XAxisOptions[0];
 
     public static IReadOnlyList<XAxisOption> XAxisOptions { get; } =
     [
-        new(XAxisMode.LapTime, "LAP TIME"),
         new(XAxisMode.Distance, "DISTANCE"),
+        new(XAxisMode.LapTime, "LAP TIME"),
     ];
 
-    public ObservableCollection<ChartTabViewModel> Tabs { get; } = [];
+    /// <summary>The same five for every lap, so the strip keeps its selection and focus while stepping.</summary>
+    public IReadOnlyList<ChartTabViewModel> Tabs { get; } =
+        [new("DRIVING"), new("TYRES"), new("ENERGY"), new("HEALTH"), new("TRAJECTORY", isTrajectory: true)];
 
-    /// <summary>One zoom and cursor for every lap chart, across the chart tabs; reset for a new lap, comparison or x axis.</summary>
+    /// <summary>One zoom and cursor for every row, across the tabs. The zoom stays from lap to lap; opening a lap from the list or another x axis resets it.</summary>
     public ChartSync ChartSync { get; } = new();
-    public ObservableCollection<SectorCard> Sectors { get; } = [];
 
     /// <summary>Laps of the opened recording (primary lap picker).</summary>
     public ObservableCollection<LapOption> LapOptions { get; } = [];
@@ -128,8 +177,33 @@ public sealed partial class LapDetailViewModel(TelemetryRuntime runtime) : Obser
 
     public bool HasLapOptions => LapOptions.Count > 0;
 
-    /// <summary>Opens a lap from the Laps tab, compared with <paramref name="referenceLap"/> of the same recording.</summary>
-    public async Task LoadAsync(RecordingInfo recording, LapRecord lap, LapRecord? referenceLap)
+    /// <summary>The previous (−1) or next (1) lap of the recording, against the same comparison lap.</summary>
+    [RelayCommand(CanExecute = nameof(CanStep))]
+    private void Step(int step)
+    {
+        // Selected at once and loaded after: holding the key moves on from the lap asked for, not the one on screen.
+        if (Neighbour(step) is { } lap)
+        {
+            SelectedLap = LapOptions.First(o => o.Key == lap);
+        }
+    }
+
+    private bool CanStep(int step) => Neighbour(step) is not null;
+
+    private LapKey? Neighbour(int step) =>
+        SelectedLap?.Key is { } current ? LapStepping.Neighbour([.. LapOptions.Select(o => o.Key!.Value)], current, step) : null;
+
+    [RelayCommand]
+    private void SelectTab(int index)
+    {
+        if (index >= 0 && index < Tabs.Count)
+        {
+            SelectedTab = Tabs[index];
+        }
+    }
+
+    /// <summary>Opens a lap from the Laps tab, compared with the best lap of its recording.</summary>
+    public async Task LoadAsync(RecordingInfo recording, LapRecord lap)
     {
         IsLoading = true;
         _suppress = true;
@@ -141,7 +215,9 @@ public sealed partial class LapDetailViewModel(TelemetryRuntime runtime) : Obser
             }
 
             _recording = recording;
-            var laps = await runtime.Analysis.GetClassifiedLapsAsync(recording);
+            _choice = new CompareChoice();
+            ChartSync.Reset();
+            var laps = await _runtime.Analysis.GetClassifiedLapsAsync(recording);
             if (!laps.Any(l => l.LapNumber == lap.LapNumber))
             {
                 laps = [.. laps, lap];
@@ -153,7 +229,7 @@ public sealed partial class LapDetailViewModel(TelemetryRuntime runtime) : Obser
             SelectedLap = LapOptions.First(o => o.Lap!.LapNumber == lap.LapNumber);
 
             var own = $"THIS SESSION · #{recording.Id}";
-            var recordings = await runtime.Store.GetRecordingsAsync();
+            var recordings = await _runtime.Store.GetRecordingsAsync();
             Fill(CompareRecordings, recordings
                 .Where(r => r.TrackId == recording.TrackId)
                 .Select(r => new RecordingOption(r, r.Id == recording.Id
@@ -166,9 +242,7 @@ public sealed partial class LapDetailViewModel(TelemetryRuntime runtime) : Obser
 
             SelectedCompareRecording = CompareRecordings.First(r => r.Recording.Id == recording.Id);
             Fill(CompareLaps, [LapOption.None, .. LapOptions]);
-            SelectedCompareLap = referenceLap is null
-                ? LapOption.None
-                : CompareLaps.FirstOrDefault(o => o.Lap?.LapNumber == referenceLap.LapNumber) ?? LapOption.None;
+            SelectedCompareLap = BestLap ?? LapOption.None;
         }
         finally
         {
@@ -177,6 +251,9 @@ public sealed partial class LapDetailViewModel(TelemetryRuntime runtime) : Obser
 
         await ReloadAsync();
     }
+
+    /// <summary>What the lap is compared with until another is picked.</summary>
+    private LapOption? BestLap => LapOptions.FirstOrDefault(o => o.Lap!.IsBestLap);
 
     partial void OnSelectedLapChanged(LapOption? value)
     {
@@ -188,15 +265,17 @@ public sealed partial class LapDetailViewModel(TelemetryRuntime runtime) : Obser
 
     partial void OnSelectedCompareLapChanged(LapOption? value)
     {
-        if (!_suppress)
+        if (!_suppress && value is not null)
         {
+            _choice = value.Key is { } key ? new CompareChoice(key) : new CompareChoice(None: true);
             _ = ReloadAsync();
         }
     }
 
     partial void OnSelectedXAxisChanged(XAxisOption value)
     {
-        if (!_suppress && Samples is { } samples)
+        ChartSync.Reset();
+        if (Samples is { } samples)
         {
             BuildCharts(samples, ReferenceSamples);
         }
@@ -220,7 +299,7 @@ public sealed partial class LapDetailViewModel(TelemetryRuntime runtime) : Obser
         }
         else
         {
-            var laps = await runtime.Analysis.GetClassifiedLapsAsync(recording);
+            var laps = await _runtime.Analysis.GetClassifiedLapsAsync(recording);
             options = laps.Select(l => LapOption.For(recording, l)).ToList();
         }
 
@@ -233,10 +312,9 @@ public sealed partial class LapDetailViewModel(TelemetryRuntime runtime) : Obser
         try
         {
             Fill(CompareLaps, [LapOption.None, .. options]);
-            var primary = SelectedLap?.Lap?.LapNumber;
-            SelectedCompareLap = options.FirstOrDefault(o => o.Lap!.IsBestLap && (recording.Id != _recording?.Id || o.Lap.LapNumber != primary))
-                                 ?? options.Where(o => o.Lap!.HasTime).MinBy(o => o.Lap!.LapTimeMs)
-                                 ?? LapOption.None;
+            var best = options.FirstOrDefault(o => o.Lap!.IsBestLap) ?? options.Where(o => o.Lap!.HasTime).MinBy(o => o.Lap!.LapTimeMs);
+            SelectedCompareLap = best ?? LapOption.None;
+            _choice = LapStepping.Shown(best?.Key, BestLap?.Key);
         }
         finally
         {
@@ -253,19 +331,21 @@ public sealed partial class LapDetailViewModel(TelemetryRuntime runtime) : Obser
             return;
         }
 
-        var reference = SelectedCompareLap is { Lap: not null, Recording: not null } r ? r : null;
+        var compared = LapStepping.Reference(SelectedLap.Key!.Value, _choice, BestLap?.Key);
+        var reference = compared is null ? null : CompareLaps.Concat(LapOptions).FirstOrDefault(o => o.Key == compared);
         var version = ++_loadVersion;
         IsLoading = true;
         try
         {
-            var samples = await GetSamplesAsync(recording.Id, lap.LapNumber);
-            var referenceSamples = reference is null ? null : await GetSamplesAsync(reference.Recording!.Id, reference.Lap!.LapNumber);
+            var samples = await GetSamplesAsync(new LapKey(recording.Id, lap.LapNumber));
+            var referenceSamples = reference?.Key is { } key ? await GetSamplesAsync(key) : null;
+            var corners = await GetCornersAsync(recording, samples);
             if (version != _loadVersion)
             {
                 return;
             }
 
-            _reference = reference;
+            (_lap, _reference, _lapCorners) = (lap, reference, corners);
             Show(recording, lap, reference, samples, referenceSamples);
         }
         finally
@@ -277,27 +357,59 @@ public sealed partial class LapDetailViewModel(TelemetryRuntime runtime) : Obser
         }
     }
 
-    private async Task<IReadOnlyList<TelemetrySample>> GetSamplesAsync(long recordingId, int lapNumber)
+    /// <summary>Laps of a live recording keep growing, so only finished recordings are cached.</summary>
+    private bool IsLive(long recordingId) => recordingId == _runtime.Recorder.ActiveRecordingId;
+
+    private async Task<IReadOnlyList<TelemetrySample>> GetSamplesAsync(LapKey lap)
     {
-        // Laps of a live recording keep growing, so only finished recordings are cached.
-        if (_cache.TryGetValue((recordingId, lapNumber), out var cached))
+        if (_cache.TryGetValue(lap, out var cached))
         {
             return cached;
         }
 
-        var samples = await runtime.Store.GetLapSamplesAsync(recordingId, lapNumber);
-        var live = recordingId == runtime.Recorder.ActiveRecordingId;
-        if (!live)
+        var samples = await _runtime.Store.GetLapSamplesAsync(lap.RecordingId, lap.LapNumber);
+        if (!IsLive(lap.RecordingId))
         {
             if (_cache.Count > 16)
             {
                 _cache.Clear();
             }
 
-            _cache[(recordingId, lapNumber)] = samples;
+            _cache[lap] = samples;
         }
 
         return samples;
+    }
+
+    /// <summary>The recording's corners, from its fastest valid lap recorded all the way round, so that stepping never renumbers them; without one, from <paramref name="lap"/>.</summary>
+    private async Task<IReadOnlyList<LapCorner>> GetCornersAsync(RecordingInfo recording, IReadOnlyList<TelemetrySample> lap)
+    {
+        if (_corners.TryGetValue(recording.Id, out var known))
+        {
+            return known;
+        }
+
+        var fastestFirst = LapOptions.Where(o => o.Lap is { IsValid: true, HasTime: true } && o.Key!.Value.RecordingId == recording.Id)
+            .OrderBy(o => o.Lap!.LapTimeMs).Select(o => o.Key!.Value).ToList();
+        foreach (var key in fastestFirst)
+        {
+            // The lap the recording was started on has no corners before that place.
+            var samples = await GetSamplesAsync(key);
+            if (!LapTrace.StartsByTheLine(samples))
+            {
+                continue;
+            }
+
+            var corners = LapCorners.Find(samples);
+            if (!IsLive(recording.Id))
+            {
+                _corners[recording.Id] = corners;
+            }
+
+            return corners;
+        }
+
+        return LapCorners.Find(lap);
     }
 
     private string ReferenceLabel(LapOption reference) =>
@@ -306,80 +418,72 @@ public sealed partial class LapDetailViewModel(TelemetryRuntime runtime) : Obser
     private void Show(RecordingInfo recording, LapRecord lap, LapOption? reference, IReadOnlyList<TelemetrySample> samples, IReadOnlyList<TelemetrySample>? referenceSamples)
     {
         var referenceLap = reference?.Lap;
-        var referenceLabel = reference is null ? "" : ReferenceLabel(reference);
-
-        Context = ($"{recording.TrackName} · {SessionTypes.Name(recording.SessionType)}"
-                   + (reference is null ? "" : $" · compared with {referenceLabel}" + (referenceLap!.IsBestLap ? " (best)" : ""))
-                   + $" · {samples.Count:N0} samples").ToUpperInvariant();
-        Title = $"Lap {lap.LapNumber}";
+        Context = $"{recording.TrackName} · {SessionTypes.Name(recording.SessionType)} · #{recording.Id}".ToUpperInvariant();
+        Help = Loc.F(HelpFormat, samples.Count);
         LapTime = TimeFormat.Lap(lap.LapTimeMs);
         Compound = lap.Compound;
         TrackName = recording.TrackName.ToUpperInvariant();
         HasReference = referenceSamples is { Count: > 0 };
-        ReferenceLegend = referenceLabel.ToUpperInvariant();
+        ReferenceLegend = reference is null ? "" : ReferenceLabel(reference).ToUpperInvariant();
 
-        if (referenceLap is { HasTime: true } && lap.HasTime)
-        {
-            var delta = (int)lap.LapTimeMs - (int)referenceLap.LapTimeMs;
-            DeltaChip = delta <= 0
-                ? Chip.Filled("▼ " + TimeFormat.Delta(delta).Replace('-', '−'), Palette.Faster)
-                : Chip.Outlined("▲ " + TimeFormat.Delta(delta), Palette.Slower);
-        }
-        else
-        {
-            DeltaChip = lap.IsBestLap ? Chip.Filled("BEST", Palette.SessionBest) : null;
-        }
-
-        Sectors.Clear();
-        (string Label, uint Ms, uint? Ref)[] sectors =
-        [
-            ("S1", lap.Sector1Ms, referenceLap?.Sector1Ms),
-            ("S2", lap.Sector2Ms, referenceLap?.Sector2Ms),
-            ("S3", lap.Sector3Ms, referenceLap?.Sector3Ms),
-        ];
-        foreach (var (label, ms, refMs) in sectors)
-        {
-            var chip = ms == 0 || refMs is not > 0
-                ? Chip.Empty
-                : (int)ms - (int)refMs.Value is var d && d <= 0
-                    ? Chip.Filled("▼ " + TimeFormat.Delta(d).Replace('-', '−'), Palette.Faster)
-                    : Chip.Outlined("▲ " + TimeFormat.Delta((int)ms - (int)refMs.Value), Palette.Slower);
-            Sectors.Add(new SectorCard(label, TimeFormat.Sector(ms), chip));
-        }
-
-        Outline = runtime.Tracks.ForTrackId(recording.TrackId);
+        DeltaChip = referenceLap is { HasTime: true } && lap.HasTime ? DeltaTo(lap.LapTimeMs, referenceLap.LapTimeMs)
+            : lap.IsBestLap ? Chip.Filled("BEST", Palette.SessionBest)
+            : null;
+        Outline = _runtime.Tracks.ForTrackId(recording.TrackId);
         Samples = samples;
         ReferenceSamples = referenceSamples;
         HasData = samples.Count > 0;
         BuildCharts(samples, referenceSamples);
     }
 
+    private static Chip DeltaTo(uint ms, uint referenceMs) => (int)ms - (int)referenceMs is var delta && delta <= 0
+        ? Chip.Filled("▼ " + TimeFormat.Delta(delta).Replace('-', '−'), Palette.Faster)
+        : Chip.Outlined("▲ " + TimeFormat.Delta(delta), Palette.Slower);
+
     private void BuildCharts(IReadOnlyList<TelemetrySample> samples, IReadOnlyList<TelemetrySample>? reference)
     {
-        var mode = SelectedXAxis.Mode;
-        var referenceLabel = _reference is null ? "" : ReferenceLabel(_reference);
-        var selectedName = SelectedTab?.Name;
-        ChartSync.Reset();
-        Tabs.Clear();
-        foreach (var (name, charts) in ChartCatalog.Tabs)
+        if (_lap is not { } lap)
         {
-            var models = charts.Select(c => c.Build(samples, reference, referenceLabel, mode)).ToList();
-            if (name == "Dynamics" && ChartCatalog.BuildTimeDelta(samples, reference, referenceLabel, mode) is { } delta)
-            {
-                models.Insert(0, delta);
-            }
-
-            // Right under the battery trace of both laps.
-            if (name == "Energy" && ChartCatalog.BuildBatteryDelta(samples, reference, referenceLabel, mode) is { } battery)
-            {
-                models.Insert(2, battery);
-            }
-
-            Tabs.Add(new ChartTabViewModel(name.ToUpperInvariant(), models));
+            return;
         }
 
-        Tabs.Add(new ChartTabViewModel("TRAJECTORY", [], IsTrajectory: true));
-        SelectedTab = Tabs.FirstOrDefault(t => t.Name == selectedName) ?? Tabs.FirstOrDefault();
+        var mode = SelectedXAxis.Mode;
+        var trace = new LapTrace(samples);
+
+        // On the time axis a corner driven before the recording started has no place.
+        var corners = mode == XAxisMode.LapTime && samples.Count > 0 ? [.. _lapCorners.Where(c => c.End > samples[0].LapDistance)] : _lapCorners;
+        var marks = new TraceMarks(corners, trace.Sectors(lap));
+        double At(double metres) => mode == XAxisMode.LapTime ? trace.TimeAt(metres) : metres;
+
+        var (left, right) = TraceCatalog.FullRange(samples, mode);
+        ChartSync.SetFullRange(left, right);
+        BandCorners = [.. marks.Corners.Where(c => c.Start < trace.Length).Select(c => new BandCorner(At(c.Start), At(c.End), c.Number))];
+        BandSectors = [.. marks.Sectors.Select(s => SectorOf(s, At(s.Start), At(s.End), lap, _reference?.Lap))];
+
+        var rows = TraceCatalog.Build(samples, reference, $"L{lap.LapNumber}", _reference is null ? "" : ReferenceLabel(_reference), mode, marks);
+        for (var i = 0; i < rows.Count; i++)
+        {
+            Tabs[i].Rows = rows[i].Rows;
+        }
+
+        ReadValues();
+    }
+
+    private static BandSector SectorOf(LapSector sector, double x0, double x1, LapRecord lap, LapRecord? reference)
+    {
+        static uint Time(LapRecord of, int number) => number switch { 1 => of.Sector1Ms, 2 => of.Sector2Ms, _ => of.Sector3Ms };
+        var ms = Time(lap, sector.Number);
+        return new BandSector(x0, x1, $"S{sector.Number}", TimeFormat.Sector(ms),
+            reference is not null && Time(reference, sector.Number) is > 0 and var other ? DeltaTo(ms, other) : Chip.Empty);
+    }
+
+    /// <summary>The value column at the cursor; only the tab on screen needs it.</summary>
+    private void ReadValues()
+    {
+        foreach (var row in SelectedTab?.Rows ?? [])
+        {
+            row.ReadAt(ChartSync.CursorX);
+        }
     }
 
     private static void Fill<T>(ObservableCollection<T> target, IEnumerable<T> items)

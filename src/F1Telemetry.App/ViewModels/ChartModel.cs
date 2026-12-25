@@ -1,3 +1,4 @@
+using F1Telemetry.Core.Analytics;
 using F1Telemetry.Core.Models;
 
 namespace F1Telemetry.App.ViewModels;
@@ -14,6 +15,7 @@ public enum ChartLine
 /// <param name="OpenMarkers">Rings instead of filled dots, so two series stay apart without colour.</param>
 /// <param name="InLegend">False keeps the series out of the legend (an unnamed companion of a series that has an entry).</param>
 /// <param name="EndLabel">Text at the last point (a trend line's slope, say), above it, or below when <paramref name="EndLabelBelow"/>.</param>
+/// <param name="FillToZero">A light fill between the line and y = 0.</param>
 public sealed record ChartSeries(
     string Name,
     string Color,
@@ -27,7 +29,8 @@ public sealed record ChartSeries(
     bool OpenMarkers = false,
     bool InLegend = true,
     string EndLabel = "",
-    bool EndLabelBelow = false);
+    bool EndLabelBelow = false,
+    bool FillToZero = false);
 
 /// <summary>A dotted vertical line at <paramref name="X"/> (a pit stop, say); only markers with a label get a legend entry.</summary>
 public sealed record ChartMarker(double X, string Color, string Label = "");
@@ -51,6 +54,11 @@ public sealed record ChartTimelineSegment(double X0, double X1, string Badge, st
 /// <param name="YIsTime">Y values are seconds; ticks are formatted as m:ss.t (lap times).</param>
 /// <param name="YRange">The value axis, fixed (charts stacked to compare share one); null fits it to the data.</param>
 /// <param name="TimelineRow">Height of a timeline row, as a share of the value axis's span.</param>
+/// <param name="XRange">The whole x range, fixed (rows of one lap share it); null fits it to the data.</param>
+/// <param name="Bands">Stretches of x marked with a faint background (a lap's corners).</param>
+/// <param name="YTicks">The value axis's ticks; null picks them.</param>
+/// <param name="TopNote">Small text inside the plot at the top left: what values up there mean.</param>
+/// <param name="BottomNote">The same at the bottom left.</param>
 public sealed record ChartModel(
     string Title,
     IReadOnlyList<ChartSeries> Series,
@@ -65,9 +73,12 @@ public sealed record ChartModel(
     IReadOnlyList<ChartTimelineRow>? Timeline = null,
     bool YIsTime = false,
     (double Min, double Max)? YRange = null,
-    double TimelineRow = 0.17);
-
-public sealed record SeriesSpec(string Name, string Color, Func<TelemetrySample, double> Value, bool Step = false);
+    double TimelineRow = 0.17,
+    (double Left, double Right)? XRange = null,
+    IReadOnlyList<(double X0, double X1)>? Bands = null,
+    IReadOnlyList<(double Y, string Label)>? YTicks = null,
+    string TopNote = "",
+    string BottomNote = "");
 
 public enum XAxisMode
 {
@@ -81,37 +92,16 @@ public static class LapAxis
     public const string DistanceLabel = "Lap distance (m)";
     public const string TimeLabel = "Lap time";
 
+    /// <summary>Clock-friendly tick steps in seconds.</summary>
+    public static IReadOnlyList<double> TimeSteps { get; } = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200];
+
     public static string Label(XAxisMode mode) => mode == XAxisMode.LapTime ? TimeLabel : DistanceLabel;
 
     public static double[] X(IReadOnlyList<TelemetrySample> lap, XAxisMode mode) =>
         mode == XAxisMode.LapTime ? LapTimes(lap) : lap.Select(s => s.LapDistance).ToArray();
 
-    /// <summary>
-    /// Seconds since the lap started, per sample. The first sample of a lap lands a few metres past the line, so
-    /// the start is extrapolated back from that sample's distance and speed.
-    /// </summary>
-    public static double[] LapTimes(IReadOnlyList<TelemetrySample> lap)
-    {
-        if (lap.Count == 0)
-        {
-            return [];
-        }
-
-        var first = lap[0];
-        var start = first.SessionTime;
-        if (first.LapDistance is > 0 and < 300 && first.Speed > 10)
-        {
-            start -= first.LapDistance / (first.Speed / 3.6);
-        }
-
-        var times = new double[lap.Count];
-        for (var i = 0; i < lap.Count; i++)
-        {
-            times[i] = lap[i].SessionTime - start;
-        }
-
-        return times;
-    }
+    /// <summary>Seconds since the lap started, per sample.</summary>
+    public static double[] LapTimes(IReadOnlyList<TelemetrySample> lap) => LapTrace.LapTimes(lap);
 
     /// <summary>
     /// X values for a <paramref name="reference"/> lap drawn over <paramref name="lap"/>. Against distance that is its own
@@ -184,68 +174,14 @@ public static class LapAxis
     }
 }
 
-/// <summary>A chart definition; turned into a <see cref="ChartModel"/> for a given lap (+ optional reference lap).</summary>
-public sealed record ChartSpec(string Title, SeriesSpec[] Series, bool InvertY = false, bool CompareWithReference = true)
-{
-    public ChartModel Build(IReadOnlyList<TelemetrySample> lap, IReadOnlyList<TelemetrySample>? reference, string referenceLabel, XAxisMode mode)
-    {
-        var x = LapAxis.X(lap, mode);
-        var series = new List<ChartSeries>();
-        if (CompareWithReference && reference is { Count: > 0 })
-        {
-            var rx = LapAxis.ReferenceX(lap, reference, mode);
-            series.Add(new ChartSeries($"{Series[0].Name} ({referenceLabel})", Series[0].Color, rx, reference.Select(Series[0].Value).ToArray(), Series[0].Step, IsReference: true));
-        }
-
-        series.AddRange(Series.Select(s => new ChartSeries(s.Name, s.Color, x, lap.Select(s.Value).ToArray(), s.Step)));
-        return new ChartModel(Title, series, LapAxis.Label(mode), InvertY: InvertY, XIsTime: mode == XAxisMode.LapTime);
-    }
-}
-
-/// <summary>Lap-detail chart layout, grouped into the same four tabs as the original dashboard.</summary>
+/// <summary>How a lap compares with another at the same places on the track.</summary>
 public static class ChartCatalog
 {
-    public static readonly (string Tab, ChartSpec[] Charts)[] Tabs =
-    [
-        ("Dynamics",
-        [
-            new ChartSpec("Speed (km/h)", [new("Speed", "#F4F6F9", s => s.Speed)]),
-            new ChartSpec("Inputs", [new("Throttle", "#2EE88F", s => s.Throttle, true), new("Brake", "#FF5A4F", s => s.Brake, true)]),
-            new ChartSpec("Gear / RPM", [new("RPM", "#4DB5FF", s => s.Rpm)]),
-            new ChartSpec("G-forces", [new("Lateral", "#FFC23D", s => s.GForceLat), new("Longitudinal", "#4DB5FF", s => s.GForceLon)]),
-            new ChartSpec("Steering", [new("Steer", "#C77DFF", s => s.Steer)]),
-            new ChartSpec("Race position", [new("Position", "#C77DFF", s => s.Position)], InvertY: true, CompareWithReference: false),
-        ]),
-        ("Tyres",
-        [
-            new ChartSpec("Tyre surface temperature (°C)", [new("FL", "#4DB5FF", s => s.TyresSurfaceTempFl), new("FR", "#FFC23D", s => s.TyresSurfaceTempFr), new("RL", "#2EE88F", s => s.TyresSurfaceTempRl), new("RR", "#C77DFF", s => s.TyresSurfaceTempRr)], CompareWithReference: false),
-            new ChartSpec("Tyre inner temperature (°C)", [new("FL", "#4DB5FF", s => s.TyresInnerTempFl), new("FR", "#FFC23D", s => s.TyresInnerTempFr), new("RL", "#2EE88F", s => s.TyresInnerTempRl), new("RR", "#C77DFF", s => s.TyresInnerTempRr)], CompareWithReference: false),
-            new ChartSpec("Tyre wear (%)", [new("FL", "#4DB5FF", s => s.TyreWearFl), new("FR", "#FFC23D", s => s.TyreWearFr), new("RL", "#2EE88F", s => s.TyreWearRl), new("RR", "#C77DFF", s => s.TyreWearRr)], CompareWithReference: false),
-            new ChartSpec("Tyre pressure (psi)", [new("FL", "#4DB5FF", s => s.TyresPressureFl), new("FR", "#FFC23D", s => s.TyresPressureFr), new("RL", "#2EE88F", s => s.TyresPressureRl), new("RR", "#C77DFF", s => s.TyresPressureRr)], CompareWithReference: false),
-            new ChartSpec("Brake temperature (°C)", [new("FL", "#4DB5FF", s => s.BrakesTempFl), new("FR", "#FFC23D", s => s.BrakesTempFr), new("RL", "#2EE88F", s => s.BrakesTempRl), new("RR", "#C77DFF", s => s.BrakesTempRr)], CompareWithReference: false),
-        ]),
-        ("Energy",
-        [
-            new ChartSpec("Fuel in tank (kg)", [new("Fuel", "#4DB5FF", s => s.FuelInTank)], CompareWithReference: false),
-            new ChartSpec("ERS store (MJ)", [new("ERS store", "#FFC23D", s => s.ErsStoreEnergy / 1_000_000)]),
-            new ChartSpec("ERS this lap (MJ)", [new("Deployed", "#FFC23D", s => s.ErsDeployed / 1_000_000), new("Harvested MGU-K", "#2EE88F", s => s.ErsHarvestedMguk / 1_000_000)], CompareWithReference: false),
-            new ChartSpec("ERS deploy mode · 0 none, 1 medium, 2 hotlap, 3 overtake", [new("Deploy mode", "#B5E2FF", s => s.ErsDeployMode, true)]),
-            new ChartSpec("Power (kW)", [new("MGU-K", "#4DB5FF", s => s.EnginePowerMguk / 1000), new("ICE", "#F4F6F9", s => s.EnginePowerIce / 1000)], CompareWithReference: false),
-            new ChartSpec("2026: overtake / active aero", [new("Overtake active", "#FF5A4F", s => s.OvertakeActive, true), new("Active aero mode", "#4DB5FF", s => s.ActiveAeroMode, true)], CompareWithReference: false),
-        ]),
-        ("Health",
-        [
-            new ChartSpec("Aero damage (%)", [new("FL wing", "#FF5A4F", s => s.FrontLeftWingDamage), new("FR wing", "#FFC23D", s => s.FrontRightWingDamage), new("Rear wing", "#F4F6F9", s => s.RearWingDamage), new("Floor", "#C77DFF", s => s.FloorDamage), new("Sidepod", "#4DB5FF", s => s.SidepodDamage)], CompareWithReference: false),
-            new ChartSpec("Power unit wear (%)", [new("ICE", "#FF5A4F", s => s.EngineIceWear), new("MGU-K", "#FFC23D", s => s.EngineMgukWear), new("MGU-H", "#F4F6F9", s => s.EngineMguhWear), new("ES", "#2EE88F", s => s.EngineEsWear), new("Gearbox", "#4DB5FF", s => s.GearBoxDamage)], CompareWithReference: false),
-            new ChartSpec("Engine temperature (°C)", [new("Engine", "#FFC23D", s => s.EngineTemp)], CompareWithReference: false),
-        ]),
-    ];
-
     /// <summary>
     /// Running time gap to the reference lap: at each point of the lap, elapsed time minus the reference's elapsed
     /// time at the same lap distance (negative = ahead). Null when the laps don't overlap.
     /// </summary>
-    public static ChartModel? BuildTimeDelta(IReadOnlyList<TelemetrySample> lap, IReadOnlyList<TelemetrySample>? reference, string referenceLabel, XAxisMode mode)
+    public static (double[] X, double[] Y)? TimeDelta(IReadOnlyList<TelemetrySample> lap, IReadOnlyList<TelemetrySample>? reference, XAxisMode mode)
     {
         if (lap.Count < 2 || reference is not { Count: > 1 })
         {
@@ -253,36 +189,17 @@ public static class ChartCatalog
         }
 
         var lapTimes = LapAxis.LapTimes(lap);
-        if (Delta(lap, reference, LapAxis.LapTimes(reference), i => lapTimes[i], mode) is not { } delta)
-        {
-            return null;
-        }
-
-        return new ChartModel($"Time delta to {referenceLabel} (s) · below 0 = ahead",
-            [new ChartSeries($"Δ {referenceLabel}", "#FFC23D", delta.X, delta.Y)],
-            LapAxis.Label(mode), XIsTime: mode == XAxisMode.LapTime, ZeroLine: true);
+        return Delta(lap, reference, LapAxis.LapTimes(reference), i => lapTimes[i], mode);
     }
 
     /// <summary>
     /// Battery level minus the reference lap's at the same lap distance, in MJ (above 0 = more charge than the
     /// reference there). Null when the laps don't overlap.
     /// </summary>
-    public static ChartModel? BuildBatteryDelta(IReadOnlyList<TelemetrySample> lap, IReadOnlyList<TelemetrySample>? reference, string referenceLabel, XAxisMode mode)
-    {
-        if (lap.Count < 2 || reference is not { Count: > 1 })
-        {
-            return null;
-        }
-
-        if (Delta(lap, reference, [.. reference.Select(s => s.ErsStoreEnergy / 1_000_000)], i => lap[i].ErsStoreEnergy / 1_000_000, mode) is not { } delta)
-        {
-            return null;
-        }
-
-        return new ChartModel($"Battery vs {referenceLabel} (MJ) · above 0 = more charge",
-            [new ChartSeries($"Δ {referenceLabel}", "#4DB5FF", delta.X, delta.Y)],
-            LapAxis.Label(mode), XIsTime: mode == XAxisMode.LapTime, ZeroLine: true);
-    }
+    public static (double[] X, double[] Y)? BatteryDelta(IReadOnlyList<TelemetrySample> lap, IReadOnlyList<TelemetrySample>? reference, XAxisMode mode) =>
+        lap.Count < 2 || reference is not { Count: > 1 }
+            ? null
+            : Delta(lap, reference, [.. reference.Select(s => s.ErsStoreEnergy / 1_000_000)], i => lap[i].ErsStoreEnergy / 1_000_000, mode);
 
     /// <summary>
     /// <paramref name="value"/> of each lap sample minus <paramref name="referenceValues"/> interpolated at the same lap

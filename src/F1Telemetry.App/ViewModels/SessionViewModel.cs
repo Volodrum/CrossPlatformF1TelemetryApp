@@ -147,13 +147,13 @@ public sealed partial class SessionViewModel(TelemetryRuntime runtime, SettingsS
     public IReadOnlyList<LapRecord> ClassifiedLaps { get; private set; } = [];
 
     /// <summary>Raised when the user picks a lap to open in the lap-detail view.</summary>
-    public event Action<RecordingInfo, LapRecord, LapRecord?>? LapOpened;
+    public event Action<RecordingInfo, LapRecord>? LapOpened;
 
     partial void OnSelectedLapChanged(LapRowViewModel? value)
     {
         if (value is not null && Recording is { } recording)
         {
-            LapOpened?.Invoke(recording, value.Lap, ClassifiedLaps.FirstOrDefault(l => l.IsBestLap && l.LapNumber != value.Lap.LapNumber));
+            LapOpened?.Invoke(recording, value.Lap);
         }
     }
 

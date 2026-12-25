@@ -20,7 +20,9 @@ using Microsoft.Extensions.DependencyInjection;
 // Renders offscreen only (no windows appear): seeds a simulated race into a temporary database, drives the real
 // view models, and captures each main-window tab plus the HUD overlays in preview state.
 // --overlays: only the HUD overlay boards (no seeding, a few seconds).
+// --lap: only the lap page (03…), with its checks.
 var overlaysOnly = args.Contains("--overlays");
+var lapOnly = args.Contains("--lap");
 var output = Path.GetFullPath(args.FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal)) ?? "screenshots");
 Directory.CreateDirectory(output);
 var dataDir = Path.Combine(Path.GetTempPath(), "f1tel-shots-" + Guid.NewGuid().ToString("N"));
@@ -212,6 +214,12 @@ if (vm.Session.Laps.FirstOrDefault(l => l.Lap.LapNumber == 2) is { } lap)
 
 vm.SelectedTab = MainTab.LapDetail;
 Capture(window, "03-lap-detail");
+CheckLapPage(window);
+if (lapOnly)
+{
+    return;
+}
+
 vm.SelectedTab = MainTab.Strategy;
 Capture(window, "04-strategy");
 if (window.GetVisualDescendants().OfType<StrategyView>().FirstOrDefault()?.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault() is { } strategyScroll)
@@ -354,6 +362,150 @@ vm.SelectedTab = MainTab.Laps;
 runtime.Recorder.Stop();
 Pump(runtime.Store.FlushAsync(), 600);
 Capture(window, "01-idle");
+}
+
+// The lap page beyond its first screen: zoomed, scrolled, on another tab and in a small window; stepping from lap to lap
+// with real key presses, against what the page must show then.
+void CheckLapPage(Window window)
+{
+    var page = vm.LapDetail;
+    var failed = new List<string>();
+    void Expect(bool ok, string what)
+    {
+        Console.WriteLine((ok ? "ok " : "FAILED ") + what);
+        if (!ok)
+        {
+            failed.Add(what);
+        }
+    }
+
+    void Click(Visual target)
+    {
+        var at = target.TranslatePoint(new Point(target.Bounds.Width / 2, target.Bounds.Height / 2), window)!.Value;
+        window.MouseMove(at, Avalonia.Input.RawInputModifiers.None);
+        window.MouseDown(at, Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None);
+        window.MouseUp(at, Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None);
+    }
+
+    void Press(Avalonia.Input.Key key, int times = 1)
+    {
+        for (var i = 0; i < times; i++)
+        {
+            window.KeyPress(key, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.None, null);
+            window.KeyRelease(key, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.None, null);
+        }
+    }
+
+    void Settle()
+    {
+        Pump(minMs: 200);
+        for (var i = 0; page.IsLoading && i < 50; i++)
+        {
+            Pump(minMs: 100);
+        }
+
+        Pump(minMs: 200);
+    }
+
+    bool HasDelta() => page.Tabs[0].Rows.Any(r => r.Name == "Delta");
+    int Lap() => page.SelectedLap!.Lap!.LapNumber;
+    var rows = window.GetVisualDescendants().OfType<LapDetailView>().First().GetVisualDescendants().OfType<ScrollViewer>().First(s => s.Name == "Rows");
+    Expect(rows.Viewport.Height >= 502, $"six rows fit without scrolling ({rows.Viewport.Height:0} px)");
+    Expect(page.BandSectors.Count == 3 && page.BandCorners.Count > 0, $"three sectors, {page.BandCorners.Count} corners");
+    Expect(HasDelta(), "lap 2 is compared with the best lap");
+
+    page.ChartSync.SetXRange(window, 500, 1500);
+    page.ChartSync.SetCursor(window, 700);
+    Capture(window, "03b-lap-zoom");
+
+    // Held →: three laps on at once, only the last one loads; the zoom stays.
+    Press(Avalonia.Input.Key.Right, 3);
+    Expect(Lap() == 5, "→ three times from lap 2 selects lap 5");
+    Settle();
+    var fifth = vm.Session.Laps.First(l => l.Lap.LapNumber == 5).Lap;
+    Expect(page.LapTime == F1Telemetry.Core.Formatting.TimeFormat.Lap(fifth.LapTimeMs), "lap 5 is on the page");
+    Expect(page.ChartSync.XRange is { Left: 500, Right: 1500 }, "the zoom stays from lap to lap");
+
+    var best = page.LapOptions.First(o => o.Lap!.IsBestLap).Lap!.LapNumber;
+    Press(Avalonia.Input.Key.Left, 4);
+    Settle();
+    Expect(Lap() == 1, "← four times goes back to lap 1");
+    Press(Avalonia.Input.Key.Left);
+    Expect(Lap() == 1, "← on the first lap does nothing");
+    Press(Avalonia.Input.Key.Right, best - 1);
+    Settle();
+    Expect(Lap() == best && !HasDelta(), $"the best lap ({best}) isn't compared with itself");
+    Press(best == 1 ? Avalonia.Input.Key.Right : Avalonia.Input.Key.Left);
+    Settle();
+    Expect(HasDelta(), "the lap next to it is compared with it again");
+
+    page.ChartSync.ShowAll();
+    page.ChartSync.SetCursor(window, 2200);
+    rows.Offset = rows.Offset.WithY(10_000);
+    Capture(window, "03c-lap-rows-below");
+    var below = rows.Offset.Y;
+    Press(Avalonia.Input.Key.Right);
+    Settle();
+    Expect(below > 0 && Math.Abs(rows.Offset.Y - below) < 1, "another lap keeps the rows where they were scrolled to");
+    Press(Avalonia.Input.Key.Left);
+    Settle();
+    Press(Avalonia.Input.Key.D2);
+    Pump(minMs: 100);
+    Expect(page.SelectedTab?.Name == "TYRES" && rows.Offset.Y == 0, "2 opens the tyres at their first row");
+    Capture(window, "03d-lap-tyres");
+    Press(Avalonia.Input.Key.D3);
+    Capture(window, "03f-lap-energy");
+    Press(Avalonia.Input.Key.D4);
+    Capture(window, "03g-lap-health");
+    Press(Avalonia.Input.Key.D5);
+    Capture(window, "03h-lap-trajectory");
+    Press(Avalonia.Input.Key.D1);
+    page.SelectedXAxis = LapDetailViewModel.XAxisOptions[1];
+    page.ChartSync.SetCursor(window, 30);
+    rows.Offset = default;
+    Capture(window, "03i-lap-time-axis");
+    page.SelectedXAxis = LapDetailViewModel.XAxisOptions[0];
+
+    // The keys go on working after a click whose target then goes away: a button at the end of the laps, a replaced row.
+    page.SelectedLap = page.LapOptions[^2];
+    Settle();
+    var next = window.GetVisualDescendants().OfType<Button>().First(b => ReferenceEquals(b.Command, page.StepCommand) && Equals(Convert.ToInt32(b.CommandParameter), 1));
+    Click(next);
+    Settle();
+    Expect(ReferenceEquals(page.SelectedLap, page.LapOptions[^1]), "› opens the last lap");
+    Press(Avalonia.Input.Key.Left);
+    Settle();
+    Expect(ReferenceEquals(page.SelectedLap, page.LapOptions[^2]), "← works after › reached the last lap");
+    Click(rows.GetVisualDescendants().OfType<F1Telemetry.App.Controls.TelemetryPlot>().First());
+    Press(Avalonia.Input.Key.D2);
+    Pump(minMs: 100);
+    Press(Avalonia.Input.Key.D1);
+    Pump(minMs: 100);
+    Expect(page.SelectedTab?.Name == "DRIVING", "the number keys work after a click on a row");
+
+    // The lap being driven: no lap time, not every sector.
+    page.SelectedLap = page.LapOptions[^1];
+    Settle();
+    Expect(Lap() == 6 && page.HasData && page.BandSectors.Count < 3, $"the lap being driven opens, with {page.BandSectors.Count} finished sectors");
+    Capture(window, "03j-lap-live");
+
+    page.SelectedLap = page.LapOptions.First(o => o.Lap!.LapNumber == 2);
+    Settle();
+    (window.Width, window.Height) = (1100, 700);
+    Capture(window, "03e-lap-small");
+    (window.Width, window.Height) = (1440, 900);
+    Press(Avalonia.Input.Key.Escape);
+    Expect(vm.SelectedTab == MainTab.Laps && vm.ShowRecordings, "Esc goes back to the lap list, with the recordings beside it");
+    vm.SelectedTab = MainTab.LapDetail;
+    if (failed.Count > 0)
+    {
+        throw new InvalidOperationException("Lap page: " + string.Join("; ", failed));
+    }
+}
+
+if (lapOnly)
+{
+    return;
 }
 
 // Overlays in preview state, on the worst-case bright background used in the design's overlay board.

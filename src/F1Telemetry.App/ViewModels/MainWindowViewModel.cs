@@ -118,11 +118,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
         Games = [.. GameCatalog.All.Select(g => new GameOptionViewModel(g, SelectGame))];
         ApplyGame();
 
-        session.LapOpened += async (recording, lap, reference) =>
+        session.LapOpened += async (recording, lap) =>
         {
             _lapRecordingId = recording.Id;
             SelectedTab = MainTab.LapDetail;
-            await lapDetail.LoadAsync(recording, lap, reference);
+            await lapDetail.LoadAsync(recording, lap);
         };
         lapDetail.BackRequested += BackToLaps;
 
@@ -325,6 +325,12 @@ public sealed partial class MainWindowViewModel : ObservableObject
     /// <summary>The laps sub-tab shows one lap instead of the list.</summary>
     public bool IsLapOpen => SelectedTab == MainTab.LapDetail;
 
+    /// <summary>One lap is on screen.</summary>
+    public bool IsLapShown => IsSessionActive && IsLapOpen;
+
+    /// <summary>The recordings list beside the session's pages; one lap takes its room.</summary>
+    public bool ShowRecordings => IsSessionActive && !IsLapOpen;
+
     /// <summary>Session sub-tabs: 0 laps (list or one lap), 1 strategy, 2 energy.</summary>
     public int SessionTabIndex
     {
@@ -412,6 +418,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(IsSessionActive));
         OnPropertyChanged(nameof(IsSetupsActive));
         OnPropertyChanged(nameof(IsOverlaysActive));
+        OnPropertyChanged(nameof(IsLapShown));
+        OnPropertyChanged(nameof(ShowRecordings));
     }
 
     [RelayCommand]

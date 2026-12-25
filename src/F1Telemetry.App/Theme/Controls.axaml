@@ -131,37 +131,6 @@
         </Setter>
       </ControlTheme>
 
-      <!-- A vs B picker shared by every comparison: a lettered tag in each side's trace colour. -->
-      <ControlTheme x:Key="{x:Type c:CompareBar}" TargetType="c:CompareBar">
-        <Setter Property="ABrush" Value="{StaticResource TextHiBrush}" />
-        <Setter Property="BBrush" Value="{StaticResource TextLoBrush}" />
-        <Setter Property="Template">
-          <ControlTemplate>
-            <Border Classes="panel" Padding="14,10">
-              <WrapPanel Orientation="Horizontal" ItemSpacing="24" LineSpacing="10">
-                <StackPanel Orientation="Horizontal" Spacing="10">
-                  <Border Width="26" Height="26" CornerRadius="6" Background="{TemplateBinding ABrush}" VerticalAlignment="Center">
-                    <TextBlock Text="A" FontFamily="{StaticResource DisplayFont}" FontSize="14" FontWeight="Bold" Foreground="{StaticResource OnColorBrush}"
-                               HorizontalAlignment="Center" VerticalAlignment="Center" />
-                  </Border>
-                  <TextBlock Classes="label strong" Text="{TemplateBinding ALabel}" VerticalAlignment="Center" />
-                  <ContentPresenter Content="{TemplateBinding AContent}" VerticalAlignment="Center" />
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Spacing="10">
-                  <Border Width="26" Height="26" CornerRadius="6" Background="{TemplateBinding BBrush}" VerticalAlignment="Center">
-                    <TextBlock Text="B" FontFamily="{StaticResource DisplayFont}" FontSize="14" FontWeight="Bold" Foreground="{StaticResource OnColorBrush}"
-                               HorizontalAlignment="Center" VerticalAlignment="Center" />
-                  </Border>
-                  <TextBlock Classes="label strong" Text="{TemplateBinding BLabel}" VerticalAlignment="Center" />
-                  <ContentPresenter Content="{TemplateBinding BContent}" VerticalAlignment="Center" />
-                </StackPanel>
-                <ContentPresenter Content="{TemplateBinding Extra}" VerticalAlignment="Center" />
-              </WrapPanel>
-            </Border>
-          </ControlTemplate>
-        </Setter>
-      </ControlTheme>
-
       <!-- Navigation rail item: icon over label; the selected section gets a brand-red bar on the left edge. -->
       <ControlTheme x:Key="RailButton" TargetType="Button">
         <Setter Property="Focusable" Value="False" />

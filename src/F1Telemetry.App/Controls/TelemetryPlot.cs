@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using F1Telemetry.App.ViewModels;
+using F1Telemetry.Core.Analytics;
 using F1Telemetry.Core.Localization;
 using ScottPlot;
 using ScottPlot.Avalonia;
@@ -30,6 +31,16 @@ public sealed class TelemetryPlot : ContentControl
 
     public static void SetSync(Control control, ChartSync? value) => control.SetValue(SyncProperty, value);
 
+    /// <summary>
+    /// A row in a stack of traces (the lap page): only the plot and a few value ticks. The name, the values at the cursor
+    /// and the x axis are the page's, so there is no title, legend, readout or x axis here.
+    /// </summary>
+    public static readonly StyledProperty<bool> CompactProperty =
+        AvaloniaProperty.Register<TelemetryPlot, bool>(nameof(Compact));
+
+    /// <summary>Room for the value ticks left of a compact chart's data, in pixels; its data ends at the right edge.</summary>
+    public const double CompactAxisWidth = 44;
+
     private const string DataFont = "JetBrains Mono";
     // Chakra Petch has no Cyrillic, and Skia draws missing letters as boxes: other languages label charts in IBM Plex Sans.
     private static string LabelFont => Loc.IsEnglish ? "Chakra Petch" : "IBM Plex Sans";
@@ -47,6 +58,7 @@ public sealed class TelemetryPlot : ContentControl
     private ChartSync? _sync;
     private ScottPlot.Plottables.VerticalLine? _cursor;
     private ScottPlot.Plottables.Annotation? _readout;
+    private Point? _doublePress;
 
     /// <summary>The whole x range of the data: a shared range is clamped to it.</summary>
     private (double Left, double Right) _full;
@@ -68,7 +80,23 @@ public sealed class TelemetryPlot : ContentControl
 
         AddHandler(PointerMovedEvent, OnPointerMovedOverPlot, RoutingStrategies.Bubble, handledEventsToo: true);
         AddHandler(PointerExitedEvent, (_, _) => _sync?.SetCursor(this, null), RoutingStrategies.Direct, handledEventsToo: true);
+        AddHandler(PointerPressedEvent, (_, e) => _doublePress = Compact && e.ClickCount == 2 ? e.GetPosition(this) : null, RoutingStrategies.Bubble, handledEventsToo: true);
+        AddHandler(PointerReleasedEvent, OnPointerReleasedOverPlot, RoutingStrategies.Bubble, handledEventsToo: true);
         _plot.Plot.RenderManager.AxisLimitsChanged += OnAxisLimitsChanged;
+    }
+
+    /// <summary>
+    /// A double-click on a compact chart shows the whole lap: on release, after ScottPlot is done with the press (moving
+    /// a pixel in between would pan back to where the press began).
+    /// </summary>
+    private void OnPointerReleasedOverPlot(object? sender, PointerReleasedEventArgs e)
+    {
+        if (_doublePress is { } press && Point.Distance(press, e.GetPosition(this)) < 5)
+        {
+            _sync?.ShowAll();
+        }
+
+        _doublePress = null;
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
@@ -157,7 +185,7 @@ public sealed class TelemetryPlot : ContentControl
     /// <summary>Moves this chart's cursor line and readout to the shared cursor.</summary>
     private void OnSharedCursorChanged(object? source)
     {
-        if (_cursor is null || _readout is null || _model is null)
+        if (_cursor is null || _model is null)
         {
             return;
         }
@@ -165,13 +193,20 @@ public sealed class TelemetryPlot : ContentControl
         var x = _sync?.CursorX;
         var visible = x is { } at && at >= _full.Left && at <= _full.Right;
         _cursor.IsVisible = visible;
-        _readout.IsVisible = visible;
         if (visible)
         {
             _cursor.X = _model.IntegerX ? Math.Round(x!.Value) : x!.Value;
-            _cursor.LabelText = _model.XIsTime ? LapAxis.FormatTime(x.Value) : x.Value.ToString(_model.IntegerX ? "0" : "0.#");
-            _readout.Text = Readout(_model, x.Value);
-            _readout.IsVisible = _readout.Text.Length > 0;
+        }
+
+        if (_readout is not null)
+        {
+            _readout.IsVisible = visible;
+            if (visible)
+            {
+                _cursor.LabelText = _model.XIsTime ? LapAxis.FormatTime(x!.Value) : x!.Value.ToString(_model.IntegerX ? "0" : "0.#");
+                _readout.Text = Readout(_model, x.Value);
+                _readout.IsVisible = _readout.Text.Length > 0;
+            }
         }
 
         _plot.Refresh();
@@ -185,22 +220,8 @@ public sealed class TelemetryPlot : ContentControl
         x = model.IntegerX ? Math.Round(x) : x;
         foreach (var series in model.Series.Where(s => s.InLegend && s.X.Length > 0))
         {
-            var i = Array.BinarySearch(series.X, x);
-            if (i < 0 && model.IntegerX)
-            {
-                continue;
-            }
-
-            if (i < 0)
-            {
-                i = ~i;
-                if (i >= series.X.Length || (i > 0 && x - series.X[i - 1] < series.X[i] - x))
-                {
-                    i--;
-                }
-            }
-
-            if (i < 0 || i >= series.X.Length || x < series.X[0] || x > series.X[^1])
+            var i = LapTrace.NearestIndex(series.X, x);
+            if (i < 0 || (model.IntegerX && series.X[i] != x))
             {
                 continue;
             }
@@ -253,12 +274,31 @@ public sealed class TelemetryPlot : ContentControl
         set => SetValue(ModelProperty, value);
     }
 
+    /// <inheritdoc cref="CompactProperty"/>
+    public bool Compact
+    {
+        get => GetValue(CompactProperty);
+        set => SetValue(CompactProperty, value);
+    }
+
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
         if (change.Property == ModelProperty)
         {
             Rebuild(Model);
+        }
+        else if (change.Property == CompactProperty)
+        {
+            MinHeight = Compact ? 0 : 200;
+            foreach (var panel in _plot.Plot.Axes.GetPanels().Where(p => p != _plot.Plot.Axes.Left))
+            {
+                panel.IsVisible = !Compact;
+            }
+
+            _plot.Plot.Grid.IsVisible = !Compact;
+            _plot.Plot.Axes.Left.FrameLineStyle.IsVisible = !Compact;
+            Rebuild(_model);
         }
         else if (change.Property == SyncProperty && this.IsAttachedToVisualTree())
         {
@@ -288,6 +328,18 @@ public sealed class TelemetryPlot : ContentControl
         plot.Axes.Bottom.Label.FontSize = 13;
         plot.Axes.Bottom.Label.ForeColor = TextLo;
 
+        foreach (var (x0, x1) in model.Bands ?? [])
+        {
+            var band = plot.Add.HorizontalSpan(x0, x1, TextLo.WithAlpha(0.13));
+            band.LineStyle.IsVisible = false;
+            band.LegendText = "";
+        }
+
+        if (Compact)
+        {
+            AddCompactTicks(plot, model);
+        }
+
         foreach (var series in model.Series)
         {
             if (series.X.Length == 0)
@@ -302,10 +354,17 @@ public sealed class TelemetryPlot : ContentControl
             scatter.MarkerSize = series.MarkerSize ?? (series.X.Length < 3 ? 7 : 0);
             scatter.MarkerShape = series.OpenMarkers ? MarkerShape.OpenCircle : MarkerShape.FilledCircle;
             scatter.MarkerLineWidth = 2;
-            scatter.LineWidth = series.IsReference ? 2 : series.Line == ChartLine.None ? 0 : series.LineWidth;
+            scatter.LineWidth = series.IsReference ? 2 : series.Line == ChartLine.None ? 0 : Compact ? 2 : series.LineWidth;
             if (series.IsReference || series.Line == ChartLine.Dashed)
             {
                 scatter.LinePattern = LinePattern.Dashed;
+            }
+
+            if (series.FillToZero)
+            {
+                scatter.FillY = true;
+                scatter.FillYValue = 0;
+                scatter.FillYColor = scatter.Color.WithAlpha(0.25);
             }
 
             if (series.Step)
@@ -323,20 +382,27 @@ public sealed class TelemetryPlot : ContentControl
 
         if (model.ZeroLine)
         {
-            var zero = plot.Add.HorizontalLine(0, 2, TextLo, LinePattern.Dashed);
+            var zero = plot.Add.HorizontalLine(0, Compact ? 1 : 2, TextLo, LinePattern.Dashed);
             zero.ExcludeFromLegend = true;
         }
 
         foreach (var marker in model.Markers ?? [])
         {
-            var line = plot.Add.VerticalLine(marker.X, 2, Color.FromHex(marker.Color), LinePattern.Dotted);
+            var line = plot.Add.VerticalLine(marker.X, Compact ? 1 : 2, Color.FromHex(marker.Color), Compact ? LinePattern.Solid : LinePattern.Dotted);
             line.LegendText = Loc.T(marker.Label);
             line.ExcludeFromLegend = marker.Label.Length == 0;
         }
 
-        plot.Axes.Left.TickGenerator = model.YIsTime ? new TimeTickGenerator()
-            : model.IntegerY ? new ScottPlot.TickGenerators.NumericAutomatic { IntegerTicksOnly = true, LabelFormatter = v => model.YPrefix + v.ToString("0") }
-            : new ScottPlot.TickGenerators.NumericAutomatic();
+        AddNote(plot, model.TopNote, Alignment.UpperLeft);
+        AddNote(plot, model.BottomNote, Alignment.LowerLeft);
+
+        if (!Compact)
+        {
+            plot.Axes.Left.TickGenerator = model.YIsTime ? new TimeTickGenerator()
+                : model.IntegerY ? new ScottPlot.TickGenerators.NumericAutomatic { IntegerTicksOnly = true, LabelFormatter = v => model.YPrefix + v.ToString("0") }
+                : new ScottPlot.TickGenerators.NumericAutomatic();
+        }
+
         plot.Axes.Bottom.TickGenerator = model.XIsTime
             ? new TimeTickGenerator()
             : new ScottPlot.TickGenerators.NumericAutomatic { IntegerTicksOnly = model.IntegerX };
@@ -377,6 +443,11 @@ public sealed class TelemetryPlot : ContentControl
             right = left + 1;
         }
 
+        if (model.XRange is { } whole)
+        {
+            (left, right) = whole;
+        }
+
         if (segments.Count > 0)
         {
             // No x ticks under the badges, left of the first stint.
@@ -386,7 +457,11 @@ public sealed class TelemetryPlot : ContentControl
 
         // Synced charts share one data area (the legend and tick labels vary in width), so their cursor lines and
         // x ticks line up down the page.
-        if (_sync is not null)
+        if (Compact)
+        {
+            plot.Layout.Fixed(new PixelPadding(left: (float)CompactAxisWidth, right: 0, bottom: 0, top: 0));
+        }
+        else if (_sync is not null)
         {
             plot.Layout.Fixed(new PixelPadding(left: 64, right: 160, bottom: 52, top: 44));
         }
@@ -408,12 +483,76 @@ public sealed class TelemetryPlot : ContentControl
         _plot.Refresh();
     }
 
+    /// <summary>A compact chart's few value ticks, with a grid line behind the data at each.</summary>
+    private static void AddCompactTicks(Plot plot, ChartModel model)
+    {
+        var ticks = model.YTicks ?? (model.YRange is { } range ? RoundTicks(range.Min, range.Max) : []);
+        foreach (var (y, _) in ticks)
+        {
+            plot.Add.HorizontalLine(y, 1, Divider).ExcludeFromLegend = true;
+        }
+
+        plot.Axes.Left.TickGenerator = new CompactTickGenerator(ticks);
+        plot.Axes.Left.MajorTickStyle.Length = 0;
+        plot.Axes.Left.TickLabelStyle.FontSize = 12;
+    }
+
+    /// <summary>At most three round values between two others.</summary>
+    private static IReadOnlyList<(double Y, string Label)> RoundTicks(double low, double high)
+    {
+        var span = high - low;
+        if (!(span > 0) || !double.IsFinite(span))
+        {
+            return [];
+        }
+
+        for (var power = (int)Math.Floor(Math.Log10(span)) - 1; ; power++)
+        {
+            foreach (var digit in new[] { 1, 2, 5 })
+            {
+                var step = digit * Math.Pow(10, power);
+                var (first, last) = (Math.Ceiling(low / step), Math.Floor(high / step));
+                if (last - first < 3)
+                {
+                    var format = "F" + Math.Max(0, -power);
+                    return [.. Enumerable.Range(0, (int)(last - first) + 1).Select(i => (first + i) * step)
+                        .Select(y => (y, y.ToString(format, System.Globalization.CultureInfo.InvariantCulture).Replace('-', '−')))];
+                }
+            }
+        }
+    }
+
+    /// <summary>What values at the top or bottom of the plot mean, in small text inside it.</summary>
+    private static void AddNote(Plot plot, string text, Alignment alignment)
+    {
+        if (text.Length == 0)
+        {
+            return;
+        }
+
+        var note = plot.Add.Annotation(Loc.T(text), alignment);
+        note.LabelFontName = LabelFont;
+        note.LabelFontSize = 11;
+        note.LabelFontColor = TextLo;
+        note.LabelBackgroundColor = Colors.Transparent;
+        note.LabelBorderColor = Colors.Transparent;
+        note.LabelShadowColor = Colors.Transparent;
+        note.OffsetX = 4;
+        note.OffsetY = 0;
+    }
+
     /// <summary>The shared cursor: a line with its x value on the axis, and the series' values there (hidden until used).</summary>
     private void AddCursor(Plot plot)
     {
         _cursor = plot.Add.VerticalLine(0, 1.5f, TextMid);
         _cursor.ExcludeFromLegend = true;
         _cursor.IsVisible = false;
+        if (Compact)
+        {
+            OnSharedCursorChanged(null);
+            return;
+        }
+
         _cursor.LabelFontName = DataFont;
         _cursor.LabelFontSize = 12;
         _cursor.LabelFontColor = Panel;
@@ -561,8 +700,6 @@ public sealed class TelemetryPlot : ContentControl
     /// <summary>Ticks for an axis in seconds, on clock-friendly steps (5 s, 30 s, 1 min, 5 min…) labelled m:ss.</summary>
     private sealed class TimeTickGenerator : ITickGenerator
     {
-        private static readonly double[] Steps = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200];
-
         public Tick[] Ticks { get; set; } = [];
         public int MaxTickCount { get; set; } = 1000;
 
@@ -582,7 +719,7 @@ public sealed class TelemetryPlot : ContentControl
 
             // Roughly one label per 90 px keeps m:ss.t labels from colliding side by side; stacked, 40 px is enough.
             var maxTicks = Math.Max(2, size.Length / (edge is Edge.Left or Edge.Right ? 40 : 90));
-            var step = Steps.FirstOrDefault(s => span / s <= maxTicks, Steps[^1]);
+            var step = LapAxis.TimeSteps.FirstOrDefault(s => span / s <= maxTicks, LapAxis.TimeSteps[^1]);
             var first = Math.Ceiling(Math.Max(range.Min, Min) / step);
             var ticks = new List<Tick>();
             for (var i = first; i * step <= Math.Min(range.Max, Max) && ticks.Count < MaxTickCount; i++)
@@ -592,6 +729,23 @@ public sealed class TelemetryPlot : ContentControl
             }
 
             Ticks = [.. ticks];
+        }
+    }
+
+    /// <summary>Fixed ticks, their labels kept inside a low chart: one at the very edge is moved in instead of cut off.</summary>
+    private sealed class CompactTickGenerator(IReadOnlyList<(double Y, string Label)> ticks) : ITickGenerator
+    {
+        private const double HalfLabel = 8;
+
+        public Tick[] Ticks { get; private set; } = [];
+
+        public int MaxTickCount { get; set; } = 10;
+
+        public void Regenerate(CoordinateRange range, Edge edge, PixelLength size, Paint paint, LabelStyle labelStyle)
+        {
+            var (low, high) = (Math.Min(range.Min, range.Max), Math.Max(range.Min, range.Max));
+            var margin = Math.Min((high - low) / 2, size.Length > 0 ? (high - low) * HalfLabel / size.Length : 0);
+            Ticks = [.. ticks.Select(t => Tick.Major(Math.Clamp(t.Y, low + margin, high - margin), t.Label))];
         }
     }
 
