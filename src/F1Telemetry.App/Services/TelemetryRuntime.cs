@@ -143,6 +143,12 @@ public sealed class TelemetryRuntime : IAsyncDisposable
         ActiveSourceKind = kind;
     }
 
+    /// <summary>
+    /// Makes a running UDP source listen on the port in the settings; see <see cref="TelemetryPipeline.MoveUdpAsync"/>.
+    /// A recording carries on: only the socket changes.
+    /// </summary>
+    public Task<bool> ApplyUdpPortAsync() => Pipeline.MoveUdpAsync(_settings.Current.UdpPort);
+
     public async Task StopSourceAsync()
     {
         await Pipeline.StopAsync();
