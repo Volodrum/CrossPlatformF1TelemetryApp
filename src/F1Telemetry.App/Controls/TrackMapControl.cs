@@ -92,7 +92,7 @@ public sealed class TrackMapControl : Control
     private static readonly IBrush LabelBack = new SolidColorBrush(Color.Parse("#0B0C0F"), 0.88);
     private static readonly IBrush LabelText = new SolidColorBrush(Color.Parse("#F4F6F9"));
     private static readonly IPen LeaderPen = new Pen(new SolidColorBrush(Color.Parse("#F4F6F9"), 0.5), 1);
-    private static readonly IPen[] LabelEdges = Pens(1.5, ["#8D97A6", .. ViewModels.Palette.DeployModeHex[1..]]);
+    private static readonly IPen[] LabelEdges = Pens(1, ["#8D97A6", .. ViewModels.Palette.DeployModeHex[1..]]);
 
     private double _zoom = 1;
     private Vector _pan;
@@ -242,7 +242,7 @@ public sealed class TrackMapControl : Control
                 taken.Add(tag);
                 context.DrawLine(LeaderPen, at, at + side * LabelGap);
                 context.DrawEllipse(MarkerFill, MarkerPen, at, 2.5, 2.5);
-                context.DrawRectangle(LabelBack, LabelEdges[Math.Clamp(samples[i].ErsDeployMode, 0, LabelEdges.Length - 1)], tag, 2, 2);
+                context.DrawRectangle(LabelBack, LabelEdges[Math.Clamp(samples[i].ErsDeployMode, 0, LabelEdges.Length - 1)], tag);
                 context.DrawText(text, new Point(tag.X + 4, tag.Y + 1));
                 break;
             }

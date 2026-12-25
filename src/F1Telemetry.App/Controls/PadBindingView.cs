@@ -20,7 +20,7 @@ public sealed class PadBindingView : Control
         AvaloniaProperty.Register<PadBindingView, PadFamily>(nameof(Family));
 
     private const double Gap = 6;
-    private static readonly Typeface Face = new(new FontFamily("avares://F1Telemetry/Assets/Fonts#Chakra Petch"), FontStyle.Normal, FontWeight.Bold);
+    private static readonly Typeface Face = new(new FontFamily("avares://F1Telemetry/Assets/Fonts#Oswald"), FontStyle.Normal, FontWeight.Bold);
     private static readonly IBrush Body = Palette.Raised;
     private static readonly IBrush Lit = Palette.TextHi;
     private static readonly IBrush Dim = Palette.LineStrong;

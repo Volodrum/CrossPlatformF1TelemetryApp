@@ -16,15 +16,17 @@
     </Grid>
 
     <!-- The next run: large, always moving, with the one sentence worth reading -->
-    <Border Classes="panel" Padding="20" BorderBrush="{StaticResource InfoBrush}" DataContext="{Binding Next}" x:DataType="vm:GuideRowViewModel"
+    <Border Classes="panel" Padding="0" BorderBrush="{StaticResource LineStrongBrush}" DataContext="{Binding Next}" x:DataType="vm:GuideRowViewModel"
             IsVisible="{Binding $parent[StackPanel].((vm:DataGuideViewModel)DataContext).Next, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}">
-      <Grid ColumnDefinitions="400,*" ColumnSpacing="28">
+      <Panel>
+      <controls:Hatch />
+      <Grid ColumnDefinitions="400,*" ColumnSpacing="28" Margin="20">
         <controls:GuideIllustration Kind="{Binding Kind}" Compound="{Binding Compound}" Mode="{Binding Mode}" IsAnimating="True" VerticalAlignment="Center" />
         <StackPanel Grid.Column="1" Spacing="12" VerticalAlignment="Center">
           <StackPanel Orientation="Horizontal" Spacing="10">
-            <TextBlock Classes="label strong" Text="NEXT RUN" Foreground="{StaticResource InfoBrush}" VerticalAlignment="Center" />
+            <Border Classes="plate"><TextBlock Text="NEXT RUN" /></Border>
             <Border Classes="pill" BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="1" VerticalAlignment="Center">
-              <TextBlock Text="{Binding Session}" FontFamily="{StaticResource DisplayFont}" FontSize="11" FontWeight="Bold" LetterSpacing="1.1"
+              <TextBlock Text="{Binding Session}" FontFamily="{StaticResource DataFont}" FontSize="11" FontWeight="Bold" LetterSpacing="0.6"
                          Foreground="{StaticResource TextMidBrush}" />
             </Border>
           </StackPanel>
@@ -38,6 +40,7 @@
           </Grid>
         </StackPanel>
       </Grid>
+      </Panel>
     </Border>
 
     <!-- Everything measured: one line instead of the large card -->

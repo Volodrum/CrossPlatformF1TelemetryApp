@@ -15,10 +15,10 @@
     <Style Selector="Border.plan.best">
       <Setter Property="Background" Value="{StaticResource RaisedBrush}" />
       <Setter Property="BorderBrush" Value="{StaticResource LineStrongBrush}" />
-      <Setter Property="BorderThickness" Value="2" />
-      <Setter Property="CornerRadius" Value="{StaticResource ControlRadius}" />
-      <Setter Property="Padding" Value="12,14" />
-      <Setter Property="Margin" Value="-12,4,-12,6" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BoxShadow" Value="inset 4 0 0 0 #E10600" />
+      <Setter Property="Padding" Value="14,14,12,14" />
+      <Setter Property="Margin" Value="-14,4,-12,6" />
     </Style>
     <Style Selector="Border.plan TextBlock.time">
       <Setter Property="FontSize" Value="20" />
@@ -80,7 +80,7 @@
 
       <!-- Compound library -->
       <StackPanel Spacing="6" IsVisible="{Binding HasLibrary}">
-        <Grid ColumnDefinitions="44,*,120,130,110,90,130" ColumnSpacing="12">
+        <Grid ColumnDefinitions="44,*,120,130,110,104,130" ColumnSpacing="12">
           <TextBlock Grid.Column="1" Classes="label" Text="COMPOUND" />
           <TextBlock Grid.Column="2" Classes="label" Text="PACE · S" HorizontalAlignment="Right" />
           <TextBlock Grid.Column="3" Classes="label" Text="DEG · S/LAP" HorizontalAlignment="Right" />
@@ -92,14 +92,14 @@
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:CompoundRowViewModel">
               <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,1,0,0" Padding="0,8">
-                <Grid ColumnDefinitions="44,*,120,130,110,90,130" ColumnSpacing="12">
+                <Grid ColumnDefinitions="44,*,120,130,110,104,130" ColumnSpacing="12">
                   <controls:CompoundBadge Compound="{Binding Compound}" Width="32" Height="32" VerticalAlignment="Center" />
                   <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                     <TextBlock Classes="h2" FontSize="15" Text="{Binding Name}" />
                     <TextBlock Classes="muted" FontSize="12" Text="{Binding Data}" />
                     <Border Classes="pill" BorderBrush="{StaticResource SlowerBrush}" BorderThickness="1" HorizontalAlignment="Left" IsVisible="{Binding HasNote}"
                             ToolTip.Tip="{Binding Note}">
-                      <TextBlock Text="ESTIMATED" FontFamily="{StaticResource DisplayFont}" FontSize="11" FontWeight="Bold" LetterSpacing="1.1" Foreground="{StaticResource SlowerBrush}" />
+                      <TextBlock Text="ESTIMATED" FontFamily="{StaticResource DataFont}" FontSize="11" FontWeight="Bold" LetterSpacing="0.6" Foreground="{StaticResource SlowerBrush}" />
                     </Border>
                   </StackPanel>
                   <TextBlock Grid.Column="2" Classes="data-m" FontSize="20" Text="{Binding Pace}" Foreground="{Binding PaceBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
@@ -124,14 +124,14 @@
           <TextBlock Classes="section" Text="Ranked plans" />
           <TextBlock Classes="body" FontSize="13" Text="Fastest first. Bars are stints, their length in laps." />
         </StackPanel>
-        <ItemsControl ItemsSource="{Binding Plans}">
+        <ItemsControl ItemsSource="{Binding Plans}" ClipToBounds="False">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:PlanRowViewModel">
               <Border Classes="plan" Classes.best="{Binding IsBest}">
-                <Grid ColumnDefinitions="44,80,440,130,90,*" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="6">
-                  <TextBlock Classes="data-m" FontSize="20" Text="{Binding RankText}" Foreground="{Binding RankBrush}" VerticalAlignment="Center" />
+                <Grid ColumnDefinitions="44,96,424,130,90,*" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="6">
+                  <Border Classes="plate" Background="{Binding RankBrush}" Padding="8,1"><TextBlock Text="{Binding RankText}" Foreground="{StaticResource OnColorBrush}" /></Border>
                   <TextBlock Grid.Column="1" Classes="label strong" Text="{Binding StopsText}" VerticalAlignment="Center" />
-                  <ItemsControl Grid.Column="2" ItemsSource="{Binding Segments}" VerticalAlignment="Center">
+                  <ItemsControl Grid.Column="2" ItemsSource="{Binding Segments}" VerticalAlignment="Center" ClipToBounds="False">
                     <ItemsControl.ItemsPanel>
                       <ItemsPanelTemplate>
                         <StackPanel Orientation="Horizontal" Spacing="4" />
@@ -139,13 +139,13 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="vm:PlanSegmentViewModel">
-                        <Border Width="{Binding Width}" Height="32" CornerRadius="{StaticResource MarkRadius}" BorderThickness="2" BorderBrush="{Binding Brush}"
-                                Background="{StaticResource RaisedBrush}" ToolTip.Tip="{Binding Tip}">
-                          <StackPanel Orientation="Horizontal" Spacing="6" Margin="4,0" VerticalAlignment="Center" ClipToBounds="True">
+                        <controls:SlantBorder Width="{Binding Width}" Height="32" BorderBrush="{Binding Brush}" Background="{Binding Tint}"
+                                              ToolTip.Tip="{Binding Tip}">
+                          <StackPanel Orientation="Horizontal" Spacing="6" Margin="8,0,4,0" VerticalAlignment="Center" ClipToBounds="True">
                             <controls:CompoundBadge Compound="{Binding Compound}" Width="20" Height="20" />
                             <TextBlock Classes="mono" FontSize="13" Text="{Binding Laps}" VerticalAlignment="Center" />
                           </StackPanel>
-                        </Border>
+                        </controls:SlantBorder>
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
                   </ItemsControl>
@@ -159,10 +159,9 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="vm:PlanStopViewModel">
-                        <TextBlock FontSize="13" Background="Transparent" ToolTip.Tip="{Binding Tip}">
-                          <Run Text="{Binding Pit}" FontWeight="Bold" Foreground="{StaticResource TextHiBrush}" />
-                          <Run Text="{Binding Window}" Foreground="{StaticResource TextMidBrush}" />
-                          <Run Text="{Binding SafetyCar}" Foreground="{StaticResource SlowerBrush}" />
+                        <TextBlock FontFamily="{StaticResource DataFont}" FontSize="12" Background="Transparent" ToolTip.Tip="{Binding Tip}">
+                          <!-- One line: a line break between the runs would show as a space -->
+                          <Run Text="{Binding Pit}" FontWeight="Bold" Foreground="{StaticResource TextHiBrush}" /><Run Text="{Binding Window}" Foreground="{StaticResource TextMidBrush}" /><Run Text="{Binding SafetyCar}" Foreground="{StaticResource SlowerBrush}" />
                         </TextBlock>
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
@@ -180,7 +179,7 @@
                     ToolTip.Tip="Draw each plan on its own chart. They share the lap and time axes, so the charts still compare line for line; the cursor reads the same lap on all of them.">
           <ToggleSwitch IsChecked="{Binding SplitChart}" OnContent="ONE CHART PER PLAN" OffContent="ONE CHART PER PLAN" VerticalAlignment="Center" />
         </StackPanel>
-        <Border Classes="panel" Padding="0" Height="420" Background="{StaticResource RaisedBrush}"
+        <Border Classes="panel" Padding="0" Height="420"
                 IsVisible="{Binding PlanChart, Converter={x:Static ObjectConverters.IsNotNull}}">
           <controls:TelemetryPlot Model="{Binding PlanChart}" />
         </Border>
@@ -193,7 +192,7 @@
           </ItemsControl.ItemsPanel>
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:ChartModel">
-              <Border Classes="panel" Padding="0" Height="270" Background="{StaticResource RaisedBrush}">
+              <Border Classes="panel" Padding="0" Height="270">
                 <controls:TelemetryPlot Model="{Binding}" />
               </Border>
             </DataTemplate>

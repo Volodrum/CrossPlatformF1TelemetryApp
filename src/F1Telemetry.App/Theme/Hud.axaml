@@ -1,0 +1,55 @@
+<!-- Text roles and frames of the overlays over the game, where they differ from the app's pages (see HudTokens.axaml). -->
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:c="using:F1Telemetry.App.Controls">
+  <Styles.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="avares://F1Telemetry/Theme/HudTokens.axaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </Styles.Resources>
+
+  <Style Selector=":is(UserControl)">
+    <Setter Property="FontFamily" Value="{StaticResource BodyFont}" />
+    <Setter Property="FontSize" Value="15" />
+  </Style>
+  <Style Selector="TextBlock.label">
+    <Setter Property="c:Caps.On" Value="False" />
+    <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="LetterSpacing" Value="1.8" />
+  </Style>
+  <Style Selector="TextBlock.h2">
+    <Setter Property="c:Caps.On" Value="False" />
+    <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
+    <Setter Property="FontSize" Value="17" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="LetterSpacing" Value="0" />
+  </Style>
+  <Style Selector="TextBlock.body">
+    <Setter Property="FontFamily" Value="{StaticResource BodyFont}" />
+    <Setter Property="FontSize" Value="15" />
+  </Style>
+  <Style Selector="TextBlock.unit">
+    <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
+  </Style>
+  <Style Selector="c|CompoundBadge">
+    <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
+  </Style>
+  <Style Selector="Border.hud">
+    <Setter Property="BorderThickness" Value="2" />
+    <Setter Property="CornerRadius" Value="{StaticResource PanelRadius}" />
+  </Style>
+  <Style Selector="Border.divider">
+    <Setter Property="Height" Value="2" />
+  </Style>
+  <Style Selector="Border.pill">
+    <Setter Property="CornerRadius" Value="{StaticResource MarkRadius}" />
+  </Style>
+  <Style Selector="Border.chip">
+    <Setter Property="BorderThickness" Value="2" />
+    <Setter Property="CornerRadius" Value="{StaticResource ChipRadius}" />
+  </Style>
+</Styles>

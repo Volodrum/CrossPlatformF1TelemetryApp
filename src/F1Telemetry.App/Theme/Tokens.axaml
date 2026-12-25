@@ -1,5 +1,6 @@
 <!--
-  Race HUD design tokens (see the "F1 Telemetry Design Template" canvas).
+  Design tokens: the building blocks of the GSL F1 26 design system in this app's own black, white and red.
+  Red is for bars and fills. As small text on the panel it is only about 4:1, so the words beside it are white.
   Contrast on Panel: TextHi 17.3:1, TextMid 11.4:1, TextLo 6.3:1 (labels only), status colours >= 6:1.
   Keep in sync with ViewModels/Palette.cs, which exposes the same values to code.
 -->
@@ -69,19 +70,20 @@
   <SolidColorBrush x:Key="ErsHotlapBrush" Color="{StaticResource ErsHotlapColor}" />
   <SolidColorBrush x:Key="ErsOvertakeBrush" Color="{StaticResource ErsOvertakeColor}" />
 
-  <!-- Type: Chakra Petch for labels/headings, JetBrains Mono for every number, IBM Plex Sans for text. -->
-  <!-- Chakra Petch has no Cyrillic: those letters (Ukrainian) come from IBM Plex Sans. -->
-  <FontFamily x:Key="DisplayFont">avares://F1Telemetry/Assets/Fonts#Chakra Petch, avares://F1Telemetry/Assets/Fonts#IBM Plex Sans</FontFamily>
+  <!-- Type, as on the GSL website: Oswald for the names of things (titles, main buttons), JetBrains Mono for every number and
+       label, Manrope for sentences. IBM Plex Sans backs them up for a glyph they lack. The overlays over the game keep
+       their own fonts and corners: HudTokens.axaml. -->
+  <FontFamily x:Key="DisplayFont">avares://F1Telemetry/Assets/Fonts#Oswald, avares://F1Telemetry/Assets/Fonts#IBM Plex Sans</FontFamily>
   <FontFamily x:Key="DataFont">avares://F1Telemetry/Assets/Fonts#JetBrains Mono</FontFamily>
-  <FontFamily x:Key="BodyFont">avares://F1Telemetry/Assets/Fonts#IBM Plex Sans</FontFamily>
+  <FontFamily x:Key="BodyFont">avares://F1Telemetry/Assets/Fonts#Manrope, avares://F1Telemetry/Assets/Fonts#IBM Plex Sans</FontFamily>
 
-  <!-- Corners are nearly square: panels, then controls and chips, then small marks and bars. Only round things (toggles, badges, the ⓘ) are round. -->
-  <CornerRadius x:Key="PanelRadius">3</CornerRadius>
-  <CornerRadius x:Key="ControlRadius">2</CornerRadius>
-  <CornerRadius x:Key="ChipRadius">2</CornerRadius>
-  <CornerRadius x:Key="MarkRadius">1</CornerRadius>
+  <!-- Everything is square; only round things (toggles, badges, the ⓘ) are round. -->
+  <CornerRadius x:Key="PanelRadius">0</CornerRadius>
+  <CornerRadius x:Key="ControlRadius">0</CornerRadius>
+  <CornerRadius x:Key="ChipRadius">0</CornerRadius>
+  <CornerRadius x:Key="MarkRadius">0</CornerRadius>
   <!-- Fluent's own names: text boxes, tooltips, drop-downs and menus. -->
-  <CornerRadius x:Key="ControlCornerRadius">2</CornerRadius>
-  <CornerRadius x:Key="OverlayCornerRadius">3</CornerRadius>
-  <Thickness x:Key="StrokeThickness">2</Thickness>
+  <CornerRadius x:Key="ControlCornerRadius">0</CornerRadius>
+  <CornerRadius x:Key="OverlayCornerRadius">0</CornerRadius>
+  <Thickness x:Key="StrokeThickness">1</Thickness>
 </ResourceDictionary>

@@ -5,6 +5,17 @@
              x:Class="F1Telemetry.App.Views.Overlays.TimingTowerOverlayView"
              x:DataType="vm:TimingTowerOverlayViewModel"
              Width="420">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="avares://F1Telemetry/Theme/HudTokens.axaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <UserControl.Styles>
+    <StyleInclude Source="avares://F1Telemetry/Theme/Hud.axaml" />
+  </UserControl.Styles>
+
   <!-- Columns: POS 30 · team 4 · code 46 · gap * · tyre 52 · ERS 72 · penalty 52 (8 px gaps). Compact by design: 13–16 px numbers. -->
   <Border Classes="hud" Padding="10,12,10,10">
     <StackPanel>

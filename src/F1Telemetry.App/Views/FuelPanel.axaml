@@ -26,7 +26,7 @@
             <StackPanel Spacing="2">
               <TextBlock Classes="section" Text="Race fuel" />
               <TextBlock Classes="label" Text="START WITH" Margin="0,8,0,0" />
-              <TextBlock Classes="data-xl" Text="{Binding RaceStart}" />
+              <TextBlock Classes="data-xl" Text="{Binding RaceStart}" Padding="0,0,0,8" />
             </StackPanel>
             <StackPanel Grid.Column="1" Spacing="8" VerticalAlignment="Top">
               <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
@@ -50,7 +50,7 @@
                     <TextBlock Classes="label strong" Text="{Binding Label}" VerticalAlignment="Center" />
                     <TextBlock Grid.Column="1" Classes="mono" FontSize="13" Text="{Binding Detail}" Foreground="{StaticResource TextMidBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                     <Border Grid.Column="2" Classes="pill" BorderBrush="{StaticResource SlowerBrush}" BorderThickness="1" IsVisible="{Binding Assumed}" VerticalAlignment="Center">
-                      <TextBlock Text="ASSUMED" FontFamily="{StaticResource DisplayFont}" FontSize="11" FontWeight="Bold" LetterSpacing="1.1" Foreground="{StaticResource SlowerBrush}" />
+                      <TextBlock Text="ASSUMED" FontFamily="{StaticResource DataFont}" FontSize="11" FontWeight="Bold" LetterSpacing="0.6" Foreground="{StaticResource SlowerBrush}" />
                     </Border>
                     <TextBlock Grid.Column="3" Classes="mono" FontWeight="Bold" Text="{Binding Kg}" Foreground="{Binding KgBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                   </Grid>
@@ -89,7 +89,7 @@
             <StackPanel Spacing="2">
               <TextBlock Classes="section" Text="Qualifying fuel" />
               <TextBlock Classes="label" Text="FUEL FOR THE RUN" Margin="0,6,0,0" />
-              <TextBlock Classes="data-xl" Text="{Binding QualiTotal}" />
+              <TextBlock Classes="data-xl" Text="{Binding QualiTotal}" Padding="0,0,0,8" />
             </StackPanel>
             <StackPanel Grid.Column="1" Spacing="8" VerticalAlignment="Top">
               <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
@@ -109,7 +109,7 @@
                     <TextBlock Classes="label strong" Text="{Binding Label}" VerticalAlignment="Center" />
                     <TextBlock Grid.Column="1" Classes="mono" FontSize="13" Text="{Binding Detail}" Foreground="{StaticResource TextMidBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                     <Border Grid.Column="2" Classes="pill" BorderBrush="{StaticResource SlowerBrush}" BorderThickness="1" IsVisible="{Binding Assumed}" VerticalAlignment="Center">
-                      <TextBlock Text="ASSUMED" FontFamily="{StaticResource DisplayFont}" FontSize="11" FontWeight="Bold" LetterSpacing="1.1" Foreground="{StaticResource SlowerBrush}" />
+                      <TextBlock Text="ASSUMED" FontFamily="{StaticResource DataFont}" FontSize="11" FontWeight="Bold" LetterSpacing="0.6" Foreground="{StaticResource SlowerBrush}" />
                     </Border>
                     <TextBlock Grid.Column="3" Classes="mono" FontWeight="Bold" Text="{Binding Kg}" Foreground="{Binding KgBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                   </Grid>
@@ -161,11 +161,11 @@
                   <TextBlock Classes="muted" FontSize="12" Text="{Binding Detail}" />
                   <WrapPanel ItemSpacing="6" LineSpacing="4" Margin="0,4,0,0">
                     <Border Classes="pill" BorderBrush="{StaticResource FasterBrush}" BorderThickness="1" IsVisible="{Binding IsUsed}">
-                      <TextBlock Text="{Binding UsedFor}" FontFamily="{StaticResource DisplayFont}" FontSize="11" FontWeight="Bold" LetterSpacing="1.1" Foreground="{StaticResource FasterBrush}" />
+                      <TextBlock Text="{Binding UsedFor}" FontFamily="{StaticResource DataFont}" FontSize="11" FontWeight="Bold" LetterSpacing="0.6" Foreground="{StaticResource FasterBrush}" />
                     </Border>
                     <Border Classes="pill" BorderBrush="{StaticResource SlowerBrush}" BorderThickness="1" IsVisible="{Binding FromOtherLengths}"
                             ToolTip.Tip="No session at the race length picked had this kind of lap: taken from the other lengths.">
-                      <TextBlock Text="OTHER LENGTHS" FontFamily="{StaticResource DisplayFont}" FontSize="11" FontWeight="Bold" LetterSpacing="1.1" Foreground="{StaticResource SlowerBrush}" />
+                      <TextBlock Text="OTHER LENGTHS" FontFamily="{StaticResource DataFont}" FontSize="11" FontWeight="Bold" LetterSpacing="0.6" Foreground="{StaticResource SlowerBrush}" />
                     </Border>
                   </WrapPanel>
                 </StackPanel>

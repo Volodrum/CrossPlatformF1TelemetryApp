@@ -1,7 +1,10 @@
 <!--
-  Race HUD control styles. Rules from the design template:
-  - live values: JetBrains Mono ExtraBold, never grey; labels: Chakra Petch 13 px uppercase, tracked
-  - strokes >= 2 px, targets >= 44 px, panels opaque
+  Control styles: the GSL F1 26 look in this app's colours (see Tokens.axaml).
+  - titles and buttons: Oswald capitals; labels, the menu and tabs: JetBrains Mono capitals; numbers: JetBrains Mono;
+    sentences and the names of settings: Manrope
+  - square corners, 1 px lines; the main action is red with a cut corner; what is selected is white with a red bar
+  - targets >= 44 px, panels opaque
+  The overlays over the game keep their own text roles and frames: Hud.axaml.
 -->
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -13,13 +16,14 @@
         <ResourceInclude Source="avares://F1Telemetry/Theme/Tokens.axaml" />
       </ResourceDictionary.MergedDictionaries>
 
-      <!-- Primary action (record). White on brand red: 5.0:1. -->
+      <!-- The main action: white on red (5.0:1), bottom-right corner cut; white under the pointer. -->
       <ControlTheme x:Key="PrimaryButton" TargetType="Button">
         <Setter Property="Background" Value="{StaticResource BrandBrush}" />
         <Setter Property="Foreground" Value="White" />
         <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
         <Setter Property="FontSize" Value="15" />
-        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="LetterSpacing" Value="1" />
         <Setter Property="Padding" Value="20,0" />
         <Setter Property="MinHeight" Value="44" />
         <Setter Property="Cursor" Value="Hand" />
@@ -27,30 +31,45 @@
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="Template">
           <ControlTemplate>
-            <Border Name="PART_Root" Background="{TemplateBinding Background}" CornerRadius="{StaticResource ControlRadius}" Padding="{TemplateBinding Padding}">
-              <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
-                                Foreground="{TemplateBinding Foreground}"
-                                HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
-            </Border>
+            <Panel>
+              <c:ChamferBorder Name="PART_Root" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                <ContentPresenter c:Caps.On="True" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                  Foreground="{TemplateBinding Foreground}"
+                                  HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+              </c:ChamferBorder>
+              <Border Name="PART_FocusRing" BorderBrush="{StaticResource TextHiBrush}" BorderThickness="2" Margin="-3" IsVisible="False" IsHitTestVisible="False" />
+            </Panel>
           </ControlTemplate>
         </Setter>
-        <Style Selector="^:pointerover /template/ Border#PART_Root">
-          <Setter Property="Background" Value="#F01A14" />
+        <Setter Property="FocusAdorner" Value="{x:Null}" />
+        <Style Selector="^:focus-visible /template/ Border#PART_FocusRing">
+          <Setter Property="IsVisible" Value="True" />
         </Style>
-        <Style Selector="^:pressed /template/ Border#PART_Root">
-          <Setter Property="Background" Value="#B80500" />
+        <Style Selector="^:pointerover">
+          <Setter Property="Background" Value="{StaticResource TextHiBrush}" />
+          <Setter Property="Foreground" Value="{StaticResource OnColorBrush}" />
+        </Style>
+        <Style Selector="^:pressed">
+          <Setter Property="Background" Value="{StaticResource TextMidBrush}" />
+        </Style>
+        <!-- Nothing to do yet: neutral, so red still means "do this". -->
+        <Style Selector="^:disabled">
+          <Setter Property="Background" Value="{StaticResource RaisedBrush}" />
+          <Setter Property="Foreground" Value="{StaticResource TextLoBrush}" />
+          <Setter Property="Cursor" Value="Arrow" />
         </Style>
       </ControlTheme>
 
       <!-- Secondary / neutral action. -->
       <ControlTheme x:Key="SecondaryButton" TargetType="Button">
-        <Setter Property="Background" Value="{StaticResource RaisedBrush}" />
+        <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{StaticResource TextHiBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource LineStrongBrush}" />
         <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
         <Setter Property="FontSize" Value="14" />
-        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="LetterSpacing" Value="0.8" />
         <Setter Property="Padding" Value="16,0" />
         <Setter Property="MinHeight" Value="44" />
         <Setter Property="MinWidth" Value="44" />
@@ -60,8 +79,8 @@
         <Setter Property="Template">
           <ControlTemplate>
             <Border Name="PART_Root" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                    BorderThickness="2" CornerRadius="{StaticResource ControlRadius}" Padding="{TemplateBinding Padding}">
-              <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                    BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" Padding="{TemplateBinding Padding}">
+              <ContentPresenter c:Caps.On="True" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
                                 Foreground="{TemplateBinding Foreground}"
                                 HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                 VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
@@ -69,7 +88,7 @@
           </ControlTemplate>
         </Setter>
         <Style Selector="^:pointerover /template/ Border#PART_Root">
-          <Setter Property="BorderBrush" Value="{StaticResource TextMidBrush}" />
+          <Setter Property="BorderBrush" Value="{StaticResource TextHiBrush}" />
         </Style>
         <Style Selector="^:pressed /template/ Border#PART_Root">
           <Setter Property="Background" Value="{StaticResource SelectedBrush}" />
@@ -77,7 +96,7 @@
         <!-- On state for toggling buttons (e.g. the toolbar's settings button while settings is open). -->
         <Style Selector="^.selected /template/ Border#PART_Root">
           <Setter Property="Background" Value="{StaticResource SelectedBrush}" />
-          <Setter Property="BorderBrush" Value="{StaticResource TextHiBrush}" />
+          <Setter Property="BoxShadow" Value="inset 3 0 0 0 #E10600" />
         </Style>
         <Style Selector="^:disabled">
           <Setter Property="Opacity" Value="0.45" />
@@ -95,7 +114,7 @@
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="Template">
           <ControlTemplate>
-            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="2" CornerRadius="10">
+            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="10">
               <TextBlock Text="i" FontFamily="{StaticResource DisplayFont}" FontSize="12" FontWeight="Bold" Foreground="{TemplateBinding Foreground}"
                          HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Border>
@@ -108,25 +127,35 @@
       </ControlTheme>
 
       <!--
-        Page header: an optional context line over the title, the ⓘ beside the title, the page's own tools on the right.
-        Pages whose tab or picker already names them leave the context line out.
+        Page header: the title leaning over faint diagonal lines, the ⓘ beside it, the page's own tools on the right.
+        Over the title, where there is something to say: a leaning red plate (Eyebrow: the session's type, the hub's track)
+        and a detail beside it.
       -->
       <ControlTheme x:Key="{x:Type c:PageHeader}" TargetType="c:PageHeader">
         <Setter Property="Margin" Value="0,0,0,12" />
         <Setter Property="Template">
           <ControlTemplate>
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-              <StackPanel Spacing="4" VerticalAlignment="Bottom">
-                <TextBlock Classes="label" Text="{TemplateBinding Eyebrow}" TextTrimming="CharacterEllipsis"
-                           IsVisible="{TemplateBinding Eyebrow, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                <StackPanel Orientation="Horizontal" Spacing="10">
-                  <TextBlock Classes="h1" Text="{TemplateBinding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                  <c:HelpTip Text="{TemplateBinding Help}" Width="20" Height="20" VerticalAlignment="Center" Margin="0,4,0,0" />
-                </StackPanel>
-              </StackPanel>
-              <ContentPresenter Name="PART_ContentPresenter" Grid.Column="1" Content="{TemplateBinding Content}"
-                                ContentTemplate="{TemplateBinding ContentTemplate}" VerticalAlignment="Bottom" />
-            </Grid>
+            <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1" ClipToBounds="True">
+              <Panel>
+                <c:Hatch />
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" Margin="0,2,0,10">
+                  <StackPanel Spacing="4" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="12"
+                                IsVisible="{TemplateBinding Eyebrow, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                      <Border Classes="plate"><TextBlock Text="{TemplateBinding Eyebrow}" /></Border>
+                      <TextBlock Classes="label strong" Text="{TemplateBinding Detail}" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <!-- The ⓘ is measured first, so a long title is trimmed before it -->
+                    <DockPanel HorizontalAlignment="Left">
+                      <c:HelpTip DockPanel.Dock="Right" Text="{TemplateBinding Help}" Width="20" Height="20" VerticalAlignment="Center" />
+                      <TextBlock Classes="h1 lean" Text="{TemplateBinding Title}" />
+                    </DockPanel>
+                  </StackPanel>
+                  <ContentPresenter Name="PART_ContentPresenter" Grid.Column="1" Content="{TemplateBinding Content}"
+                                    ContentTemplate="{TemplateBinding ContentTemplate}" VerticalAlignment="Center" />
+                </Grid>
+              </Panel>
+            </Border>
           </ControlTemplate>
         </Setter>
       </ControlTheme>
@@ -136,19 +165,20 @@
         <Setter Property="Focusable" Value="False" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{StaticResource TextLoBrush}" />
-        <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
-        <Setter Property="FontSize" Value="12" />
-        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="FontFamily" Value="{StaticResource DataFont}" />
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="FontWeight" Value="Medium" />
+        <Setter Property="LetterSpacing" Value="0.4" />
         <Setter Property="Height" Value="70" />
         <Setter Property="HorizontalAlignment" Value="Stretch" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Template">
           <ControlTemplate>
             <Panel>
-              <Border Name="PART_Root" Background="{TemplateBinding Background}" CornerRadius="{StaticResource ControlRadius}" Margin="8,0" />
-              <Border Name="PART_Indicator" Width="4" CornerRadius="{StaticResource MarkRadius}" Margin="0,16" HorizontalAlignment="Left"
+              <Border Name="PART_Root" Background="{TemplateBinding Background}" CornerRadius="{StaticResource ControlRadius}" Margin="0" />
+              <Border Name="PART_Indicator" Width="4" CornerRadius="{StaticResource MarkRadius}" HorizontalAlignment="Left"
                       Background="{StaticResource BrandBrush}" IsVisible="False" />
-              <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+              <ContentPresenter c:Caps.On="True" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
                                 Foreground="{TemplateBinding Foreground}" HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Panel>
           </ControlTemplate>
@@ -170,51 +200,56 @@
         </Style>
       </ControlTheme>
 
-      <!--
-        Segmented two-state toggle (F1 25 / F1 26, chart groups). Selected = inverted (white fill).
-        Rounded to the segmented frame's inner radius (8 - 2 px stroke), so a selected end segment follows the frame's
-        corners instead of poking square corners out of it.
-      -->
+      <!-- Switch between a few things (F1 25 / F1 26, the pages of a tab). Selected: white over a red bar. -->
       <ControlTheme x:Key="ModeToggle" TargetType="Button">
         <Setter Property="Focusable" Value="False" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{StaticResource TextMidBrush}" />
-        <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
-        <Setter Property="FontSize" Value="16" />
+        <Setter Property="FontFamily" Value="{StaticResource DataFont}" />
+        <Setter Property="FontSize" Value="13" />
         <Setter Property="FontWeight" Value="Bold" />
-        <Setter Property="Padding" Value="18,0" />
+        <Setter Property="LetterSpacing" Value="0.8" />
+        <Setter Property="Padding" Value="16,0" />
         <Setter Property="Height" Value="40" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Template">
           <ControlTemplate>
-            <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="{StaticResource ControlRadius}">
-              <ContentPresenter Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" VerticalAlignment="Center" />
-            </Border>
+            <Panel Background="{TemplateBinding Background}">
+              <ContentPresenter c:Caps.On="True" Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" Margin="{TemplateBinding Padding}"
+                                HorizontalAlignment="Center" VerticalAlignment="Center" />
+              <Border Name="PART_Bar" Height="3" VerticalAlignment="Bottom" Background="{StaticResource BrandBrush}" IsVisible="False" />
+            </Panel>
           </ControlTemplate>
         </Setter>
         <Style Selector="^.selected">
-          <Setter Property="Background" Value="{StaticResource TextHiBrush}" />
-          <Setter Property="Foreground" Value="{StaticResource OnColorBrush}" />
+          <Setter Property="Background" Value="{StaticResource SelectedBrush}" />
+          <Setter Property="Foreground" Value="{StaticResource TextHiBrush}" />
+        </Style>
+        <Style Selector="^.selected /template/ Border#PART_Bar">
+          <Setter Property="IsVisible" Value="True" />
         </Style>
         <Style Selector="^:pointerover:not(.selected)">
-          <Setter Property="Background" Value="{StaticResource SelectedBrush}" />
           <Setter Property="Foreground" Value="{StaticResource TextHiBrush}" />
         </Style>
       </ControlTheme>
 
-      <!-- Main section tabs: uppercase display face, brand-red underline on the selected tab. -->
+      <!-- Main section tabs: the selected one is white, over a red bar on the row's hairline.
+           Capitals on the header only: the page under the tab inherits what the tab itself sets. -->
       <ControlTheme x:Key="SectionTab" TargetType="TabItem">
         <Setter Property="Foreground" Value="{StaticResource TextLoBrush}" />
-        <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
-        <Setter Property="FontSize" Value="16" />
+        <Setter Property="FontFamily" Value="{StaticResource DataFont}" />
+        <Setter Property="FontSize" Value="13" />
         <Setter Property="FontWeight" Value="Bold" />
-        <Setter Property="Padding" Value="18,12" />
+        <Setter Property="LetterSpacing" Value="1.2" />
+        <Setter Property="Padding" Value="18,0" />
+        <Setter Property="Height" Value="44" />
+        <Setter Property="MinHeight" Value="0" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Template">
           <ControlTemplate>
-            <Border Name="PART_Root" Background="Transparent" Padding="{TemplateBinding Padding}" BorderThickness="0,0,0,4" BorderBrush="Transparent">
-              <ContentPresenter Name="PART_HeaderPresenter" Content="{TemplateBinding Header}" ContentTemplate="{TemplateBinding HeaderTemplate}"
-                                Foreground="{TemplateBinding Foreground}" />
+            <Border Name="PART_Root" Background="Transparent" Padding="{TemplateBinding Padding}" BorderThickness="0,0,0,3" BorderBrush="Transparent">
+              <ContentPresenter Name="PART_HeaderPresenter" c:Caps.On="True" Content="{TemplateBinding Header}" ContentTemplate="{TemplateBinding HeaderTemplate}"
+                                Foreground="{TemplateBinding Foreground}" VerticalAlignment="Center" />
             </Border>
           </ControlTemplate>
         </Setter>
@@ -231,25 +266,30 @@
 
       <!-- Chart-group tabs rendered as a segmented control. -->
       <ControlTheme x:Key="SegmentTab" TargetType="TabItem">
-        <Setter Property="Background" Value="{StaticResource RaisedBrush}" />
+        <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{StaticResource TextMidBrush}" />
-        <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
-        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontFamily" Value="{StaticResource DataFont}" />
+        <Setter Property="FontSize" Value="13" />
         <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="LetterSpacing" Value="0.8" />
         <Setter Property="Padding" Value="16,0" />
         <Setter Property="Height" Value="40" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Template">
           <ControlTemplate>
-            <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
-              <ContentPresenter Name="PART_HeaderPresenter" Content="{TemplateBinding Header}" ContentTemplate="{TemplateBinding HeaderTemplate}"
-                                Foreground="{TemplateBinding Foreground}" VerticalAlignment="Center" />
-            </Border>
+            <Panel Background="{TemplateBinding Background}">
+              <ContentPresenter Name="PART_HeaderPresenter" c:Caps.On="True" Content="{TemplateBinding Header}" ContentTemplate="{TemplateBinding HeaderTemplate}"
+                                Foreground="{TemplateBinding Foreground}" Margin="{TemplateBinding Padding}" VerticalAlignment="Center" />
+              <Border Name="PART_Bar" Height="3" VerticalAlignment="Bottom" Background="{StaticResource BrandBrush}" IsVisible="False" />
+            </Panel>
           </ControlTemplate>
         </Setter>
         <Style Selector="^:selected">
-          <Setter Property="Background" Value="{StaticResource TextHiBrush}" />
-          <Setter Property="Foreground" Value="{StaticResource OnColorBrush}" />
+          <Setter Property="Background" Value="{StaticResource SelectedBrush}" />
+          <Setter Property="Foreground" Value="{StaticResource TextHiBrush}" />
+        </Style>
+        <Style Selector="^:selected /template/ Border#PART_Bar">
+          <Setter Property="IsVisible" Value="True" />
         </Style>
         <Style Selector="^:pointerover:not(:selected)">
           <Setter Property="Foreground" Value="{StaticResource TextHiBrush}" />
@@ -264,9 +304,9 @@
                                         IsAnimating="{Binding $parent[Border].IsPointerOver}" />
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
               <TextBlock Classes="h2" FontSize="15" Text="{Binding Title}" VerticalAlignment="Center" TextWrapping="Wrap" />
-              <Border Grid.Column="1" Height="24" CornerRadius="{StaticResource ControlRadius}" BorderThickness="2" Padding="8,0" VerticalAlignment="Center"
+              <Border Grid.Column="1" Height="24" CornerRadius="{StaticResource ControlRadius}" BorderThickness="1" Padding="8,0" VerticalAlignment="Center"
                       Background="{Binding StateBackground}" BorderBrush="{Binding StateBorder}">
-                <TextBlock Text="{Binding State}" FontFamily="{StaticResource DisplayFont}" FontSize="11" FontWeight="Bold" LetterSpacing="1.1"
+                <TextBlock Text="{Binding State}" FontFamily="{StaticResource DataFont}" FontSize="11" FontWeight="Bold" LetterSpacing="0.6"
                            Foreground="{Binding StateForeground}" VerticalAlignment="Center" />
               </Border>
             </Grid>
@@ -315,11 +355,11 @@
                     CornerRadius="{TemplateBinding CornerRadius}" MinHeight="{TemplateBinding MinHeight}" ClipToBounds="True">
               <DockPanel>
                 <StackPanel Name="PART_SpinnerPanel" DockPanel.Dock="Right" Orientation="Horizontal" IsVisible="{TemplateBinding ShowButtonSpinner}">
-                  <Border Width="2" Background="{StaticResource LineBrush}" />
+                  <Border Width="1" Background="{StaticResource LineBrush}" />
                   <RepeatButton Name="PART_DecreaseButton" Theme="{StaticResource SpinnerButton}" AutomationProperties.Name="Decrease">
                     <PathIcon Width="12" Height="12" Foreground="{Binding $parent[RepeatButton].Foreground}" Data="M0,5 H12 V7 H0 Z" />
                   </RepeatButton>
-                  <Border Width="2" Background="{StaticResource LineBrush}" />
+                  <Border Width="1" Background="{StaticResource LineBrush}" />
                   <RepeatButton Name="PART_IncreaseButton" Theme="{StaticResource SpinnerButton}" AutomationProperties.Name="Increase">
                     <PathIcon Width="12" Height="12" Foreground="{Binding $parent[RepeatButton].Foreground}" Data="M5,0 H7 V5 H12 V7 H7 V12 H5 V7 H0 V5 H5 Z" />
                   </RepeatButton>
@@ -336,7 +376,7 @@
       <ControlTheme x:Key="{x:Type NumericUpDown}" TargetType="NumericUpDown">
         <Setter Property="Background" Value="{StaticResource RaisedBrush}" />
         <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
-        <Setter Property="BorderThickness" Value="2" />
+        <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="{StaticResource ControlRadius}" />
         <Setter Property="Foreground" Value="{StaticResource TextHiBrush}" />
         <Setter Property="FontFamily" Value="{StaticResource DataFont}" />
@@ -383,47 +423,71 @@
     <Setter Property="Background" Value="{StaticResource Bg0Brush}" />
     <Setter Property="Foreground" Value="{StaticResource TextHiBrush}" />
     <Setter Property="FontFamily" Value="{StaticResource BodyFont}" />
-    <Setter Property="FontSize" Value="15" />
+    <Setter Property="FontSize" Value="14" />
   </Style>
 
   <!-- Typography roles -->
   <Style Selector="TextBlock.label">
-    <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
-    <Setter Property="FontSize" Value="13" />
-    <Setter Property="FontWeight" Value="Bold" />
-    <Setter Property="LetterSpacing" Value="1.8" />
+    <Setter Property="c:Caps.On" Value="True" />
+    <Setter Property="FontFamily" Value="{StaticResource DataFont}" />
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="LetterSpacing" Value="0.8" />
     <Setter Property="Foreground" Value="{StaticResource TextLoBrush}" />
   </Style>
   <Style Selector="TextBlock.label.strong">
     <Setter Property="Foreground" Value="{StaticResource TextMidBrush}" />
   </Style>
   <Style Selector="TextBlock.h1">
+    <Setter Property="c:Caps.On" Value="True" />
     <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
-    <Setter Property="FontSize" Value="30" />
+    <Setter Property="FontSize" Value="36" />
     <Setter Property="FontWeight" Value="Bold" />
+  </Style>
+  <!-- A page's title leans like the logo. One line only: a wrapped text would lean as one block. -->
+  <Style Selector="TextBlock.h1.lean">
+    <!-- Oswald's own line is tall: trimmed by margins, as a shorter line height would cut its letters. Room at the sides for the lean. -->
+    <Setter Property="Margin" Value="6,-6,14,-6" />
+    <Setter Property="RenderTransform" Value="skewX(-12deg)" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
   </Style>
   <Style Selector="TextBlock.h2">
+    <Setter Property="c:Caps.On" Value="True" />
     <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
     <Setter Property="FontSize" Value="17" />
-    <Setter Property="FontWeight" Value="Bold" />
-  </Style>
-  <!--
-    Section title inside a page (session and hub pages): sentence case, so the one big number under it leads and the
-    caps labels stay for table columns and the timing-screen readouts.
-  -->
-  <Style Selector="TextBlock.section">
-    <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
-    <Setter Property="FontSize" Value="18" />
     <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LetterSpacing" Value="0.6" />
+  </Style>
+  <!-- Section title inside a page. -->
+  <Style Selector="TextBlock.section">
+    <Setter Property="c:Caps.On" Value="True" />
+    <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
+    <Setter Property="FontSize" Value="19" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LetterSpacing" Value="1" />
     <Setter Property="Foreground" Value="{StaticResource TextHiBrush}" />
+  </Style>
+  <!-- What a row is about, in ordinary words: a setting, an overlay, a session's date, a setup's own name. -->
+  <Style Selector="TextBlock.row">
+    <Setter Property="c:Caps.On" Value="False" />
+    <Setter Property="FontFamily" Value="{StaticResource BodyFont}" />
+    <Setter Property="FontSize" Value="15" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <!-- Sentences and data keep their own case, also inside a button in capitals. -->
+  <Style Selector="TextBlock.body, TextBlock.muted, TextBlock.mono">
+    <Setter Property="c:Caps.On" Value="False" />
+    <Setter Property="LetterSpacing" Value="0" />
   </Style>
   <Style Selector="TextBlock.body">
     <Setter Property="FontFamily" Value="{StaticResource BodyFont}" />
-    <Setter Property="FontSize" Value="15" />
+    <Setter Property="FontSize" Value="14" />
     <Setter Property="Foreground" Value="{StaticResource TextMidBrush}" />
     <Setter Property="TextWrapping" Value="Wrap" />
   </Style>
   <Style Selector="TextBlock.muted">
+    <Setter Property="FontFamily" Value="{StaticResource BodyFont}" />
     <Setter Property="Foreground" Value="{StaticResource TextMidBrush}" />
   </Style>
   <Style Selector="TextBlock.mono">
@@ -458,11 +522,32 @@
     <Setter Property="Foreground" Value="{StaticResource TextMidBrush}" />
   </Style>
 
+  <Style Selector="c|CompoundBadge">
+    <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
+  </Style>
+
   <!-- Surfaces -->
+  <!-- The leaning red plate over a page's title. -->
+  <Style Selector="Border.plate">
+    <Setter Property="Background" Value="{StaticResource BrandBrush}" />
+    <Setter Property="Padding" Value="12,1" />
+    <Setter Property="Margin" Value="3,0,0,0" />
+    <Setter Property="RenderTransform" Value="skewX(-12deg)" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.plate > TextBlock">
+    <Setter Property="c:Caps.On" Value="True" />
+    <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
+    <Setter Property="FontSize" Value="14" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="LetterSpacing" Value="0.8" />
+    <Setter Property="Foreground" Value="White" />
+  </Style>
   <Style Selector="Border.panel">
     <Setter Property="Background" Value="{StaticResource PanelBrush}" />
     <Setter Property="BorderBrush" Value="{StaticResource DividerBrush}" />
-    <Setter Property="BorderThickness" Value="2" />
+    <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="{StaticResource PanelRadius}" />
     <Setter Property="Padding" Value="16,14" />
   </Style>
@@ -474,18 +559,18 @@
   <Style Selector="Border.hud">
     <Setter Property="Background" Value="{StaticResource PanelBrush}" />
     <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
-    <Setter Property="BorderThickness" Value="2" />
+    <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="{StaticResource PanelRadius}" />
     <Setter Property="Padding" Value="16,14" />
   </Style>
   <Style Selector="Border.divider">
-    <Setter Property="Height" Value="2" />
+    <Setter Property="Height" Value="1" />
     <Setter Property="Background" Value="{StaticResource DividerBrush}" />
   </Style>
   <Style Selector="Border.segmented">
     <Setter Property="Background" Value="{StaticResource RaisedBrush}" />
     <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
-    <Setter Property="BorderThickness" Value="2" />
+    <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="{StaticResource ControlRadius}" />
     <Setter Property="ClipToBounds" Value="True" />
   </Style>
@@ -497,6 +582,18 @@
   <!-- Tabs -->
   <Style Selector="TabControl.sections">
     <Setter Property="Padding" Value="0" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <DockPanel>
+          <Panel DockPanel.Dock="Top">
+            <Border Height="1" VerticalAlignment="Bottom" Background="{StaticResource DividerBrush}" />
+            <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
+          </Panel>
+          <ContentPresenter Name="PART_SelectedContentHost" Margin="{TemplateBinding Padding}"
+                            Content="{TemplateBinding SelectedContent}" ContentTemplate="{TemplateBinding SelectedContentTemplate}" />
+        </DockPanel>
+      </ControlTemplate>
+    </Setter>
   </Style>
   <Style Selector="TabControl.sections TabItem">
     <Setter Property="Theme" Value="{StaticResource SectionTab}" />
@@ -521,7 +618,7 @@
   <Style Selector="ListBox.cards ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{StaticResource CardBrush}" />
     <Setter Property="BorderBrush" Value="{StaticResource DividerBrush}" />
-    <Setter Property="BorderThickness" Value="2" />
+    <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="{StaticResource PanelRadius}" />
   </Style>
   <Style Selector="ListBox.cards ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
@@ -530,11 +627,13 @@
   </Style>
   <Style Selector="ListBox.cards ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{StaticResource SelectedBrush}" />
-    <Setter Property="BorderBrush" Value="{StaticResource TextHiBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource LineStrongBrush}" />
+    <Setter Property="BoxShadow" Value="inset 4 0 0 0 #E10600" />
   </Style>
   <Style Selector="ListBox.cards ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{StaticResource SelectedBrush}" />
-    <Setter Property="BorderBrush" Value="{StaticResource TextHiBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource LineStrongBrush}" />
+    <Setter Property="BoxShadow" Value="inset 4 0 0 0 #E10600" />
   </Style>
 
   <!-- Table rows (laps) -->
@@ -554,6 +653,7 @@
   </Style>
   <Style Selector="ListBox.rows ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{StaticResource SelectedBrush}" />
+    <Setter Property="BoxShadow" Value="inset 3 0 0 0 #E10600" />
   </Style>
 
   <!-- Inputs -->
@@ -561,8 +661,38 @@
     <Setter Property="MinHeight" Value="44" />
     <Setter Property="Background" Value="{StaticResource RaisedBrush}" />
     <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
-    <Setter Property="BorderThickness" Value="2" />
+    <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="{StaticResource ControlRadius}" />
+  </Style>
+  <Style Selector="ComboBox:disabled">
+    <Setter Property="Opacity" Value="0.45" />
+  </Style>
+  <Style Selector="ComboBox:disabled /template/ Border#Background">
+    <Setter Property="Background" Value="{StaticResource RaisedBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+  </Style>
+  <!-- Text fields look like the drop-downs; white frame while typing, as on the number box. -->
+  <Style Selector="TextBox:not(.bare)">
+    <Setter Property="PlaceholderForeground" Value="{StaticResource TextLoBrush}" />
+    <Setter Property="CaretBrush" Value="{StaticResource TextHiBrush}" />
+    <Setter Property="SelectionBrush" Value="{StaticResource LineStrongBrush}" />
+  </Style>
+  <Style Selector="TextBox:not(.bare) /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="{StaticResource RaisedBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="TextBox:not(.bare):pointerover /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="{StaticResource RaisedBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource LineStrongBrush}" />
+  </Style>
+  <Style Selector="TextBox:not(.bare):focus /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="{StaticResource RaisedBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource TextHiBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="TextBox:not(.bare):pointerover, TextBox:not(.bare):focus">
+    <Setter Property="Foreground" Value="{StaticResource TextHiBrush}" />
   </Style>
   <!-- The number box's text field keeps the frame's look: Fluent's hover and focus fills are switched off. -->
   <Style Selector="TextBox.bare /template/ Border#PART_BorderElement">
@@ -583,11 +713,19 @@
     <Setter Property="Foreground" Value="{StaticResource TextHiBrush}" />
   </Style>
 
+  <!-- A tooltip is a sentence: it doesn't take the capitals, font and tracking of the label it hangs on. -->
+  <Style Selector="ToolTip">
+    <Setter Property="c:Caps.On" Value="False" />
+    <Setter Property="FontFamily" Value="{StaticResource BodyFont}" />
+    <Setter Property="FontWeight" Value="Normal" />
+    <Setter Property="LetterSpacing" Value="0" />
+  </Style>
+
   <!-- Flyouts (game picker, PLACE menu): the panel surface instead of Fluent's grey, sized to their content. -->
   <Style Selector="FlyoutPresenter">
     <Setter Property="Background" Value="{StaticResource PanelBrush}" />
     <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
-    <Setter Property="BorderThickness" Value="2" />
+    <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="{StaticResource PanelRadius}" />
     <Setter Property="Padding" Value="14" />
     <Setter Property="MaxWidth" Value="640" />
@@ -596,7 +734,7 @@
   <Style Selector="MenuFlyoutPresenter">
     <Setter Property="Background" Value="{StaticResource PanelBrush}" />
     <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
-    <Setter Property="BorderThickness" Value="2" />
+    <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="{StaticResource ControlRadius}" />
   </Style>
   <Style Selector="ProgressBar.bar">
@@ -604,15 +742,18 @@
     <Setter Property="Height" Value="18" />
     <Setter Property="CornerRadius" Value="{StaticResource MarkRadius}" />
     <Setter Property="Background" Value="{StaticResource DividerBrush}" />
+    <!-- Leaning, like the bars of the guide's pictures and of the race plans -->
+    <Setter Property="RenderTransform" Value="skewX(-12deg)" />
   </Style>
   <Style Selector="ToggleSwitch">
-    <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
-    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="FontFamily" Value="{StaticResource DataFont}" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontWeight" Value="Medium" />
   </Style>
 
   <!-- Status chip: filled = best/faster/warning, outlined = slower (see Chip.cs). -->
   <Style Selector="Border.chip">
-    <Setter Property="BorderThickness" Value="2" />
+    <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="{StaticResource ChipRadius}" />
     <Setter Property="Height" Value="30" />
     <Setter Property="Padding" Value="6,0" />

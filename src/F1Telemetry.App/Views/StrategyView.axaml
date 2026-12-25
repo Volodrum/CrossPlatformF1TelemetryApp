@@ -7,7 +7,7 @@
              x:DataType="vm:SessionViewModel">
   <!-- Design: Strategy.dc.html -->
   <DockPanel Margin="0,16,0,0">
-    <controls:PageHeader DockPanel.Dock="Top" Title="{Binding Header}" Margin="0,0,8,12"
+    <controls:PageHeader DockPanel.Dock="Top" Title="{Binding Header}" Eyebrow="{Binding HeaderPlate}" Detail="{Binding HeaderDetail}" Margin="0,0,8,12"
                          Help="THIS SESSION: what happened. Stints come from the game's tyre history; pit, safety-car and out-laps are excluded from every average. Pick a stint to see its tyre life, degradation and fuel. RACE PLANS: what to do in the race, from every recording at this track. DATA GUIDE: what those plans rest on, and what to drive in practice, qualifying and the race to measure the rest." />
 
     <!-- Pages: the session as it went, the plans for the race, and how to feed the plans -->
@@ -58,10 +58,10 @@
               <Border Classes="panel" Padding="18">
                 <StackPanel Spacing="14">
                   <TextBlock Classes="section" Text="Tyre life" />
-                  <StackPanel Orientation="Horizontal" Spacing="10" Background="Transparent" ToolTip.Tip="{Binding LifespanNote}">
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" Background="Transparent" ToolTip.Tip="{Binding LifespanNote}">
                     <TextBlock Classes="data-xl" Text="{Binding Lifespan}" />
-                    <TextBlock Classes="unit" Text="LAPS · FRESH SET" FontSize="17" VerticalAlignment="Bottom" Margin="0,0,0,8" />
-                  </StackPanel>
+                    <TextBlock Grid.Column="1" Classes="unit" Text="LAPS · FRESH SET" FontSize="17" TextWrapping="Wrap" VerticalAlignment="Bottom" Margin="0,0,0,8" />
+                  </Grid>
                   <ItemsControl ItemsSource="{Binding Wheels}">
                     <ItemsControl.ItemsPanel>
                       <ItemsPanelTemplate>
@@ -70,7 +70,7 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="vm:WheelRate">
-                        <Border Background="{Binding Background}" BorderBrush="{Binding Border}" BorderThickness="2" CornerRadius="{StaticResource ControlRadius}" Padding="10,8" Margin="0,0,8,8">
+                        <Border Background="{Binding Background}" BorderBrush="{Binding Border}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" Padding="10,8" Margin="0,0,8,8">
                           <StackPanel Spacing="2">
                             <TextBlock Classes="label" Text="{Binding Label}" Foreground="{Binding Foreground}" />
                             <StackPanel Orientation="Horizontal" Spacing="4">
@@ -82,9 +82,9 @@
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
                   </ItemsControl>
-                  <Border BorderBrush="{StaticResource SlowerBrush}" BorderThickness="2" CornerRadius="{StaticResource ControlRadius}" Padding="12,10" IsVisible="{Binding HasLimiting}">
-                    <Grid ColumnDefinitions="*,Auto">
-                      <TextBlock Classes="label" Text="{Binding LimitingName}" FontSize="14" Foreground="{StaticResource SlowerBrush}" VerticalAlignment="Center" />
+                  <Border BorderBrush="{StaticResource SlowerBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" Padding="12,10" IsVisible="{Binding HasLimiting}">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                      <TextBlock Classes="label" Text="{Binding LimitingName}" FontSize="12" Foreground="{StaticResource SlowerBrush}" VerticalAlignment="Center" />
                       <TextBlock Grid.Column="1" Classes="data-m" FontSize="22" Text="{Binding LimitingLaps}" Foreground="{StaticResource SlowerBrush}" />
                     </Grid>
                   </Border>
@@ -115,7 +115,7 @@
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="vm:LapBar">
                         <StackPanel Spacing="6" VerticalAlignment="Bottom">
-                          <Border Width="30" Height="{Binding Height}" CornerRadius="{StaticResource MarkRadius}" Background="{Binding Fill}" />
+                          <Border Width="30" Height="{Binding Height}" Background="{Binding Fill}" RenderTransform="skewX(-12deg)" RenderTransformOrigin="50%,100%" />
                           <TextBlock Classes="mono" Text="{Binding Label}" FontSize="12" Foreground="{StaticResource TextMidBrush}" HorizontalAlignment="Center" />
                         </StackPanel>
                       </DataTemplate>
@@ -148,7 +148,7 @@
                     <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="8">
                       <TextBlock Classes="h2" FontSize="15" Text="Laps" VerticalAlignment="Center" />
                       <NumericUpDown Grid.Column="1" Value="{Binding TargetLaps}" Minimum="1" Maximum="100" Increment="1" FormatString="0" Width="140" />
-                      <TextBlock Grid.Row="1" Classes="data-l" Text="{Binding FuelForTarget}" Foreground="#FFD12E" />
+                      <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="data-l" Text="{Binding FuelForTarget}" Foreground="#FFD12E" />
                       <TextBlock Grid.Row="1" Grid.Column="1" Classes="unit" Text="KG TO ADD" VerticalAlignment="Center" HorizontalAlignment="Right" />
                     </Grid>
                   </Border>
@@ -227,15 +227,17 @@
       </Grid>
 
       <!-- The next run: large, always moving, with the one sentence worth reading -->
-      <Border Classes="panel" Padding="20" BorderBrush="{StaticResource InfoBrush}" DataContext="{Binding NextGuide}" x:DataType="vm:GuideRowViewModel"
+      <Border Classes="panel" Padding="0" BorderBrush="{StaticResource LineStrongBrush}" DataContext="{Binding NextGuide}" x:DataType="vm:GuideRowViewModel"
               IsVisible="{Binding $parent[StackPanel].((vm:RacePlansViewModel)DataContext).NextGuide, Converter={x:Static ObjectConverters.IsNotNull}}">
-        <Grid ColumnDefinitions="400,*" ColumnSpacing="28">
+        <Panel>
+        <controls:Hatch />
+        <Grid ColumnDefinitions="400,*" ColumnSpacing="28" Margin="20">
           <controls:GuideIllustration Kind="{Binding Kind}" Compound="{Binding Compound}" IsAnimating="True" VerticalAlignment="Center" />
           <StackPanel Grid.Column="1" Spacing="12" VerticalAlignment="Center">
             <StackPanel Orientation="Horizontal" Spacing="10">
-              <TextBlock Classes="label strong" Text="NEXT RUN" Foreground="{StaticResource InfoBrush}" VerticalAlignment="Center" />
+              <Border Classes="plate"><TextBlock Text="NEXT RUN" /></Border>
               <Border Classes="pill" BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="1" VerticalAlignment="Center">
-                <TextBlock Text="{Binding Session}" FontFamily="{StaticResource DisplayFont}" FontSize="11" FontWeight="Bold" LetterSpacing="1.1"
+                <TextBlock Text="{Binding Session}" FontFamily="{StaticResource DataFont}" FontSize="11" FontWeight="Bold" LetterSpacing="0.6"
                            Foreground="{StaticResource TextMidBrush}" />
               </Border>
             </StackPanel>
@@ -249,6 +251,7 @@
             </Grid>
           </StackPanel>
         </Grid>
+        </Panel>
       </Border>
 
       <!-- Everything measured: one line instead of the large card -->

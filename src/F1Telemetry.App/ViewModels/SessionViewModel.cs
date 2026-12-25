@@ -129,6 +129,11 @@ public sealed partial class SessionViewModel(TelemetryRuntime runtime, SettingsS
 
     [ObservableProperty] public partial RecordingInfo? Recording { get; set; }
     [ObservableProperty] public partial string Header { get; set; } = "Select a recording";
+
+    /// <summary>The session's type, on the plate over the title, and its laps beside it (empty with no recording).</summary>
+    [ObservableProperty] public partial string HeaderPlate { get; set; } = "";
+
+    [ObservableProperty] public partial string HeaderDetail { get; set; } = "";
     [ObservableProperty] public partial LapRowViewModel? SelectedLap { get; set; }
     [ObservableProperty] public partial StintViewModel? SelectedStint { get; set; }
     [ObservableProperty] public partial ChartModel? PositionChart { get; set; }
@@ -170,6 +175,7 @@ public sealed partial class SessionViewModel(TelemetryRuntime runtime, SettingsS
         if (recording is null)
         {
             Header = "Select a recording";
+            HeaderPlate = HeaderDetail = "";
             Laps.Clear();
             Stints.Clear();
             PitStops.Clear();
@@ -204,7 +210,9 @@ public sealed partial class SessionViewModel(TelemetryRuntime runtime, SettingsS
 
             Recording = fresh;
             ClassifiedLaps = laps;
-            Header = $"{fresh.TrackName} · {SessionTypes.Name(fresh.SessionType)} · {laps.Count} laps";
+            Header = fresh.TrackName;
+            HeaderPlate = SessionTypes.Name(fresh.SessionType);
+            HeaderDetail = $"{laps.Count} laps";
             FillLaps(laps);
             FillStints(analysis);
             PositionChart = new ChartModel("Race position", [new ChartSeries("Position", "#C77DFF",

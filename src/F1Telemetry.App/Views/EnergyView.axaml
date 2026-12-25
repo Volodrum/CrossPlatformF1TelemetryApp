@@ -21,7 +21,7 @@
   </UserControl.Resources>
 
   <DockPanel Margin="0,16,0,0">
-    <controls:PageHeader DockPanel.Dock="Top" Title="{Binding Header}" Margin="0,0,8,12"
+    <controls:PageHeader DockPanel.Dock="Top" Title="{Binding Header}" Eyebrow="{Binding HeaderPlate}" Detail="{Binding HeaderDetail}" Margin="0,0,8,12"
                          Help="The whole session, not one lap: it is analysed on its typical laps (pit, safety car and VSC laps and laps more than 3% off the median are left out). SESSION: what you ran. ERS PLAN: a deploy mode per zone, simulated on the car model. CAR MODEL: what the car's ERS delivers, learned from every lap at this track.">
       <!-- Units for every energy on the tab -->
       <Border Classes="segmented" ToolTip.Tip="Show energy in megajoules or in percent of the 4 MJ battery">
@@ -49,11 +49,11 @@
               <Button Theme="{StaticResource SecondaryButton}" Classes.selected="{Binding IsSelected}" Command="{Binding ToggleCommand}"
                       IsHitTestVisible="{Binding CanToggle}" Padding="10,4" ToolTip.Tip="{Binding Tip}">
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Border Width="18" Height="18" CornerRadius="{StaticResource MarkRadius}" BorderThickness="2" VerticalAlignment="Center"
+                  <Border Width="18" Height="18" CornerRadius="{StaticResource MarkRadius}" BorderThickness="1" VerticalAlignment="Center"
                           BorderBrush="{StaticResource TextMidBrush}" Background="{StaticResource TextHiBrush}" IsVisible="{Binding IsSelected}">
                     <PathIcon Width="10" Height="10" Foreground="{StaticResource OnColorBrush}" Data="M2,8 L6,12 L14,3 L16,5 L6,16 L0,10 Z" />
                   </Border>
-                  <Border Width="18" Height="18" CornerRadius="{StaticResource MarkRadius}" BorderThickness="2" VerticalAlignment="Center"
+                  <Border Width="18" Height="18" CornerRadius="{StaticResource MarkRadius}" BorderThickness="1" VerticalAlignment="Center"
                           BorderBrush="{StaticResource TextLoBrush}" IsVisible="{Binding !IsSelected}" />
                   <StackPanel Spacing="0">
                     <TextBlock Text="{Binding Label}" FontSize="13" />

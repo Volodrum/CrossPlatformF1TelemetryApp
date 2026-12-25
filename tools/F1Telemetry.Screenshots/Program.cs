@@ -76,8 +76,7 @@ if (args.Contains("--frames"))
         {
             Background = new SolidColorBrush(Color.Parse("#101216")),
             BorderBrush = new SolidColorBrush(Color.Parse("#22262E")),
-            BorderThickness = new Thickness(2),
-            CornerRadius = new CornerRadius(10),
+            BorderThickness = new Thickness(1),
             Padding = new Thickness(14),
             Margin = new Thickness(8),
             Child = new StackPanel
@@ -85,7 +84,7 @@ if (args.Contains("--frames"))
                 Spacing = 10,
                 Children =
                 {
-                    new TextBlock { Text = title, Foreground = new SolidColorBrush(Color.Parse("#C3CAD5")), FontWeight = FontWeight.Bold, FontSize = 13, LetterSpacing = 1.5 },
+                    new TextBlock { Text = title, Classes = { "h2" } },
                     picture,
                 },
             },
@@ -614,7 +613,6 @@ foreach (var (kind, compound) in new[]
         row.Children.Add(new Border
         {
             Background = new SolidColorBrush(Color.Parse("#101216")),
-            CornerRadius = new CornerRadius(8),
             Padding = new Thickness(8),
             Child = new GuideIllustration { Kind = kind, Compound = compound, Phase = phase, Width = 240 },
         });
@@ -643,7 +641,6 @@ foreach (var (kind, mode) in new[]
         row.Children.Add(new Border
         {
             Background = new SolidColorBrush(Color.Parse("#101216")),
-            CornerRadius = new CornerRadius(8),
             Padding = new Thickness(8),
             Child = new GuideIllustration { Kind = kind, Mode = mode, Phase = phase, Width = 240 },
         });

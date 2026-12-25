@@ -11,7 +11,7 @@
   <DockPanel>
     <!-- Toolbar (design: Toolbar.dc.html) -->
     <Border DockPanel.Dock="Top" Height="72" Background="{StaticResource ChromeBrush}" Padding="20,0"
-            BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,2"
+            BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1"
             Container.Name="Toolbar" Container.Sizing="Width">
       <Border.Styles>
         <!-- Narrow windows: drop the name, then the stripes, so the controls keep their room -->
@@ -49,7 +49,7 @@
             <Button Theme="{StaticResource PrimaryButton}" Command="{Binding ToggleRecordingCommand}" MinWidth="200" IsVisible="{Binding IsRecording}"
                     ToolTip.Tip="Stop and save the recording">
               <StackPanel Orientation="Horizontal" Spacing="10">
-                <Border Width="11" Height="11" CornerRadius="{StaticResource MarkRadius}" Background="White" VerticalAlignment="Center" />
+                <Border Width="11" Height="11" Background="{Binding $parent[Button].Foreground}" VerticalAlignment="Center" />
                 <TextBlock Text="STOP RECORDING" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
@@ -94,7 +94,7 @@
             <Button Theme="{StaticResource SecondaryButton}" Command="{Binding Settings.Updates.RestartToUpdateCommand}"
                     IsVisible="{Binding Settings.Updates.IsUpdateReady}" Padding="12,0"
                     ToolTip.Tip="A new version is downloaded: restart to update">
-              <TextBlock FontFamily="{StaticResource DisplayFont}" FontSize="13" FontWeight="Bold" LetterSpacing="1.3" Foreground="{StaticResource InfoBrush}">
+              <TextBlock FontFamily="{StaticResource DataFont}" FontSize="11" FontWeight="Bold" LetterSpacing="0.6" Foreground="{StaticResource InfoBrush}">
                 <Run Text="UPDATE " /><Run Text="{Binding Settings.Updates.ReadyVersion}" /><Run Text=" · RESTART" />
               </TextBlock>
             </Button>
@@ -102,7 +102,7 @@
                     IsVisible="{Binding Connection.IsReceiving}" VerticalAlignment="Center">
               <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                 <Ellipse Width="10" Height="10" Fill="{StaticResource FasterBrush}" />
-                <TextBlock Text="LIVE" FontFamily="{StaticResource DisplayFont}" FontSize="13" FontWeight="Bold" LetterSpacing="1.3" Foreground="{StaticResource FasterBrush}" />
+                <TextBlock Text="LIVE" FontFamily="{StaticResource DataFont}" FontSize="11" FontWeight="Bold" LetterSpacing="0.6" Foreground="{StaticResource FasterBrush}" />
               </StackPanel>
             </Border>
           </StackPanel>
@@ -117,25 +117,25 @@
     <Border DockPanel.Dock="Top" Background="{StaticResource WarningTintBrush}" Padding="20,10" IsVisible="{Binding Connection.HasModeWarning}">
       <StackPanel Orientation="Horizontal" Spacing="12">
         <Border Classes="pill" Background="{StaticResource SlowerBrush}">
-          <TextBlock Text="MODE" FontFamily="{StaticResource DisplayFont}" FontSize="13" FontWeight="Bold" LetterSpacing="1.3" Foreground="{StaticResource OnColorBrush}" />
+          <TextBlock Text="MODE" FontFamily="{StaticResource DataFont}" FontSize="11" FontWeight="Bold" LetterSpacing="0.6" Foreground="{StaticResource OnColorBrush}" />
         </Border>
         <TextBlock Text="{Binding Connection.ModeWarning}" Foreground="{StaticResource SlowerBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
       </StackPanel>
     </Border>
 
     <!-- Status bar -->
-    <Border DockPanel.Dock="Bottom" Background="{StaticResource ChromeBrush}" Padding="20,6" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,2,0,0">
+    <Border DockPanel.Dock="Bottom" Background="{StaticResource ChromeBrush}" Padding="20,6" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,1,0,0">
       <TextBlock Text="{Binding StatusMessage}" Foreground="{StaticResource TextMidBrush}" FontSize="13" />
     </Border>
 
     <!-- Navigation rail, top to bottom: the game everything is about; review (session, compare);
          prepare (setups, overlays); and the app's settings at the foot. Picking a section also leaves the settings page. -->
-    <Border DockPanel.Dock="Left" Width="96" Background="{StaticResource ChromeBrush}" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,2,0">
+    <Border DockPanel.Dock="Left" Width="96" Background="{StaticResource ChromeBrush}" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,1,0">
       <DockPanel Margin="0,10,0,8">
         <!-- Game: listed with the planned ones, which can't be picked yet -->
         <Button x:Name="GameButton" DockPanel.Dock="Top" Theme="{StaticResource RailButton}" Height="64" ToolTip.Tip="{Binding GameTip}" AutomationProperties.Name="Game">
           <StackPanel Spacing="5">
-            <Border Width="60" Height="30" CornerRadius="{StaticResource ControlRadius}" Background="{StaticResource RaisedBrush}" BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="2"
+            <Border Width="60" Height="30" CornerRadius="{StaticResource ControlRadius}" Background="{StaticResource RaisedBrush}" BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="1"
                     HorizontalAlignment="Center">
               <TextBlock Text="{Binding GameShortName}" FontFamily="{StaticResource DisplayFont}" FontSize="15" FontWeight="Bold" LetterSpacing="1"
                          Foreground="{StaticResource TextHiBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -159,7 +159,7 @@
                             <TextBlock Classes="muted" FontSize="12" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" />
                           </StackPanel>
                           <Border Grid.Column="2" Classes="pill" BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="1" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding Status}" FontFamily="{StaticResource DisplayFont}" FontSize="11" FontWeight="Bold" LetterSpacing="1.1"
+                            <TextBlock Text="{Binding Status}" FontFamily="{StaticResource DataFont}" FontSize="11" FontWeight="Bold" LetterSpacing="0.6"
                                        Foreground="{StaticResource TextMidBrush}" />
                           </Border>
                         </Grid>
@@ -216,7 +216,7 @@
     </Border>
 
     <!-- Recordings sidebar (design: Sidebar.dc.html): only in the session section, the one part of the app it drives; an open lap takes its room -->
-    <Border DockPanel.Dock="Left" Width="300" Background="{StaticResource ChromeBrush}" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,2,0"
+    <Border DockPanel.Dock="Left" Width="300" Background="{StaticResource ChromeBrush}" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,1,0"
             IsVisible="{Binding ShowRecordings}">
       <DockPanel Margin="16,20">
         <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="0,0,0,12">
@@ -234,7 +234,7 @@
         </Grid>
 
         <!-- Delete confirmation: deleting also removes the recording's raw captures and can't be undone. -->
-        <Border DockPanel.Dock="Top" Background="{StaticResource WarningTintBrush}" BorderBrush="{StaticResource DangerBrush}" BorderThickness="2"
+        <Border DockPanel.Dock="Top" Background="{StaticResource WarningTintBrush}" BorderBrush="{StaticResource DangerBrush}" BorderThickness="1"
                 CornerRadius="{StaticResource ControlRadius}" Padding="12" Margin="0,0,0,12" IsVisible="{Binding PendingDelete, Converter={x:Static ObjectConverters.IsNotNull}}">
           <StackPanel Spacing="10">
             <StackPanel Spacing="2">
@@ -264,10 +264,10 @@
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                   <TextBlock Classes="h2" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
                   <Border Grid.Column="1" Classes="pill" Background="{StaticResource BrandBrush}" IsVisible="{Binding IsLive}" VerticalAlignment="Center">
-                    <TextBlock Text="LIVE" FontFamily="{StaticResource DisplayFont}" FontSize="12" FontWeight="Bold" LetterSpacing="1.2" Foreground="White" />
+                    <TextBlock Text="LIVE" FontFamily="{StaticResource DataFont}" FontSize="11" FontWeight="Bold" LetterSpacing="0.6" Foreground="White" />
                   </Border>
                 </Grid>
-                <TextBlock Classes="mono" Text="{Binding Subtitle}" FontSize="13" Foreground="{StaticResource TextMidBrush}" />
+                <TextBlock Classes="mono" Text="{Binding Subtitle}" FontSize="12" Foreground="{StaticResource TextMidBrush}" TextTrimming="CharacterEllipsis" />
                 <TextBlock Text="{Binding Description}" FontSize="13" Foreground="{StaticResource TextLoBrush}" TextTrimming="CharacterEllipsis" />
               </StackPanel>
             </DataTemplate>

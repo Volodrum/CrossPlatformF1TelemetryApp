@@ -34,7 +34,7 @@
               <StackPanel Spacing="8">
                 <Grid ColumnDefinitions="230,140,270,270,*" ColumnSpacing="16">
                   <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <TextBlock Classes="h2" Text="{Binding Name}" VerticalAlignment="Center" />
+                    <TextBlock Classes="row" Text="{Binding Name}" VerticalAlignment="Center" />
                     <controls:HelpTip Text="{Binding Description}" Width="18" Height="18" />
                   </StackPanel>
                   <ComboBox Grid.Column="1" ItemsSource="{Binding Modes}" SelectedItem="{Binding Mode}" HorizontalAlignment="Stretch" VerticalAlignment="Center" />

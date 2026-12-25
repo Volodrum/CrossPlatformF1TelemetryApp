@@ -13,7 +13,8 @@ namespace F1Telemetry.App.Controls;
 /// A small looping animation that shows what a data guide item asks for, so it is understood at a glance rather than
 /// read: a car lapping a little circuit while lap tiles light up (a long run), two compounds in one session, the same tyre at two fuel
 /// loads, a wear bar crossing the cliff as the lap time bends up, a stop against a car that stays out, a stop under the
-/// safety car. Drawn in a 240 × 100 design space and scaled to fit.
+/// safety car. Drawn in a 240 × 100 design space and scaled to fit, in the pages' own shapes: tiles, bars and plates lean
+/// like the titles, corners are sharp.
 /// <para>It moves only while <see cref="IsAnimating"/> is set (the next run, or a card under the pointer); otherwise it
 /// holds a frame that tells the story on its own, so a page of them doesn't pull the eye.</para>
 /// </summary>
@@ -46,13 +47,17 @@ public sealed class GuideIllustration : Control
     /// <summary>The frame held while not animating: late in the loop, when the picture is complete.</summary>
     private const double RestPhase = 0.9;
 
-    private static readonly IPen TrackPen = new Pen(Palette.LineStrong, 3, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
-    private static readonly IPen ThinPen = new Pen(Palette.LineStrong, 2, lineCap: PenLineCap.Round);
-    private static readonly IPen DashPen = new Pen(Palette.TextLo, 1.5, new DashStyle([3, 3], 0));
+    private static readonly IPen TrackPen = new Pen(Palette.LineStrong, 3, lineJoin: PenLineJoin.Miter);
+    private static readonly IPen ThinPen = new Pen(Palette.LineStrong, 1.5);
+    private static readonly IPen StartLine = new Pen(Palette.Brand, 3);
+    private static readonly IPen DashPen = new Pen(Palette.TextLo, 1, new DashStyle([3, 3], 0));
     private static readonly IPen CarOutline = new Pen(Palette.OnColor, 1.5);
+
+    /// <summary>A car from above, its nose to the right.</summary>
+    private static readonly Geometry CarShape = Polyline([new(-9, -5), new(4, -5), new(9.5, -1.5), new(9.5, 1.5), new(4, 5), new(-9, 5)], closed: true, filled: true);
     private static readonly IBrush Ghost = new SolidColorBrush(Color.Parse("#F4F6F9"), 0.35);
     private static readonly IBrush FuelBrush = Palette.Info;
-    private static readonly Typeface LetterFace = new(new FontFamily("avares://F1Telemetry/Assets/Fonts#Chakra Petch, avares://F1Telemetry/Assets/Fonts#IBM Plex Sans"), FontStyle.Normal, FontWeight.Bold);
+    private static readonly Typeface LetterFace = new(new FontFamily("avares://F1Telemetry/Assets/Fonts#Oswald, avares://F1Telemetry/Assets/Fonts#IBM Plex Sans"), FontStyle.Normal, FontWeight.Bold);
 
     private DispatcherTimer? _timer;
     private readonly DateTime _start = DateTime.UtcNow;
@@ -185,7 +190,7 @@ public sealed class GuideIllustration : Control
     private static void Laps(DrawingContext context, double t, int count, IBrush colour, string? compound)
     {
         context.DrawGeometry(null, TrackPen, CircuitGeometry);
-        context.DrawLine(ThinPen, new Point(60, 80), new Point(60, 92));
+        context.DrawLine(StartLine, new Point(60, 80), new Point(60, 92));
         if (compound is not null)
         {
             Badge(context, new Point(50, 46), 12, compound);
@@ -194,10 +199,7 @@ public sealed class GuideIllustration : Control
         var lapShare = 0.8 / count;
         var done = Math.Min(count, (int)(t / lapShare));
         var (at, heading) = AlongCircuit(done >= count ? 0 : t / lapShare % 1);
-        using (context.PushTransform(Matrix.CreateRotation(heading) * Matrix.CreateTranslation(at.X, at.Y)))
-        {
-            context.DrawRectangle(Palette.TextHi, CarOutline, new Rect(-8, -4.5, 16, 9), 2.5, 2.5);
-        }
+        Car(context, at, Palette.TextHi, heading);
 
         var perRow = count > 6 ? (count + 1) / 2 : count;
         var rows = (count + perRow - 1) / perRow;
@@ -208,12 +210,12 @@ public sealed class GuideIllustration : Control
             var (row, column) = (i / perRow, i % perRow);
             var tile = new Rect(120 + column * width, (rows == 1 ? 30 : 18) + row * (height + 8), width - 4, height);
             var lit = i < done;
-            context.DrawRectangle(lit ? colour : null, new Pen(lit ? colour : Palette.LineStrong, 2), tile, 3, 3);
+            Tile(context, tile, lit ? colour : null);
         }
     }
 
     /// <summary>
-    /// A deploy mode's output against speed: as the car runs flat out up the speed axis, a dot lights in each speed band
+    /// A deploy mode's output against speed: as the car runs flat out up the speed axis, a bar lights in each speed band
     /// it passes, tracing the mode's curve (rising, flat, fading near top speed).
     /// </summary>
     private static void ModeSpeeds(DrawingContext context, double t, int mode)
@@ -230,9 +232,9 @@ public sealed class GuideIllustration : Control
         for (var i = 0; i < bands; i++)
         {
             var k = (i + 0.5) / bands;
-            var centre = new Point(left + 8 + k * (right - left - 16), bottom - 6 - Output(k) * (bottom - top - 12));
-            var lit = i < reached;
-            context.DrawEllipse(lit ? colour : null, new Pen(lit ? colour : Palette.LineStrong, 1.5), centre, 4, 4);
+            var height = Output(k) * (bottom - top - 6);
+            var pitch = (right - left - 16) / bands;
+            Tile(context, new Rect(left + 8 + i * pitch + 2, bottom - 3 - height, pitch - 4, height), i < reached ? colour : null);
         }
 
         // The car running up the speed axis.
@@ -252,10 +254,10 @@ public sealed class GuideIllustration : Control
             var filled = Ease((t - r * 0.2) / 0.2) * straights;
             for (var s = 0; s < straights; s++)
             {
-                var bar = new Rect(36 + s * 40, y - 5, 34, 10);
+                var bar = new Rect(38 + s * 39, y - 6, 34, 12);
                 var lit = s < filled;
                 var colour = Palette.DeployMode(modes[r]);
-                context.DrawRectangle(lit ? colour : null, new Pen(lit ? colour : Palette.LineStrong, 1.5), bar, 4, 4);
+                Tile(context, bar, lit ? colour : null);
             }
         }
     }
@@ -270,7 +272,7 @@ public sealed class GuideIllustration : Control
         context.DrawLine(TrackPen, new Point(8, trackY), new Point(196, trackY));
         for (var x = brakeFrom; x <= brakeTo; x += 14)
         {
-            context.DrawLine(new Pen(Palette.Danger, 3, lineCap: PenLineCap.Round), new Point(x, trackY + 10), new Point(x + 6, trackY + 10));
+            context.DrawGeometry(Palette.Danger, null, SlantBorder.Shape(new Rect(x, trackY + 9, 7, 10)));
         }
 
         // Fast to the braking zone, then slowing through it.
@@ -281,7 +283,7 @@ public sealed class GuideIllustration : Control
         Battery(context, new Rect(204, 24, 28, 56), level, t >= 0.45 ? Palette.Faster : Palette.Info);
         if (t >= 0.45 && t < 0.92)
         {
-            var arrow = new Pen(Palette.Faster, 2.5, lineCap: PenLineCap.Round);
+            var arrow = new Pen(Palette.Faster, 2.5);
             context.DrawLine(arrow, new Point(x0 + 12, trackY - 10), new Point(198, 40));
         }
     }
@@ -310,12 +312,12 @@ public sealed class GuideIllustration : Control
     {
         var level = t < 0.45 ? 0.3 + 0.7 * Ease(t / 0.4) : 1 - Ease((t - 0.5) / 0.4);
         Battery(context, new Rect(20, 16, 34, 70), level, t < 0.45 ? Palette.Faster : Palette.Info);
-        context.DrawRectangle(null, new Pen(Palette.LineStrong, 2), new Rect(76, 44, 150, 12), 6, 6);
+        Tile(context, new Rect(76, 43, 150, 14), null);
         var outLap = Ease(t / 0.45) * 70;
-        context.DrawRectangle(Palette.Faster, null, new Rect(76, 44, outLap, 12), 6, 6);
+        Bar(context, new Rect(76, 43, outLap, 14), Palette.Faster);
         if (t > 0.5)
         {
-            context.DrawRectangle(Palette.Info, null, new Rect(150, 44, Ease((t - 0.5) / 0.4) * 76, 12), 6, 6);
+            Bar(context, new Rect(150, 43, Ease((t - 0.5) / 0.4) * 76, 14), Palette.Info);
         }
 
         context.DrawLine(DashPen, new Point(148, 30), new Point(148, 70)); // the line: out-lap ends, push lap starts
@@ -343,34 +345,30 @@ public sealed class GuideIllustration : Control
         }
 
         context.DrawGeometry(null, new Pen(Palette.TextMid, 2, new DashStyle([4, 3], 0)), Trace(Driven));
-        context.DrawGeometry(null, new Pen(Palette.Info, 2.5, lineCap: PenLineCap.Round), Trace(Model));
+        context.DrawGeometry(null, new Pen(Palette.Info, 2.5), Trace(Model));
         if (t > 0.86)
         {
             var at = new Point(right, Driven(1));
-            context.DrawEllipse(Palette.Faster, null, at, 5, 5);
+            Bar(context, new Rect(at.X - 5, at.Y - 7, 10, 14), Palette.Faster);
         }
     }
 
-    private static void ModeChip(DrawingContext context, int mode, Point centre)
-    {
-        var letter = new FormattedText(DeployModes.Letter(mode), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, LetterFace, 11, Palette.OnDeployMode(mode));
-        context.DrawRectangle(Palette.DeployMode(mode), null, new Rect(centre.X - 9, centre.Y - 8, 18, 16), 4, 4);
-        context.DrawText(letter, new Point(centre.X - letter.Width / 2, centre.Y - letter.Height / 2));
-    }
+    private static void ModeChip(DrawingContext context, int mode, Point centre) =>
+        Plate(context, centre, new Size(19, 17), Palette.DeployMode(mode), DeployModes.Letter(mode), 11, Palette.OnDeployMode(mode));
 
     private static void Battery(DrawingContext context, Rect rect, double level, IBrush fill)
     {
         level = Math.Clamp(level, 0, 1);
-        context.DrawRectangle(Palette.TextMid, null, new Rect(rect.Center.X - 5, rect.Y - 4, 10, 5), 1.5, 1.5);
-        context.DrawRectangle(null, new Pen(Palette.TextMid, 2), rect, 4, 4);
+        context.DrawRectangle(Palette.TextMid, null, new Rect(rect.Center.X - 5, rect.Y - 4, 10, 4));
+        context.DrawRectangle(null, new Pen(Palette.TextMid, 1.5), rect);
         var height = (rect.Height - 6) * level;
-        context.DrawRectangle(fill, null, new Rect(rect.X + 3, rect.Bottom - 3 - height, rect.Width - 6, height), 2, 2);
+        context.DrawRectangle(fill, null, new Rect(rect.X + 3, rect.Bottom - 3 - height, rect.Width - 6, height));
     }
 
     /// <summary>A rear wing from the side: the flap lies flat when open (low drag), stands up when shut.</summary>
     private static void Wing(DrawingContext context, Point at, bool open)
     {
-        var pen = new Pen(open ? Palette.Info : Palette.TextMid, 3, lineCap: PenLineCap.Round);
+        var pen = new Pen(open ? Palette.Info : Palette.TextMid, 3);
         context.DrawLine(pen, new Point(at.X - 8, at.Y + 6), new Point(at.X + 8, at.Y + 6)); // main plane
         context.DrawLine(pen, open ? new Point(at.X - 6, at.Y - 1) : new Point(at.X + 2, at.Y - 8), open ? new Point(at.X + 8, at.Y - 1) : new Point(at.X + 8, at.Y + 2));
     }
@@ -399,21 +397,18 @@ public sealed class GuideIllustration : Control
         const double lapShare = 0.14; // of the loop; the rest holds the full run
         var colour = Palette.Compound(compound);
         context.DrawGeometry(null, TrackPen, CircuitGeometry);
-        context.DrawLine(ThinPen, new Point(60, 80), new Point(60, 92));
+        context.DrawLine(StartLine, new Point(60, 80), new Point(60, 92));
         Badge(context, new Point(50, 46), 12, compound);
 
         var done = Math.Min(laps, (int)(t / lapShare));
         var (at, heading) = AlongCircuit(done >= laps ? 0 : t / lapShare % 1);
-        using (context.PushTransform(Matrix.CreateRotation(heading) * Matrix.CreateTranslation(at.X, at.Y)))
-        {
-            context.DrawRectangle(Palette.TextHi, CarOutline, new Rect(-8, -4.5, 16, 9), 2.5, 2.5);
-        }
+        Car(context, at, Palette.TextHi, heading);
 
         for (var i = 0; i < laps; i++)
         {
             var tile = new Rect(118 + i * 19, 30, 15, 40);
             var lit = i < done;
-            context.DrawRectangle(lit ? colour : null, new Pen(lit ? colour : Palette.LineStrong, 2), tile, 3, 3);
+            Tile(context, tile, lit ? colour : null);
         }
 
         // All six the same height: one steady pace.
@@ -444,11 +439,11 @@ public sealed class GuideIllustration : Control
 
     private static double Distance(Point a, Point b) => Math.Sqrt((b.X - a.X) * (b.X - a.X) + (b.Y - a.Y) * (b.Y - a.Y));
 
-    private static StreamGeometry Polyline(IReadOnlyList<Point> points, bool closed)
+    private static StreamGeometry Polyline(IReadOnlyList<Point> points, bool closed, bool filled = false)
     {
         var geometry = new StreamGeometry();
         using var g = geometry.Open();
-        g.BeginFigure(points[0], false);
+        g.BeginFigure(points[0], filled);
         foreach (var point in points.Skip(1))
         {
             g.LineTo(point);
@@ -461,11 +456,11 @@ public sealed class GuideIllustration : Control
     /// <summary>One session (the dashed frame): a stint on one compound, a stop, a stint on another.</summary>
     private static void TwoCompounds(DrawingContext context, double t)
     {
-        context.DrawRectangle(null, DashPen, new Rect(6, 18, 228, 64), 10, 10);
+        context.DrawRectangle(null, DashPen, new Rect(6, 18, 228, 64));
         Stint(context, new Point(26, 50), "Soft", 44, Ease(t / 0.42) * 62);
         if (t > 0.44)
         {
-            context.DrawLine(new Pen(Palette.TextMid, 2), new Point(115, 38), new Point(115, 62));
+            context.DrawGeometry(Palette.TextMid, null, SlantBorder.Shape(new Rect(114, 37, 2.5, 26)));
         }
 
         Stint(context, new Point(138, 50), "Medium", 156, Ease((t - 0.5) / 0.42) * 62);
@@ -492,13 +487,13 @@ public sealed class GuideIllustration : Control
         var wear = Ease(t / 0.85);
         var head = left + width * wear;
 
-        context.DrawRectangle(null, new Pen(Palette.LineStrong, 2), new Rect(left, 80, width, 10), 5, 5);
+        Tile(context, new Rect(left, 79, width, 12), null);
         if (wear > 0)
         {
-            context.DrawRectangle(Palette.Faster, null, new Rect(left, 80, Math.Min(head, cliffX) - left, 10), 5, 5);
+            Bar(context, new Rect(left, 79, Math.Min(head, cliffX) - left, 12), Palette.Faster);
             if (head > cliffX)
             {
-                context.DrawRectangle(Palette.Danger, null, new Rect(cliffX, 80, head - cliffX, 10), 3, 3);
+                Bar(context, new Rect(cliffX, 79, head - cliffX, 12), Palette.Danger);
             }
         }
 
@@ -518,10 +513,10 @@ public sealed class GuideIllustration : Control
         }
 
         var climbing = head > cliffX;
-        context.DrawGeometry(null, new Pen(climbing ? Palette.Danger : Palette.TextHi, 3, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round), line);
+        context.DrawGeometry(null, new Pen(climbing ? Palette.Danger : Palette.TextHi, 2.5, lineJoin: PenLineJoin.Miter), line);
         if (wear > 0)
         {
-            context.DrawRectangle(climbing ? Palette.Danger : Palette.TextHi, null, new Rect(head - 4, LapY(head) - 4, 8, 8), 1.5, 1.5);
+            Bar(context, new Rect(head - 4, LapY(head) - 5, 8, 10), climbing ? Palette.Danger : Palette.TextHi);
         }
     }
 
@@ -533,20 +528,22 @@ public sealed class GuideIllustration : Control
     private static void PitStop(DrawingContext context, double t, bool safetyCar)
     {
         const double trackY = 30, laneY = 72, entry = 44, boxX = 104, exit = 164;
+        const double ramp = (boxX - entry) / 1.8; // how far along the car is once it is down in the lane
         context.DrawLine(TrackPen, new Point(8, trackY), new Point(232, trackY));
         var lane = new StreamGeometry();
         using (var g = lane.Open())
         {
             g.BeginFigure(new Point(entry, trackY), false);
-            g.CubicBezierTo(new Point(entry + 14, trackY), new Point(entry + 16, laneY), new Point(entry + 34, laneY));
-            g.LineTo(new Point(exit - 34, laneY));
-            g.CubicBezierTo(new Point(exit - 16, laneY), new Point(exit - 14, trackY), new Point(exit, trackY));
+            g.LineTo(new Point(entry + ramp, laneY));
+            g.LineTo(new Point(exit - ramp, laneY));
+            g.LineTo(new Point(exit, trackY));
             g.EndFigure(false);
         }
 
         context.DrawGeometry(null, ThinPen, lane);
         var stopping = t is > 0.45 and < 0.62;
-        context.DrawRectangle(stopping ? Palette.Slower : null, new Pen(Palette.Slower, 2), new Rect(boxX - 9, laneY + 6, 18, 10), 2, 2);
+        var box = SlantBorder.Shape(new Rect(boxX - 9, laneY + 8, 18, 10));
+        context.DrawGeometry(stopping ? Palette.Slower : null, new Pen(Palette.Slower, 1.5), box);
 
         // The car that stays out: steady along the track (slow under a safety car).
         var pace = safetyCar ? 0.45 : 1.0;
@@ -566,6 +563,8 @@ public sealed class GuideIllustration : Control
 
         // The car that stops: in at the entry, along the lane to its box, a pause, out again.
         Point you;
+        var heading = 0.0; // down the way in, up the way out
+        var slope = Math.Atan2(laneY - trackY, ramp);
         // In the lane the car is held to the pit limiter, so the car on the track pulls away from it.
         if (t < 0.2)
         {
@@ -575,6 +574,7 @@ public sealed class GuideIllustration : Control
         {
             var k = Ease((t - 0.2) / 0.25);
             you = new Point(entry + (boxX - entry) * k, trackY + (laneY - trackY) * Math.Min(1, k * 1.8));
+            heading = k is > 0 and < 1 / 1.8 ? slope : 0;
         }
         else if (t < 0.62)
         {
@@ -584,13 +584,14 @@ public sealed class GuideIllustration : Control
         {
             var k = Ease((t - 0.62) / 0.22);
             you = new Point(boxX + (exit - boxX) * k, laneY - (laneY - trackY) * Math.Max(0, k * 1.8 - 0.8));
+            heading = k is > 0.8 / 1.8 and < 1 ? -slope : 0;
         }
         else
         {
             you = new Point(Math.Min(232, exit + speed * (t - 0.84)), trackY);
         }
 
-        Car(context, you, Palette.TextHi);
+        Car(context, you, Palette.TextHi, heading);
 
         // The time the stop costs: the gap to the car that stayed out, once both are back on the track.
         if (t > 0.84 && ghost > you.X + 6)
@@ -607,37 +608,53 @@ public sealed class GuideIllustration : Control
         Badge(context, badge, 11, compound);
         if (length > 0)
         {
-            context.DrawRectangle(Palette.Compound(compound), null, new Rect(barX, badge.Y - 5, length, 10), 5, 5);
+            Bar(context, new Rect(barX, badge.Y - 7, length, 14), Palette.Compound(compound));
         }
     }
 
     private static void Tank(DrawingContext context, Rect rect, double level)
     {
         level = Math.Clamp(level, 0, 1);
-        context.DrawRectangle(null, new Pen(Palette.TextMid, 2), rect, 4, 4);
+        context.DrawRectangle(null, new Pen(Palette.TextMid, 1.5), rect);
         var fill = (rect.Height - 6) * level;
-        context.DrawRectangle(FuelBrush, null, new Rect(rect.X + 3, rect.Bottom - 3 - fill, rect.Width - 6, fill), 2, 2);
+        context.DrawRectangle(FuelBrush, null, new Rect(rect.X + 3, rect.Bottom - 3 - fill, rect.Width - 6, fill));
     }
 
-    /// <summary>The compound as a square chip with its letter.</summary>
-    private static void Badge(DrawingContext context, Point centre, double radius, string compound)
+    /// <summary>The compound as a leaning plate with its letter.</summary>
+    private static void Badge(DrawingContext context, Point centre, double radius, string compound) =>
+        Plate(context, centre, new Size(2 * radius, 2 * radius), Palette.Compound(compound), Palette.CompoundLetter(compound), radius * 1.2, Palette.OnColor);
+
+    /// <summary>A car from above, pointing <paramref name="heading"/> radians down from the right.</summary>
+    private static void Car(DrawingContext context, Point at, IBrush fill, double heading = 0)
     {
-        var colour = Palette.Compound(compound);
-        context.DrawRectangle(null, new Pen(colour, 2.5), new Rect(centre.X - radius, centre.Y - radius, 2 * radius, 2 * radius), 4, 4);
-        var letter = new FormattedText(Palette.CompoundLetter(compound), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, LetterFace, radius * 1.1, colour);
-        context.DrawText(letter, new Point(centre.X - letter.Width / 2, centre.Y - letter.Height / 2));
+        using var _ = context.PushTransform(Matrix.CreateRotation(heading) * Matrix.CreateTranslation(at.X, at.Y));
+        context.DrawGeometry(fill, CarOutline, CarShape);
     }
 
-    /// <summary>A car from above, nose to the right.</summary>
-    private static void Car(DrawingContext context, Point at, IBrush fill) =>
-        context.DrawRectangle(fill, CarOutline, new Rect(at.X - 9, at.Y - 5, 18, 10), 3, 3);
+    private static void Chip(DrawingContext context, string text, Point centre) =>
+        Plate(context, centre, null, Palette.Slower, F1Telemetry.Core.Localization.Loc.T(text), 11, Palette.OnColor);
 
-    private static void Chip(DrawingContext context, string text, Point centre)
+    /// <summary>A lap or a stretch of track: filled once it is done, an outline until then.</summary>
+    private static void Tile(DrawingContext context, Rect box, IBrush? fill) =>
+        context.DrawGeometry(fill, new Pen(fill ?? Palette.LineStrong, 1.5), SlantBorder.Shape(box));
+
+    /// <summary>A leaning bar without an outline; nothing before it has a length.</summary>
+    private static void Bar(DrawingContext context, Rect box, IBrush fill)
     {
-        var label = new FormattedText(F1Telemetry.Core.Localization.Loc.T(text), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, LetterFace, 11, Palette.OnColor);
-        var box = new Rect(centre.X - label.Width / 2 - 5, centre.Y - label.Height / 2 - 1, label.Width + 10, label.Height + 2);
-        context.DrawRectangle(Palette.Slower, null, box, 3, 3);
-        context.DrawText(label, new Point(box.X + 5, box.Y + 1));
+        if (box.Width > 0)
+        {
+            context.DrawGeometry(fill, null, SlantBorder.Shape(box));
+        }
+    }
+
+    /// <summary>A leaning plate with leaning letters in it, as wide as they need when no <paramref name="size"/> is given.</summary>
+    private static void Plate(DrawingContext context, Point centre, Size? size, IBrush fill, string text, double fontSize, IBrush ink)
+    {
+        var label = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, LetterFace, fontSize, ink);
+        var (width, height) = size is { } given ? (given.Width, given.Height) : (label.Width + 12, fontSize * 1.5);
+        using var _ = context.PushTransform(new Matrix(1, 0, -SlantBorder.Lean, 1, centre.X, centre.Y));
+        context.DrawRectangle(fill, null, new Rect(-width / 2, -height / 2, width, height));
+        context.DrawText(label, new Point(-label.Width / 2, -label.Height / 2));
     }
 
     /// <summary>0 before the step, 1 after it, eased in and out between.</summary>

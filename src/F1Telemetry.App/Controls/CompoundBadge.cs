@@ -1,6 +1,7 @@
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Media;
 using F1Telemetry.App.ViewModels;
 
@@ -12,12 +13,14 @@ public sealed class CompoundBadge : Control
     public static readonly StyledProperty<string?> CompoundProperty =
         AvaloniaProperty.Register<CompoundBadge, string?>(nameof(Compound));
 
-    private static readonly Typeface LetterFace = new(new FontFamily("avares://F1Telemetry/Assets/Fonts#Chakra Petch"), FontStyle.Normal, FontWeight.Bold);
+    /// <summary>The letter's font: the theme sets the pages' title font, and the overlays their own.</summary>
+    public static readonly StyledProperty<FontFamily> FontFamilyProperty = TextElement.FontFamilyProperty.AddOwner<CompoundBadge>();
+
     private static readonly IBrush Fill = new SolidColorBrush(Color.Parse("#07080A"));
 
     static CompoundBadge()
     {
-        AffectsRender<CompoundBadge>(CompoundProperty);
+        AffectsRender<CompoundBadge>(CompoundProperty, FontFamilyProperty);
         WidthProperty.OverrideDefaultValue<CompoundBadge>(44);
         HeightProperty.OverrideDefaultValue<CompoundBadge>(44);
     }
@@ -26,6 +29,12 @@ public sealed class CompoundBadge : Control
     {
         get => GetValue(CompoundProperty);
         set => SetValue(CompoundProperty, value);
+    }
+
+    public FontFamily FontFamily
+    {
+        get => GetValue(FontFamilyProperty);
+        set => SetValue(FontFamilyProperty, value);
     }
 
     public override void Render(DrawingContext context)
@@ -43,7 +52,7 @@ public sealed class CompoundBadge : Control
         var radius = size / 2 - ring / 2 - 1;
         context.DrawEllipse(Fill, new Pen(color, ring), centre, radius, radius);
 
-        var text = new FormattedText(Palette.CompoundLetter(compound), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, LetterFace, size * 0.43, color);
+        var text = new FormattedText(Palette.CompoundLetter(compound), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(FontFamily, FontStyle.Normal, FontWeight.Bold), size * 0.43, color);
         context.DrawText(text, new Point(centre.X - text.Width / 2, centre.Y - text.Height / 2));
     }
 }

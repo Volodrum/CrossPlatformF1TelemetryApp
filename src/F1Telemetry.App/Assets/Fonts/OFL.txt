@@ -1,3 +1,8 @@
 Chakra Petch (Cadson Demak), IBM Plex Sans (IBM Corp.) and JetBrains Mono (JetBrains s.r.o.)
 are licensed under the SIL Open Font License, Version 1.1: https://openfontlicense.org
 Downloaded from Google Fonts (fonts.google.com).
+
+Oswald (Copyright 2016 The Oswald Project Authors, https://github.com/googlefonts/OswaldFont) and
+Manrope (Copyright 2018 The Manrope Project Authors, https://github.com/googlefonts/manrope) are licensed
+under the SIL Open Font License, Version 1.1: https://openfontlicense.org
+Static instances downloaded from github.com/googlefonts/OswaldFont and github.com/aaronbell/manrope.

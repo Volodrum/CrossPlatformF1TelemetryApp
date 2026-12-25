@@ -41,13 +41,16 @@ public sealed class HelpTip : TemplatedControl
 }
 
 /// <summary>
-/// The top of every page: a context line with an optional <see cref="HelpTip"/>, the title, and on the right the page's
-/// own tools (its <see cref="ContentControl.Content"/>: unit switches and the like). Template: Theme/Controls.axaml.
+/// The top of every page: a plate saying what it is about (<see cref="Eyebrow"/>) with a <see cref="Detail"/> beside it, the
+/// title with an optional <see cref="HelpTip"/>, and on the right the page's own tools (its <see cref="ContentControl.Content"/>: unit switches and the like). Template: Theme/Controls.axaml.
 /// </summary>
 public sealed class PageHeader : ContentControl
 {
     public static readonly StyledProperty<string?> EyebrowProperty =
         AvaloniaProperty.Register<PageHeader, string?>(nameof(Eyebrow));
+
+    public static readonly StyledProperty<string?> DetailProperty =
+        AvaloniaProperty.Register<PageHeader, string?>(nameof(Detail));
 
     public static readonly StyledProperty<string?> TitleProperty =
         AvaloniaProperty.Register<PageHeader, string?>(nameof(Title));
@@ -59,6 +62,12 @@ public sealed class PageHeader : ContentControl
     {
         get => GetValue(EyebrowProperty);
         set => SetValue(EyebrowProperty, value);
+    }
+
+    public string? Detail
+    {
+        get => GetValue(DetailProperty);
+        set => SetValue(DetailProperty, value);
     }
 
     public string? Title

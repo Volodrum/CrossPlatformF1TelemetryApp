@@ -1,0 +1,14 @@
+<!--
+  Fonts and corners of the overlays over the game. They keep their own: tuned for reading while driving, at a glance and at
+  an angle. Every overlay view loads these over Tokens.axaml, and Hud.axaml over Controls.axaml. Colours are shared.
+-->
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Chakra Petch has no Cyrillic: those letters (Ukrainian) come from IBM Plex Sans. -->
+  <FontFamily x:Key="DisplayFont">avares://F1Telemetry/Assets/Fonts#Chakra Petch, avares://F1Telemetry/Assets/Fonts#IBM Plex Sans</FontFamily>
+  <FontFamily x:Key="BodyFont">avares://F1Telemetry/Assets/Fonts#IBM Plex Sans</FontFamily>
+  <CornerRadius x:Key="PanelRadius">3</CornerRadius>
+  <CornerRadius x:Key="ControlRadius">2</CornerRadius>
+  <CornerRadius x:Key="ChipRadius">2</CornerRadius>
+  <CornerRadius x:Key="MarkRadius">1</CornerRadius>
+</ResourceDictionary>

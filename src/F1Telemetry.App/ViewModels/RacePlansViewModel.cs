@@ -48,6 +48,9 @@ public sealed record CompoundRowViewModel(CompoundModel Model, double FastestBas
 public sealed record PlanSegmentViewModel(string Compound, double Width, string Laps, string Tip)
 {
     public IBrush Brush => Palette.Compound(Compound);
+
+    /// <summary>The bar's inside: the compound's colour, faint enough to read white text on.</summary>
+    public IBrush Tint => new SolidColorBrush(((ISolidColorBrush)Brush).Color, 0.2);
 }
 
 public sealed record PlanStopViewModel(PlannedStop Stop)
@@ -687,7 +690,7 @@ public sealed partial class RacePlansViewModel(TelemetryRuntime runtime, Setting
         }
 
         return new ChartSeries($"#{index + 1} {string.Join("-", stints.Select(st => Palette.CompoundLetter(st.Compound)))}", PlanHex[index],
-            [.. x], [.. y], Line: index == 0 ? ChartLine.Solid : ChartLine.Dashed, LineWidth: index == 0 ? 3 : 2);
+            [.. x], [.. y], Line: index == 0 ? ChartLine.Solid : ChartLine.Dashed, LineWidth: index == 0 ? 2.75f : 2);
     }
 
     /// <summary>A plan's stints as a timeline row under the plot, a PIT chip at each stop.</summary>

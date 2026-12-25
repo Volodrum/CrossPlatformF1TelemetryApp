@@ -8,11 +8,23 @@
       <ResourceDictionary.MergedDictionaries>
         <ResourceInclude Source="avares://F1Telemetry/Theme/Tokens.axaml" />
       </ResourceDictionary.MergedDictionaries>
+      <!-- Sliders are white: a page of them in the accent's red would drown what red marks. -->
+      <StaticResource x:Key="SliderTrackValueFill" ResourceKey="TextMidBrush" />
+      <StaticResource x:Key="SliderTrackValueFillPointerOver" ResourceKey="TextMidBrush" />
+      <StaticResource x:Key="SliderTrackValueFillPressed" ResourceKey="TextMidBrush" />
+      <StaticResource x:Key="SliderThumbBackground" ResourceKey="TextHiBrush" />
+      <StaticResource x:Key="SliderThumbBackgroundPointerOver" ResourceKey="TextHiBrush" />
+      <StaticResource x:Key="SliderThumbBackgroundPressed" ResourceKey="TextMidBrush" />
     </ResourceDictionary>
   </Application.Resources>
 
   <Application.Styles>
-    <FluentTheme />
+    <!-- Fluent's accent (switches, check boxes) in the app's red instead of its blue: BrandColor. -->
+    <FluentTheme>
+      <FluentTheme.Palettes>
+        <ColorPaletteResources x:Key="Dark" Accent="#E10600" />
+      </FluentTheme.Palettes>
+    </FluentTheme>
     <StyleInclude Source="avares://F1Telemetry/Theme/Controls.axaml" />
   </Application.Styles>
 

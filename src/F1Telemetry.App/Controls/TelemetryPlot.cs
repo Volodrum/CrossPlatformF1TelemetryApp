@@ -13,7 +13,8 @@ namespace F1Telemetry.App.Controls;
 
 /// <summary>
 /// Binds a <see cref="ChartModel"/> to a ScottPlot surface (Skia rendered, handles 10k+ points smoothly), styled
-/// with the race HUD tokens: panel background, JetBrains Mono ticks, 3 px traces, dashed grey reference lap.
+/// like the pages: the title in Oswald capitals with the legend beside it, JetBrains Mono ticks, hairline axes, 2 px traces,
+/// a dashed grey reference lap, stints and their plates leaning like the titles.
 /// </summary>
 public sealed class TelemetryPlot : ContentControl
 {
@@ -42,18 +43,24 @@ public sealed class TelemetryPlot : ContentControl
     public const double CompactAxisWidth = 44;
 
     private const string DataFont = "JetBrains Mono";
-    // Chakra Petch has no Cyrillic, and Skia draws missing letters as boxes: other languages label charts in IBM Plex Sans.
-    private static string LabelFont => Loc.IsEnglish ? "Chakra Petch" : "IBM Plex Sans";
+    /// <summary>The letters in compound rings and plates; every other label in the plot is in the data font.</summary>
+    private const string DisplayFont = "Oswald";
     private static readonly Color Bg0 = Color.FromHex("#07080A");
     private static readonly Color Panel = Color.FromHex("#101216");
-    private static readonly Color Raised = Color.FromHex("#181B21");
     private static readonly Color Divider = Color.FromHex("#22262E");
     private static readonly Color Line = Color.FromHex("#2C313B");
     private static readonly Color TextHi = Color.FromHex("#F4F6F9");
     private static readonly Color TextMid = Color.FromHex("#C3CAD5");
     private static readonly Color TextLo = Color.FromHex("#8D97A6");
 
+    // The room around the data of a chart that isn't compact: the same for all, so charts above each other line up.
+    private const double AxisWidth = 64, RightRoom = 16, AxisHeight = 48, TopRoom = 8;
+
     private readonly AvaPlot _plot = new();
+    private readonly Avalonia.Controls.TextBlock _title = new() { Classes = { "h2", "raw" }, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+    private readonly Avalonia.Controls.TextBlock _detail = new() { Classes = { "label", "raw" }, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+    private readonly WrapPanel _legend = new() { ItemSpacing = 16, LineSpacing = 4, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
+    private readonly DockPanel _header;
     private ChartModel? _model;
     private ChartSync? _sync;
     private ScottPlot.Plottables.VerticalLine? _cursor;
@@ -67,12 +74,19 @@ public sealed class TelemetryPlot : ContentControl
 
     public TelemetryPlot()
     {
-        Content = _plot;
+        // The legend beside the title, not in the plot: it hides no trace and takes no width from the laps.
+        DockPanel.SetDock(_legend, Dock.Right);
+        _header = new DockPanel
+        {
+            Margin = new Thickness(16, 12, 16, 4),
+            HorizontalSpacing = 24,
+            Children = { _legend, new StackPanel { Spacing = 2, Children = { _title, _detail } } },
+        };
+        DockPanel.SetDock(_header, Dock.Top);
+        Content = new DockPanel { Children = { _header, _plot } };
         MinHeight = 200;
         ApplyStyle(_plot.Plot);
-
-        // Legend outside the data area (so it never hides the trace). Added once: each call adds another panel.
-        _plot.Plot.ShowLegend(Edge.Right);
+        _plot.Plot.HideLegend();
         _plot.UserInputProcessor.DoubleLeftClickBenchmark(false);
 
         // Tunnel so this runs before ScottPlot sees the wheel.
@@ -262,6 +276,7 @@ public sealed class TelemetryPlot : ContentControl
     protected override void OnSizeChanged(SizeChangedEventArgs e)
     {
         base.OnSizeChanged(e);
+        _legend.MaxWidth = Math.Max(240, e.NewSize.Width * 0.55);
         if (_model?.Timeline is { Count: > 0 } && Math.Abs(e.NewSize.Width - e.PreviousSize.Width) > 30)
         {
             Rebuild(_model);
@@ -291,6 +306,7 @@ public sealed class TelemetryPlot : ContentControl
         else if (change.Property == CompactProperty)
         {
             MinHeight = Compact ? 0 : 200;
+            _header.IsVisible = !Compact;
             foreach (var panel in _plot.Plot.Axes.GetPanels().Where(p => p != _plot.Plot.Axes.Left))
             {
                 panel.IsVisible = !Compact;
@@ -319,13 +335,11 @@ public sealed class TelemetryPlot : ContentControl
             return;
         }
 
-        plot.Title(Loc.T(model.Title).ToUpperInvariant(), size: 14);
-        plot.Axes.Title.Label.FontName = LabelFont;
-        plot.Axes.Title.Label.Bold = true;
-        plot.Axes.Title.Label.ForeColor = TextMid;
+        ShowHeader(model);
         plot.Axes.Bottom.Label.Text = Loc.T(model.XLabel).ToUpperInvariant();
-        plot.Axes.Bottom.Label.FontName = LabelFont;
-        plot.Axes.Bottom.Label.FontSize = 13;
+        plot.Axes.Bottom.Label.FontName = DataFont;
+        plot.Axes.Bottom.Label.FontSize = 11;
+        plot.Axes.Bottom.Label.Bold = false;
         plot.Axes.Bottom.Label.ForeColor = TextLo;
 
         foreach (var (x0, x1) in model.Bands ?? [])
@@ -348,7 +362,6 @@ public sealed class TelemetryPlot : ContentControl
             }
 
             var scatter = plot.Add.Scatter(series.X, series.Y);
-            scatter.LegendText = series.InLegend ? Loc.T(series.Name) : "";
             scatter.Color = series.IsReference ? TextLo : Color.FromHex(series.Color);
             // A line of one or two points would be invisible or easy to miss.
             scatter.MarkerSize = series.MarkerSize ?? (series.X.Length < 3 ? 7 : 0);
@@ -382,15 +395,14 @@ public sealed class TelemetryPlot : ContentControl
 
         if (model.ZeroLine)
         {
-            var zero = plot.Add.HorizontalLine(0, Compact ? 1 : 2, TextLo, LinePattern.Dashed);
+            var zero = plot.Add.HorizontalLine(0, 1, TextLo, LinePattern.Dashed);
             zero.ExcludeFromLegend = true;
         }
 
         foreach (var marker in model.Markers ?? [])
         {
-            var line = plot.Add.VerticalLine(marker.X, Compact ? 1 : 2, Color.FromHex(marker.Color), Compact ? LinePattern.Solid : LinePattern.Dotted);
-            line.LegendText = Loc.T(marker.Label);
-            line.ExcludeFromLegend = marker.Label.Length == 0;
+            var line = plot.Add.VerticalLine(marker.X, Compact ? 1 : 1.5f, Color.FromHex(marker.Color), Compact ? LinePattern.Solid : LinePattern.Dotted);
+            line.ExcludeFromLegend = true;
         }
 
         AddNote(plot, model.TopNote, Alignment.UpperLeft);
@@ -433,9 +445,10 @@ public sealed class TelemetryPlot : ContentControl
                 // Room for the badges at the start of each row, in pixels (a share of the axis clips them on a narrow
                 // chart): widen the axis by r px of a w px wide data area, r / (w − r) of its span.
                 var room = 16 + 10.0 * chars;
-                var width = Math.Max(400, (Bounds.Width > 0 ? Bounds.Width : 1300) - (_sync is null ? 200 : 224));
-                left -= (right - left) * room / (width - room);
+                left -= (right - left) * room / (DataWidth - room);
             }
+
+            right += (right - left) * 6 / DataWidth; // the last bar leans past its end
         }
 
         if (right <= left)
@@ -455,20 +468,10 @@ public sealed class TelemetryPlot : ContentControl
             bottom = AddTimeline(plot, timeline, bottom, top, left, right, model.TimelineRow);
         }
 
-        // Synced charts share one data area (the legend and tick labels vary in width), so their cursor lines and
-        // x ticks line up down the page.
-        if (Compact)
-        {
-            plot.Layout.Fixed(new PixelPadding(left: (float)CompactAxisWidth, right: 0, bottom: 0, top: 0));
-        }
-        else if (_sync is not null)
-        {
-            plot.Layout.Fixed(new PixelPadding(left: 64, right: 160, bottom: 52, top: 44));
-        }
-        else
-        {
-            plot.Layout.Default();
-        }
+        // Every chart has the same data area, whatever its tick labels, so cursor lines and x ticks line up down the page.
+        plot.Layout.Fixed(Compact
+            ? new PixelPadding(left: (float)CompactAxisWidth, right: 0, bottom: 0, top: 0)
+            : new PixelPadding(left: (float)AxisWidth, right: (float)RightRoom, bottom: (float)AxisHeight, top: (float)TopRoom));
 
         _full = (left, right);
         var (viewLeft, viewRight) = _sync?.XRange is { } shared ? Clamp(shared) : _full;
@@ -481,6 +484,48 @@ public sealed class TelemetryPlot : ContentControl
         AddCursor(plot);
         _plot.Plot.RenderManager.DisableAxisLimitsChangedEventOnNextRender = true;
         _plot.Refresh();
+    }
+
+    /// <summary>How wide the data is drawn, in pixels (a guess before the chart has a size).</summary>
+    private double DataWidth => Math.Max(400, (Bounds.Width > 0 ? Bounds.Width : 1300) - AxisWidth - RightRoom);
+
+    /// <summary>
+    /// The title up to its first " · " large, the rest small under it, and a legend when there is more than one thing to
+    /// tell apart. Translated here, whole: the parts have no translation of their own.
+    /// </summary>
+    private void ShowHeader(ChartModel model)
+    {
+        var title = Loc.T(model.Title).Split(" · ", 2);
+        _title.Text = title[0];
+        _detail.Text = title.Length > 1 ? title[1] : "";
+        _detail.IsVisible = title.Length > 1;
+
+        _legend.Children.Clear();
+        foreach (var series in model.Series.Where(s => s.InLegend && s.X.Length > 0))
+        {
+            var shape = series.Line == ChartLine.None ? series.OpenMarkers ? LegendShape.Ring : LegendShape.Dot
+                : series.IsReference || series.Line == ChartLine.Dashed ? LegendShape.Dashed : LegendShape.Solid;
+            AddLegend(shape, series.IsReference ? ViewModels.Palette.TextLo : Avalonia.Media.Brush.Parse(series.Color), series.Name);
+        }
+
+        foreach (var marker in (model.Markers ?? []).Where(m => m.Label.Length > 0))
+        {
+            AddLegend(LegendShape.Place, Avalonia.Media.Brush.Parse(marker.Color), marker.Label);
+        }
+
+        _legend.IsVisible = _legend.Children.Count > 1;
+        _legend.MaxWidth = Math.Max(240, (Bounds.Width > 0 ? Bounds.Width : 1300) * 0.55);
+
+        void AddLegend(LegendShape shape, Avalonia.Media.IBrush brush, string name) => _legend.Children.Add(new StackPanel
+        {
+            Orientation = Avalonia.Layout.Orientation.Horizontal,
+            Spacing = 7,
+            Children =
+            {
+                new LegendSwatch(shape, brush) { VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center },
+                new Avalonia.Controls.TextBlock { Classes = { "label", "strong" }, Text = name, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center },
+            },
+        });
     }
 
     /// <summary>A compact chart's few value ticks, with a grid line behind the data at each.</summary>
@@ -531,7 +576,7 @@ public sealed class TelemetryPlot : ContentControl
         }
 
         var note = plot.Add.Annotation(Loc.T(text), alignment);
-        note.LabelFontName = LabelFont;
+        note.LabelFontName = DataFont;
         note.LabelFontSize = 11;
         note.LabelFontColor = TextLo;
         note.LabelBackgroundColor = Colors.Transparent;
@@ -570,8 +615,8 @@ public sealed class TelemetryPlot : ContentControl
     }
 
     /// <summary>
-    /// Draws a strategy timeline under the data on the same x axis: one row per entry, each stint a bar edged in its
-    /// compound colour with a compound ring, its text and its value (as far as they fit), a PIT chip between stints,
+    /// Draws a strategy timeline under the data on the same x axis: one row per entry, each stint a leaning bar in its
+    /// compound colour (a tint, edged in it) with a compound ring, its text and its value (as far as they fit), a PIT chip between stints,
     /// and a dotted line from each chip up through the data so the stop can be read against the laps.
     /// Value ticks stop at the data. Returns the new bottom of the value axis.
     /// </summary>
@@ -589,12 +634,11 @@ public sealed class TelemetryPlot : ContentControl
             plot.Axes.Left.TickGenerator = new FromTickGenerator(plot.Axes.Left.TickGenerator, dataBottom);
         }
 
-        var rule = plot.Add.HorizontalLine(divider, 2, Line);
+        var rule = plot.Add.HorizontalLine(divider, 1, Line);
         rule.ExcludeFromLegend = true;
 
-        // Pixels per x unit, to decide what text fits a stint: the plot is about its width minus axis and legend.
-        var dataPixels = Math.Max(400, (Bounds.Width > 0 ? Bounds.Width : 1300) - 200);
-        var pixelsPerUnit = dataPixels / (right - left);
+        // Pixels per x unit, to decide what text fits a stint.
+        var pixelsPerUnit = DataWidth / (right - left);
         const double CharWidth = 7.5;
 
         for (var r = 0; r < rows.Count; r++)
@@ -607,17 +651,14 @@ public sealed class TelemetryPlot : ContentControl
 
             if (row.Label.Length > 0)
             {
-                plot.Add.Plottable(new BarChip(left, mid, 4, Loc.T(row.Label), 14, Panel, raceColor, null, centred: false));
+                plot.Add.Plottable(new BarChip(left, mid, y1 - y0, 4, Loc.T(row.Label), 14, Panel, raceColor, null, centred: false));
             }
 
             for (var s = 0; s < row.Segments.Count; s++)
             {
                 var segment = row.Segments[s];
                 var edge = Color.FromHex(segment.Edge);
-                var bar = plot.Add.Rectangle(segment.X0, segment.X1, y0, y1);
-                bar.FillColor = segment.Fill is { } fill ? Color.FromHex(fill) : Raised;
-                bar.LineColor = edge;
-                bar.LineWidth = 2;
+                plot.Add.Plottable(new StintBar(segment.X0, segment.X1, y0, y1, segment.Fill is { } fill ? Color.FromHex(fill) : edge.WithAlpha(0.2), edge));
 
                 // Keep clear of the PIT chips that sit on the stint's ends (about 18 px into each side).
                 var startInset = s > 0 ? 22.0 : 6.0;
@@ -631,17 +672,18 @@ public sealed class TelemetryPlot : ContentControl
                 // A true circle (a padded text label comes out oval), like the compound badges on the pages.
                 plot.Add.Plottable(new CompoundRing(segment.X0, mid, (float)startInset, segment.Badge, edge));
 
-                var textWidth = segment.Text.Length * CharWidth;
-                var valueWidth = segment.Value.Length * CharWidth;
+                var (text, value) = (Loc.T(segment.Text), Loc.T(segment.Value));
+                var textWidth = text.Length * CharWidth;
+                var valueWidth = value.Length * CharWidth;
                 const double RingRoom = CompoundRing.Diameter + 8;
                 if (room >= RingRoom + textWidth)
                 {
-                    plot.Add.Plottable(new BarText(segment.X0, mid, (float)(startInset + RingRoom), Loc.T(segment.Text), LabelFont, TextHi, alignRight: false));
+                    plot.Add.Plottable(new BarText(segment.X0, mid, (float)(startInset + RingRoom), text, DataFont, TextHi, alignRight: false));
                 }
 
                 if (room >= RingRoom + textWidth + 16 + valueWidth)
                 {
-                    plot.Add.Plottable(new BarText(segment.X1, mid, (float)-endInset, Loc.T(segment.Value), DataFont, TextMid, alignRight: true));
+                    plot.Add.Plottable(new BarText(segment.X1, mid, (float)-endInset, value, DataFont, TextMid, alignRight: true));
                 }
             }
 
@@ -650,12 +692,12 @@ public sealed class TelemetryPlot : ContentControl
                 // The proximity line: from the chip up through the data, behind the laps.
                 var line = plot.Add.Line(pit, mid, pit, dataTop);
                 line.LineColor = raceColor;
-                line.LineWidth = 1.5f;
+                line.LineWidth = 1;
                 line.LinePattern = LinePattern.Dotted;
                 line.LegendText = "";
                 plot.MoveToBack(line);
 
-                plot.Add.Plottable(new BarChip(pit, mid, 0, Loc.T("PIT"), 11, TextHi, Bg0, raceColor, centred: true));
+                plot.Add.Plottable(new BarChip(pit, mid, y1 - y0, 0, Loc.T("PIT"), 11, TextHi, Bg0, raceColor, centred: true));
             }
         }
 
@@ -680,21 +722,17 @@ public sealed class TelemetryPlot : ContentControl
         plot.Axes.FrameColor(Line);
         plot.Grid.MajorLineColor = Divider;
         plot.Grid.MajorLineWidth = 1;
+        plot.Axes.Right.FrameLineStyle.IsVisible = false;
+        plot.Axes.Top.FrameLineStyle.IsVisible = false;
         foreach (var axis in plot.Axes.GetAxes())
         {
             axis.TickLabelStyle.FontName = DataFont;
-            axis.TickLabelStyle.FontSize = 13;
-            axis.TickLabelStyle.Bold = true;
+            axis.TickLabelStyle.FontSize = 12;
+            axis.TickLabelStyle.Bold = false;
             axis.TickLabelStyle.ForeColor = TextLo;
             axis.MajorTickStyle.Color = Line;
-            axis.MinorTickStyle.Color = Divider;
+            axis.MinorTickStyle.Length = 0;
         }
-
-        plot.Legend.BackgroundColor = Panel;
-        plot.Legend.OutlineColor = Line;
-        plot.Legend.FontColor = TextMid;
-        plot.Legend.FontName = LabelFont;
-        plot.Legend.FontSize = 13;
     }
 
     /// <summary>Ticks for an axis in seconds, on clock-friendly steps (5 s, 30 s, 1 min, 5 min…) labelled m:ss.</summary>
@@ -778,21 +816,52 @@ public sealed class TelemetryPlot : ContentControl
             rp.Canvas.DrawCircle(centre, radius, ring);
 
             // Centred on the letter's own ink, not the font's line box (which leaves a capital high).
-            using var font = new SkiaSharp.SKFont(Fonts.GetTypeface(LabelFont, true, false), 11);
+            using var font = new SkiaSharp.SKFont(Fonts.GetTypeface(DisplayFont, true, false), 11);
             font.MeasureText(letter, out var ink);
             using var paint = new SkiaSharp.SKPaint { Color = color.ToSKColor(), IsAntialias = true };
             rp.Canvas.DrawText(letter, centre.X - ink.MidX, centre.Y - ink.MidY, font, paint);
         }
     }
 
-    /// <summary>
-    /// A filled chip with a word in it on the timeline (a race's letter, a PIT stop), the word's capitals centred in the
-    /// chip and the chip centred on the bar: <paramref name="offsetX"/> pixels right of a point on the data, starting there
-    /// or (<paramref name="centred"/>) centred on it.
-    /// </summary>
-    private sealed class BarChip(double x, double y, float offsetX, string text, float size, Color textColor, Color fill, Color? border, bool centred) : IPlottable
+    /// <summary>A stint (or a run of one deploy mode) on the timeline: a bar leaning about its ends like the page titles.</summary>
+    private sealed class StintBar(double x0, double x1, double y0, double y1, Color fill, Color edge) : IPlottable
     {
-        private const float Padding = 5, Stroke = 2, Radius = 2;
+        public bool IsVisible { get; set; } = true;
+
+        public IAxes Axes { get; set; } = new Axes();
+
+        public IEnumerable<LegendItem> LegendItems => [];
+
+        public AxisLimits GetAxisLimits() => AxisLimits.NoLimits;
+
+        public void Render(RenderPack rp)
+        {
+            var (from, to) = (Axes.GetPixel(new Coordinates(x0, y1)), Axes.GetPixel(new Coordinates(x1, y0)));
+            using var path = Leaning(new SkiaSharp.SKRect(from.X, Math.Min(from.Y, to.Y), to.X, Math.Max(from.Y, to.Y)));
+            using var inside = new SkiaSharp.SKPaint { Color = fill.ToSKColor(), IsAntialias = true };
+            using var outline = new SkiaSharp.SKPaint { Color = edge.ToSKColor(), IsAntialias = true, Style = SkiaSharp.SKPaintStyle.Stroke, StrokeWidth = 1 };
+            rp.Canvas.DrawPath(path, inside);
+            rp.Canvas.DrawPath(path, outline);
+        }
+    }
+
+    /// <summary>A box leaning to the right about its middle, as <see cref="SlantBorder"/> draws it.</summary>
+    private static SkiaSharp.SKPath Leaning(SkiaSharp.SKRect box)
+    {
+        var shift = box.Height * (float)SlantBorder.Lean / 2;
+        var path = new SkiaSharp.SKPath();
+        path.AddPoly([new(box.Left + shift, box.Top), new(box.Right + shift, box.Top), new(box.Right - shift, box.Bottom), new(box.Left - shift, box.Bottom)]);
+        return path;
+    }
+
+    /// <summary>
+    /// A leaning plate with a word in it on the timeline (a race's letter, a PIT stop), the word's capitals centred in the
+    /// chip and the chip centred on the bar: <paramref name="offsetX"/> pixels right of a point on the data, starting there
+    /// or (<paramref name="centred"/>) centred on it. No taller than the bar it sits on, its text smaller there if need be.
+    /// </summary>
+    private sealed class BarChip(double x, double y, double barHeight, float offsetX, string text, float size, Color textColor, Color fill, Color? border, bool centred) : IPlottable
+    {
+        private const float Padding = 6, Stroke = 1.5f;
 
         public bool IsVisible { get; set; } = true;
 
@@ -805,22 +874,25 @@ public sealed class TelemetryPlot : ContentControl
         public void Render(RenderPack rp)
         {
             var anchor = Axes.GetPixel(new Coordinates(x, y));
-            using var font = new SkiaSharp.SKFont(Fonts.GetTypeface(LabelFont, true, false), size);
+            var bar = Math.Abs(Axes.GetPixel(new Coordinates(x, y + barHeight)).Y - anchor.Y);
+            using var font = new SkiaSharp.SKFont(Fonts.GetTypeface(DisplayFont, true, false), Math.Min(size, bar * 0.72f)) { SkewX = -(float)SlantBorder.Lean };
             var capHeight = font.Metrics.CapHeight;
             var width = font.MeasureText(text) + 2 * Padding;
-            var height = capHeight + 2 * Padding + 2;
+            var height = Math.Min(capHeight + 2 * Padding + 2, bar);
             var left = anchor.X + offsetX - (centred ? width / 2 : 0);
             var box = new SkiaSharp.SKRect(left, anchor.Y - height / 2, left + width, anchor.Y + height / 2);
             using var fillPaint = new SkiaSharp.SKPaint { Color = fill.ToSKColor(), IsAntialias = true };
-            rp.Canvas.DrawRoundRect(box, Radius, Radius, fillPaint);
+            using var plate = Leaning(box);
+            rp.Canvas.DrawPath(plate, fillPaint);
             if (border is { } edge)
             {
                 using var borderPaint = new SkiaSharp.SKPaint { Color = edge.ToSKColor(), IsAntialias = true, Style = SkiaSharp.SKPaintStyle.Stroke, StrokeWidth = Stroke };
-                rp.Canvas.DrawRoundRect(box, Radius, Radius, borderPaint);
+                rp.Canvas.DrawPath(plate, borderPaint);
             }
 
             using var ink = new SkiaSharp.SKPaint { Color = textColor.ToSKColor(), IsAntialias = true };
-            rp.Canvas.DrawText(text, left + Padding, anchor.Y + capHeight / 2, font, ink);
+            // Skewed about its baseline: half the lean back, so it sits in the middle of the plate.
+            rp.Canvas.DrawText(text, left + Padding - capHeight * (float)SlantBorder.Lean / 2, anchor.Y + capHeight / 2, font, ink);
         }
     }
 
@@ -879,9 +951,7 @@ public sealed class TelemetryPlot : ContentControl
 
         Add(DataFont, "JetBrainsMono-Medium.ttf", bold: false);
         Add(DataFont, "JetBrainsMono-ExtraBold.ttf", bold: true);
-        Add("Chakra Petch", "ChakraPetch-SemiBold.ttf", bold: false);
-        Add("Chakra Petch", "ChakraPetch-Bold.ttf", bold: true);
-        Add("IBM Plex Sans", "IBMPlexSans-Medium.ttf", bold: false);
-        Add("IBM Plex Sans", "IBMPlexSans-SemiBold.ttf", bold: true);
+        Add(DisplayFont, "Oswald-SemiBold.ttf", bold: false);
+        Add(DisplayFont, "Oswald-Bold.ttf", bold: true);
     }
 }

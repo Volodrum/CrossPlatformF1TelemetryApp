@@ -4,6 +4,17 @@
              x:Class="F1Telemetry.App.Views.Overlays.ErsPlanOverlayView"
              x:DataType="vm:ErsPlanOverlayViewModel"
              Width="300">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="avares://F1Telemetry/Theme/HudTokens.axaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <UserControl.Styles>
+    <StyleInclude Source="avares://F1Telemetry/Theme/Hud.axaml" />
+  </UserControl.Styles>
+
   <Border Classes="hud">
     <Panel>
       <TextBlock Classes="body" FontSize="14" Text="{Binding Status}" TextWrapping="Wrap" IsVisible="{Binding !HasPlan}" />

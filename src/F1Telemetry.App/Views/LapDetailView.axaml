@@ -114,7 +114,7 @@
                   <Border Background="{StaticResource PanelBrush}" CornerRadius="{StaticResource ControlRadius}" ClipToBounds="True" Height="{Binding Height}" Margin="0,0,8,4">
                     <Grid ColumnDefinitions="92,*,150">
                       <StackPanel Margin="10,0,2,0" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding Name}" FontFamily="{StaticResource DisplayFont}" FontSize="12" FontWeight="Bold"
+                        <TextBlock Text="{Binding Name}" FontFamily="{StaticResource DataFont}" FontSize="12" FontWeight="Bold"
                                    Foreground="{StaticResource TextMidBrush}" TextWrapping="Wrap" />
                         <TextBlock Classes="muted" Text="{Binding Unit}" FontSize="12" IsVisible="{Binding Unit, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                       </StackPanel>

@@ -16,7 +16,7 @@ public partial class App : Application
     private ServiceProvider? _services;
 
     /// <summary>
-    /// Letters a face doesn't have (Chakra Petch has no Cyrillic, for the Ukrainian screens) come from IBM Plex Sans,
+    /// Letters a face doesn't have (the overlays' Chakra Petch has no Cyrillic, Manrope and Oswald no ▲) come from IBM Plex Sans,
     /// which ships with the app, rather than whichever system font matches first.
     /// </summary>
     public static FontManagerOptions CyrillicFallback { get; } = new()

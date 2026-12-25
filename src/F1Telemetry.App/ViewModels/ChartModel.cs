@@ -24,7 +24,7 @@ public sealed record ChartSeries(
     bool Step = false,
     bool IsReference = false,
     ChartLine Line = ChartLine.Solid,
-    float LineWidth = 3,
+    float LineWidth = 2.25f,
     float? MarkerSize = null,
     bool OpenMarkers = false,
     bool InLegend = true,

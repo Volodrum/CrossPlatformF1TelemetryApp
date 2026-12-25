@@ -55,7 +55,7 @@
                                 Data="M12,2 L15.09,8.26 L22,9.27 L17,14.14 L18.18,21.02 L12,17.77 L5.82,21.02 L7,14.14 L2,9.27 L8.91,8.26 Z" />
                     </Button>
                     <StackPanel Grid.Column="2" Spacing="2" VerticalAlignment="Center">
-                      <TextBlock Classes="h2" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Classes="row" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
                       <TextBlock Classes="mono" FontSize="13" Text="{Binding Subtitle}" Foreground="{StaticResource TextMidBrush}" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                     <TextBlock Grid.Column="3" Classes="data-s" Text="{Binding Wings}" HorizontalAlignment="Right" VerticalAlignment="Center" />
@@ -141,7 +141,7 @@
                   <DataTemplate x:DataType="vm:SetupRunViewModel">
                     <Border Background="{StaticResource CardBrush}" CornerRadius="{StaticResource ControlRadius}" Padding="12,10" Margin="0,0,0,6">
                       <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="4">
-                        <TextBlock Classes="h2" FontSize="15" Text="{Binding Session}" />
+                        <TextBlock Classes="row" Text="{Binding Session}" />
                         <TextBlock Grid.Row="1" Classes="mono" FontSize="13" Foreground="{StaticResource TextMidBrush}" TextWrapping="Wrap">
                           <Run Text="{Binding When}" /><Run Text=" · " /><Run Text="{Binding Laps}" /><Run Text=" · top " /><Run Text="{Binding TopSpeed}" />
                         </TextBlock>
