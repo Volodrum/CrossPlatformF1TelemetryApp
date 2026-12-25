@@ -8,14 +8,14 @@
   <UserControl.Styles>
     <Style Selector="Border.part">
       <Setter Property="Background" Value="{StaticResource RaisedBrush}" />
-      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="CornerRadius" Value="{StaticResource ControlRadius}" />
       <Setter Property="BorderThickness" Value="4,0,0,0" />
       <Setter Property="Padding" Value="8,4,8,5" />
     </Style>
     <Style Selector="Border.swatch">
       <Setter Property="Width" Value="10" />
       <Setter Property="Height" Value="10" />
-      <Setter Property="CornerRadius" Value="2" />
+      <Setter Property="CornerRadius" Value="{StaticResource MarkRadius}" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <Style Selector="TextBlock.legend">
@@ -31,7 +31,7 @@
     <StackPanel Spacing="10">
       <!-- SC / VSC delta: live while a safety car is out, on either page (below zero = too fast, penalty risk) -->
       <Border Background="{StaticResource RaisedBrush}" BorderBrush="{Binding SafetyCarDeltaBrush}" BorderThickness="4,0,0,0"
-              CornerRadius="6" Padding="10,6,12,6" IsVisible="{Binding HasSafetyCarDelta}">
+              CornerRadius="{StaticResource ControlRadius}" Padding="10,6,12,6" IsVisible="{Binding HasSafetyCarDelta}">
         <Grid ColumnDefinitions="*,Auto">
           <StackPanel Spacing="2" VerticalAlignment="Center">
             <TextBlock Classes="label strong" Text="{Binding SafetyCarDeltaLabel}" FontSize="14" />
@@ -48,13 +48,13 @@
         <StackPanel Spacing="10" IsVisible="{Binding ShowStrategy}">
           <!-- Page dots on top, then the weather with the safety car beside it -->
           <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" Margin="0,-4,0,-6">
-            <Border Width="18" Height="4" CornerRadius="2" Background="{Binding StrategyPager}" />
-            <Border Width="18" Height="4" CornerRadius="2" Background="{Binding DamagePager}" />
+            <Border Width="18" Height="4" CornerRadius="{StaticResource MarkRadius}" Background="{Binding StrategyPager}" />
+            <Border Width="18" Height="4" CornerRadius="{StaticResource MarkRadius}" Background="{Binding DamagePager}" />
           </StackPanel>
 
           <Grid ColumnDefinitions="*,Auto">
             <TextBlock Text="{Binding Weather}" FontFamily="{StaticResource DisplayFont}" FontSize="18" FontWeight="Bold" LetterSpacing="1" VerticalAlignment="Center" />
-            <Border Grid.Column="1" Classes="pill" Background="{StaticResource SlowerBrush}" IsVisible="{Binding HasSafetyCar}" Padding="10,4" CornerRadius="6">
+            <Border Grid.Column="1" Classes="pill" Background="{StaticResource SlowerBrush}" IsVisible="{Binding HasSafetyCar}" Padding="10,4" CornerRadius="{StaticResource ControlRadius}">
               <TextBlock Text="{Binding SafetyCar}" FontFamily="{StaticResource DisplayFont}" FontSize="15" FontWeight="Bold" LetterSpacing="1.5" Foreground="{StaticResource OnColorBrush}" />
             </Border>
           </Grid>
@@ -79,7 +79,7 @@
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:ForecastTile">
-                <Border Background="{Binding Background}" BorderBrush="{Binding Border}" BorderThickness="2" CornerRadius="6" Padding="8,6" Margin="0,0,6,0">
+                <Border Background="{Binding Background}" BorderBrush="{Binding Border}" BorderThickness="2" CornerRadius="{StaticResource ControlRadius}" Padding="8,6" Margin="0,0,6,0">
                   <StackPanel Spacing="4">
                     <TextBlock Text="{Binding Time}" FontFamily="{StaticResource DataFont}" FontSize="13" FontWeight="Bold" Foreground="{StaticResource TextMidBrush}" />
                     <TextBlock Text="{Binding Rain}" FontFamily="{StaticResource DataFont}" FontSize="18" FontWeight="ExtraBold" Foreground="{Binding Foreground}" />
@@ -116,7 +116,7 @@
             </StackPanel>
           </Grid>
 
-          <Border Classes="pill" HorizontalAlignment="Center" Background="{Binding StatusBrush}" IsVisible="{Binding HasStatus}" Padding="12,4" CornerRadius="6">
+          <Border Classes="pill" HorizontalAlignment="Center" Background="{Binding StatusBrush}" IsVisible="{Binding HasStatus}" Padding="12,4" CornerRadius="{StaticResource ControlRadius}">
             <TextBlock Text="{Binding Status}" FontFamily="{StaticResource DisplayFont}" FontSize="15" FontWeight="Bold" LetterSpacing="1.5" Foreground="{StaticResource OnColorBrush}" />
           </Border>
         </StackPanel>
@@ -124,8 +124,8 @@
         <!-- Page 2: car damage (hotkey, or pops up on new damage) -->
         <StackPanel Spacing="6" IsVisible="{Binding ShowDamage}">
           <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" Margin="0,-4,0,0">
-            <Border Width="18" Height="4" CornerRadius="2" Background="{Binding StrategyPager}" />
-            <Border Width="18" Height="4" CornerRadius="2" Background="{Binding DamagePager}" />
+            <Border Width="18" Height="4" CornerRadius="{StaticResource MarkRadius}" Background="{Binding StrategyPager}" />
+            <Border Width="18" Height="4" CornerRadius="{StaticResource MarkRadius}" Background="{Binding DamagePager}" />
           </StackPanel>
 
           <controls:CarDamageControl Damage="{Binding Damage}" />

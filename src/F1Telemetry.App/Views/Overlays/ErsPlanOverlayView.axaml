@@ -10,7 +10,7 @@
 
       <Grid ColumnDefinitions="Auto,Auto,Auto,*" ColumnSpacing="12" IsVisible="{Binding HasPlan}">
         <!-- Now: the mode the plan wants here, ringed amber when the car runs another -->
-        <Border Width="80" Height="80" CornerRadius="8" Background="{Binding NowFill}" BorderBrush="{Binding NowBorder}" BorderThickness="3">
+        <Border Width="80" Height="80" CornerRadius="{StaticResource ControlRadius}" Background="{Binding NowFill}" BorderBrush="{Binding NowBorder}" BorderThickness="3">
           <TextBlock Text="{Binding NowLetter}" Foreground="{Binding NowForeground}" FontFamily="{StaticResource DataFont}" FontSize="60"
                      FontWeight="ExtraBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
         </Border>
@@ -18,7 +18,7 @@
         <Path Grid.Column="1" Data="M0,0 L10,9 L0,18" Stroke="{StaticResource TextMidBrush}" StrokeThickness="3" VerticalAlignment="Center" />
 
         <!-- Next: the mode after the switch -->
-        <Border Grid.Column="2" Width="46" Height="46" CornerRadius="6" Background="{Binding NextFill}" VerticalAlignment="Center">
+        <Border Grid.Column="2" Width="46" Height="46" CornerRadius="{StaticResource ControlRadius}" Background="{Binding NextFill}" VerticalAlignment="Center">
           <TextBlock Text="{Binding NextLetter}" Foreground="{Binding NextForeground}" FontFamily="{StaticResource DataFont}" FontSize="30"
                      FontWeight="ExtraBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
         </Border>

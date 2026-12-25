@@ -70,7 +70,7 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="vm:WheelRate">
-                        <Border Background="{Binding Background}" BorderBrush="{Binding Border}" BorderThickness="2" CornerRadius="8" Padding="10,8" Margin="0,0,8,8">
+                        <Border Background="{Binding Background}" BorderBrush="{Binding Border}" BorderThickness="2" CornerRadius="{StaticResource ControlRadius}" Padding="10,8" Margin="0,0,8,8">
                           <StackPanel Spacing="2">
                             <TextBlock Classes="label" Text="{Binding Label}" Foreground="{Binding Foreground}" />
                             <StackPanel Orientation="Horizontal" Spacing="4">
@@ -82,7 +82,7 @@
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
                   </ItemsControl>
-                  <Border BorderBrush="{StaticResource SlowerBrush}" BorderThickness="2" CornerRadius="8" Padding="12,10" IsVisible="{Binding HasLimiting}">
+                  <Border BorderBrush="{StaticResource SlowerBrush}" BorderThickness="2" CornerRadius="{StaticResource ControlRadius}" Padding="12,10" IsVisible="{Binding HasLimiting}">
                     <Grid ColumnDefinitions="*,Auto">
                       <TextBlock Classes="label" Text="{Binding LimitingName}" FontSize="14" Foreground="{StaticResource SlowerBrush}" VerticalAlignment="Center" />
                       <TextBlock Grid.Column="1" Classes="data-m" FontSize="22" Text="{Binding LimitingLaps}" Foreground="{StaticResource SlowerBrush}" />
@@ -115,7 +115,7 @@
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="vm:LapBar">
                         <StackPanel Spacing="6" VerticalAlignment="Bottom">
-                          <Border Width="30" Height="{Binding Height}" CornerRadius="3" Background="{Binding Fill}" />
+                          <Border Width="30" Height="{Binding Height}" CornerRadius="{StaticResource MarkRadius}" Background="{Binding Fill}" />
                           <TextBlock Classes="mono" Text="{Binding Label}" FontSize="12" Foreground="{StaticResource TextMidBrush}" HorizontalAlignment="Center" />
                         </StackPanel>
                       </DataTemplate>
@@ -242,7 +242,7 @@
             <TextBlock Classes="h1" FontSize="26" Text="{Binding Title}" TextWrapping="Wrap" />
             <TextBlock Classes="body" Foreground="{StaticResource TextHiBrush}" Text="{Binding Do}" TextWrapping="Wrap" />
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" MaxWidth="420" HorizontalAlignment="Left">
-              <ProgressBar Classes="bar" Height="10" MinHeight="10" CornerRadius="5" Minimum="0" Maximum="1" Value="{Binding Progress}"
+              <ProgressBar Classes="bar" Height="10" MinHeight="10" CornerRadius="{StaticResource MarkRadius}" Minimum="0" Maximum="1" Value="{Binding Progress}"
                            Foreground="{Binding ProgressBrush}" MinWidth="260" VerticalAlignment="Center" />
               <TextBlock Grid.Column="1" Classes="mono" FontSize="13" Foreground="{StaticResource TextMidBrush}" Text="{Binding Count}"
                          IsVisible="{Binding HasCount}" VerticalAlignment="Center" />

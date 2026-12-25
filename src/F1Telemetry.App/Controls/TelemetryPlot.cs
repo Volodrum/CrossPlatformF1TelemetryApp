@@ -792,7 +792,7 @@ public sealed class TelemetryPlot : ContentControl
     /// </summary>
     private sealed class BarChip(double x, double y, float offsetX, string text, float size, Color textColor, Color fill, Color? border, bool centred) : IPlottable
     {
-        private const float Padding = 5, Stroke = 2, Radius = 4;
+        private const float Padding = 5, Stroke = 2, Radius = 2;
 
         public bool IsVisible { get; set; } = true;
 

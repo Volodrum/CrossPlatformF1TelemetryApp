@@ -242,7 +242,7 @@ public sealed class TrackMapControl : Control
                 taken.Add(tag);
                 context.DrawLine(LeaderPen, at, at + side * LabelGap);
                 context.DrawEllipse(MarkerFill, MarkerPen, at, 2.5, 2.5);
-                context.DrawRectangle(LabelBack, LabelEdges[Math.Clamp(samples[i].ErsDeployMode, 0, LabelEdges.Length - 1)], tag, 3, 3);
+                context.DrawRectangle(LabelBack, LabelEdges[Math.Clamp(samples[i].ErsDeployMode, 0, LabelEdges.Length - 1)], tag, 2, 2);
                 context.DrawText(text, new Point(tag.X + 4, tag.Y + 1));
                 break;
             }

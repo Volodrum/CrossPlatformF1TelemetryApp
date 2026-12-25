@@ -49,7 +49,7 @@
             <Button Theme="{StaticResource PrimaryButton}" Command="{Binding ToggleRecordingCommand}" MinWidth="200" IsVisible="{Binding IsRecording}"
                     ToolTip.Tip="Stop and save the recording">
               <StackPanel Orientation="Horizontal" Spacing="10">
-                <Border Width="11" Height="11" CornerRadius="2" Background="White" VerticalAlignment="Center" />
+                <Border Width="11" Height="11" CornerRadius="{StaticResource MarkRadius}" Background="White" VerticalAlignment="Center" />
                 <TextBlock Text="STOP RECORDING" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
@@ -98,7 +98,7 @@
                 <Run Text="UPDATE " /><Run Text="{Binding Settings.Updates.ReadyVersion}" /><Run Text=" · RESTART" />
               </TextBlock>
             </Button>
-            <Border Height="32" CornerRadius="16" Padding="12,0" Background="{StaticResource FasterTintBrush}"
+            <Border Height="32" CornerRadius="{StaticResource ControlRadius}" Padding="12,0" Background="{StaticResource FasterTintBrush}"
                     IsVisible="{Binding Connection.IsReceiving}" VerticalAlignment="Center">
               <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                 <Ellipse Width="10" Height="10" Fill="{StaticResource FasterBrush}" />
@@ -135,7 +135,7 @@
         <!-- Game: listed with the planned ones, which can't be picked yet -->
         <Button x:Name="GameButton" DockPanel.Dock="Top" Theme="{StaticResource RailButton}" Height="64" ToolTip.Tip="{Binding GameTip}" AutomationProperties.Name="Game">
           <StackPanel Spacing="5">
-            <Border Width="60" Height="30" CornerRadius="6" Background="{StaticResource RaisedBrush}" BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="2"
+            <Border Width="60" Height="30" CornerRadius="{StaticResource ControlRadius}" Background="{StaticResource RaisedBrush}" BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="2"
                     HorizontalAlignment="Center">
               <TextBlock Text="{Binding GameShortName}" FontFamily="{StaticResource DisplayFont}" FontSize="15" FontWeight="Bold" LetterSpacing="1"
                          Foreground="{StaticResource TextHiBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -235,7 +235,7 @@
 
         <!-- Delete confirmation: deleting also removes the recording's raw captures and can't be undone. -->
         <Border DockPanel.Dock="Top" Background="{StaticResource WarningTintBrush}" BorderBrush="{StaticResource DangerBrush}" BorderThickness="2"
-                CornerRadius="8" Padding="12" Margin="0,0,0,12" IsVisible="{Binding PendingDelete, Converter={x:Static ObjectConverters.IsNotNull}}">
+                CornerRadius="{StaticResource ControlRadius}" Padding="12" Margin="0,0,0,12" IsVisible="{Binding PendingDelete, Converter={x:Static ObjectConverters.IsNotNull}}">
           <StackPanel Spacing="10">
             <StackPanel Spacing="2">
               <TextBlock Classes="label strong" Text="DELETE THIS RECORDING?" Foreground="{StaticResource DangerBrush}" />

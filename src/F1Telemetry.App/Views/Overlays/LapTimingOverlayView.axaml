@@ -25,7 +25,7 @@
       <ItemsControl ItemsSource="{Binding Rows}">
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:LapTimingRow">
-            <Border Background="{Binding RowBackground}" CornerRadius="6" Padding="0,5" Margin="0,0,0,4">
+            <Border Background="{Binding RowBackground}" CornerRadius="{StaticResource ControlRadius}" Padding="0,5" Margin="0,0,0,4">
               <Grid ColumnDefinitions="44,84,84,84,108,76" ColumnSpacing="8">
                 <TextBlock Classes="h2" Text="{Binding Lap}" Foreground="{Binding LapBrush}" Margin="6,0,0,0" VerticalAlignment="Center" />
                 <ContentControl Grid.Column="1" Content="{Binding S1}" />

@@ -149,7 +149,7 @@
           </ItemsControl.ItemsPanel>
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:FuelBurnCardViewModel">
-              <Border Classes="burn" Classes.empty="{Binding !HasBurn}" Background="{StaticResource CardBrush}" CornerRadius="8" Padding="14,12" Width="232" ToolTip.Tip="{Binding Tip}">
+              <Border Classes="burn" Classes.empty="{Binding !HasBurn}" Background="{StaticResource CardBrush}" CornerRadius="{StaticResource ControlRadius}" Padding="14,12" Width="232" ToolTip.Tip="{Binding Tip}">
                 <StackPanel Spacing="4">
                   <TextBlock Classes="label strong" Text="{Binding Title}" TextWrapping="Wrap" />
                   <TextBlock Classes="label" Text="{Binding Subtitle}" TextWrapping="Wrap" />

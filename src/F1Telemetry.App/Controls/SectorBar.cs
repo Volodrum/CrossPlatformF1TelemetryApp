@@ -18,7 +18,7 @@ public sealed class SectorBar : Control
     public static readonly StyledProperty<double> ProgressProperty =
         AvaloniaProperty.Register<SectorBar, double>(nameof(Progress));
 
-    private const double Radius = 3;
+    private const double Radius = 1;
     private static readonly IPen LiveOutline = new Pen(Palette.LineStrong, 2);
     private static readonly IBrush LiveFill = new SolidColorBrush(Color.Parse("#F4F6F9"), 0.55);
 

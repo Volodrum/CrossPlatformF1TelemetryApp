@@ -11,7 +11,7 @@
     <!-- A deploy-mode letter chip with the distance run in it. -->
     <DataTemplate x:Key="ModeDistance" x:DataType="vm:ModeShare">
       <StackPanel Orientation="Horizontal" Spacing="4" ToolTip.Tip="{Binding Name}">
-        <Border Width="24" Height="22" CornerRadius="5" Background="{Binding Fill}">
+        <Border Width="24" Height="22" CornerRadius="{StaticResource ControlRadius}" Background="{Binding Fill}">
           <TextBlock Text="{Binding Letter}" FontFamily="{StaticResource DataFont}" FontSize="13" FontWeight="ExtraBold"
                      Foreground="{Binding Foreground}" HorizontalAlignment="Center" VerticalAlignment="Center" />
         </Border>
@@ -49,11 +49,11 @@
               <Button Theme="{StaticResource SecondaryButton}" Classes.selected="{Binding IsSelected}" Command="{Binding ToggleCommand}"
                       IsHitTestVisible="{Binding CanToggle}" Padding="10,4" ToolTip.Tip="{Binding Tip}">
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Border Width="18" Height="18" CornerRadius="4" BorderThickness="2" VerticalAlignment="Center"
+                  <Border Width="18" Height="18" CornerRadius="{StaticResource MarkRadius}" BorderThickness="2" VerticalAlignment="Center"
                           BorderBrush="{StaticResource TextMidBrush}" Background="{StaticResource TextHiBrush}" IsVisible="{Binding IsSelected}">
                     <PathIcon Width="10" Height="10" Foreground="{StaticResource OnColorBrush}" Data="M2,8 L6,12 L14,3 L16,5 L6,16 L0,10 Z" />
                   </Border>
-                  <Border Width="18" Height="18" CornerRadius="4" BorderThickness="2" VerticalAlignment="Center"
+                  <Border Width="18" Height="18" CornerRadius="{StaticResource MarkRadius}" BorderThickness="2" VerticalAlignment="Center"
                           BorderBrush="{StaticResource TextLoBrush}" IsVisible="{Binding !IsSelected}" />
                   <StackPanel Spacing="0">
                     <TextBlock Text="{Binding Label}" FontSize="13" />
@@ -120,7 +120,7 @@
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="vm:LegendEntry">
                         <StackPanel Orientation="Horizontal" Spacing="8">
-                          <Border Width="24" Height="{Binding Thickness}" CornerRadius="3" Background="{Binding Swatch}" VerticalAlignment="Center" />
+                          <Border Width="24" Height="{Binding Thickness}" CornerRadius="{StaticResource MarkRadius}" Background="{Binding Swatch}" VerticalAlignment="Center" />
                           <TextBlock Classes="label strong" Text="{Binding Label}" VerticalAlignment="Center" />
                         </StackPanel>
                       </DataTemplate>
@@ -167,7 +167,7 @@
                       <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:ModeShare">
                           <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,14,6" ToolTip.Tip="{Binding Name}">
-                            <Border Width="28" Height="26" CornerRadius="5" Background="{Binding Fill}">
+                            <Border Width="28" Height="26" CornerRadius="{StaticResource ControlRadius}" Background="{Binding Fill}">
                               <TextBlock Text="{Binding Letter}" FontFamily="{StaticResource DataFont}" FontSize="14" FontWeight="ExtraBold"
                                          Foreground="{Binding Foreground}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
@@ -318,7 +318,7 @@
                   <ItemsControl ItemsSource="{Binding Zones}">
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="vm:ZoneRowViewModel">
-                        <Border Background="{StaticResource CardBrush}" CornerRadius="6" Padding="0,8" Margin="0,0,0,4">
+                        <Border Background="{StaticResource CardBrush}" CornerRadius="{StaticResource ControlRadius}" Padding="0,8" Margin="0,0,0,4">
                           <Grid ColumnDefinitions="52,120,170,*,120,80" ColumnSpacing="12" Margin="10,0">
                             <TextBlock Classes="h2" FontSize="15" Text="{Binding Number}" VerticalAlignment="Center" />
                             <TextBlock Grid.Column="1" Classes="mono" Text="{Binding Range}" VerticalAlignment="Center" />
@@ -338,7 +338,7 @@
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                   <DataTemplate x:DataType="vm:ModeShare">
-                                    <Border Width="24" Height="22" CornerRadius="5" Background="{Binding Fill}" ToolTip.Tip="{Binding Name}">
+                                    <Border Width="24" Height="22" CornerRadius="{StaticResource ControlRadius}" Background="{Binding Fill}" ToolTip.Tip="{Binding Name}">
                                       <TextBlock Text="{Binding Letter}" FontFamily="{StaticResource DataFont}" FontSize="13" FontWeight="ExtraBold"
                                                  Foreground="{Binding Foreground}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     </Border>

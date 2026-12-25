@@ -30,13 +30,13 @@
       <ItemsControl ItemsSource="{Binding Rows}">
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:TowerRowViewModel">
-            <Border Background="{Binding RowBackground}" BorderBrush="{Binding RowBorder}" BorderThickness="2" CornerRadius="6"
+            <Border Background="{Binding RowBackground}" BorderBrush="{Binding RowBorder}" BorderThickness="2" CornerRadius="{StaticResource ControlRadius}"
                     Height="32" Margin="0,0,0,3" ClipToBounds="True">
               <Panel>
                 <Grid ColumnDefinitions="30,4,46,*,52,72,52" ColumnSpacing="8" Margin="4,0">
                   <TextBlock Text="{Binding Position}" Foreground="{Binding PositionBrush}" FontFamily="{StaticResource DisplayFont}"
                              FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                  <Border Grid.Column="1" Width="4" Height="20" CornerRadius="2" Background="{Binding TeamBrush}" VerticalAlignment="Center" />
+                  <Border Grid.Column="1" Width="4" Height="20" CornerRadius="{StaticResource MarkRadius}" Background="{Binding TeamBrush}" VerticalAlignment="Center" />
                   <TextBlock Grid.Column="2" Text="{Binding Code}" FontFamily="{StaticResource DisplayFont}" FontSize="16" FontWeight="Bold"
                              LetterSpacing="1" VerticalAlignment="Center" />
 
@@ -47,7 +47,7 @@
                   <Panel Grid.Column="3" HorizontalAlignment="Right" VerticalAlignment="Center">
                     <TextBlock Text="{Binding Gap}" Foreground="{Binding GapBrush}" FontFamily="{StaticResource DataFont}" FontSize="16"
                                FontWeight="Bold" IsVisible="{Binding IsGapText}" />
-                    <Border BorderBrush="{Binding GapBrush}" BorderThickness="2" CornerRadius="4" Padding="6,0" IsVisible="{Binding IsGapChip}">
+                    <Border BorderBrush="{Binding GapBrush}" BorderThickness="2" CornerRadius="{StaticResource MarkRadius}" Padding="6,0" IsVisible="{Binding IsGapChip}">
                       <TextBlock Text="{Binding Gap}" Foreground="{Binding GapBrush}" FontFamily="{StaticResource DataFont}" FontSize="13" FontWeight="ExtraBold" />
                     </Border>
                   </Panel>
@@ -59,7 +59,7 @@
                   </StackPanel>
 
                   <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                    <Border Width="26" Height="10" CornerRadius="2" BorderThickness="2" BorderBrush="{StaticResource LineStrongBrush}"
+                    <Border Width="26" Height="10" CornerRadius="{StaticResource MarkRadius}" BorderThickness="2" BorderBrush="{StaticResource LineStrongBrush}"
                             IsVisible="{Binding HasErs}" ClipToBounds="True">
                       <Border Width="{Binding ErsFill}" Background="{Binding ErsBrush}" HorizontalAlignment="Left" />
                     </Border>
@@ -69,7 +69,7 @@
 
                   <!-- One chip, the most urgent item; corner-cutting warnings ride on a penalty chip as an amber badge. -->
                   <Panel Grid.Column="6" HorizontalAlignment="Right" VerticalAlignment="Center" IsVisible="{Binding HasPenalty}">
-                    <Border Background="{Binding PenaltyBackground}" BorderBrush="{Binding PenaltyBorder}" BorderThickness="2" CornerRadius="4" Padding="4,0">
+                    <Border Background="{Binding PenaltyBackground}" BorderBrush="{Binding PenaltyBorder}" BorderThickness="2" CornerRadius="{StaticResource MarkRadius}" Padding="4,0">
                       <TextBlock Text="{Binding Penalty}" Foreground="{Binding PenaltyForeground}" FontFamily="{StaticResource DataFont}"
                                  FontSize="12" FontWeight="ExtraBold" />
                     </Border>
@@ -102,11 +102,11 @@
                      FontSize="13" FontWeight="ExtraBold" VerticalAlignment="Center" />
         </StackPanel>
         <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasLegendLeft}">
-          <Border Width="9" Height="9" CornerRadius="1" Background="{Binding LegendLeftBrush}" VerticalAlignment="Center" />
+          <Border Width="9" Height="9" CornerRadius="{StaticResource MarkRadius}" Background="{Binding LegendLeftBrush}" VerticalAlignment="Center" />
           <TextBlock Classes="label" Text="{Binding LegendLeft}" FontSize="10" VerticalAlignment="Center" />
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
-          <Border Width="9" Height="9" CornerRadius="1" Background="{Binding LegendRightBrush}" VerticalAlignment="Center" />
+          <Border Width="9" Height="9" CornerRadius="{StaticResource MarkRadius}" Background="{Binding LegendRightBrush}" VerticalAlignment="Center" />
           <TextBlock Classes="label" Text="{Binding LegendRight}" FontSize="10" VerticalAlignment="Center" />
         </StackPanel>
       </Grid>

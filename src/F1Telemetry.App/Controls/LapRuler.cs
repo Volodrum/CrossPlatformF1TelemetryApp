@@ -154,7 +154,7 @@ public sealed class LapBand : LapRuler
 
     private static void DrawSector(DrawingContext context, BandSector sector, Rect box)
     {
-        context.DrawRectangle(Palette.Raised, null, box, 4, 4);
+        context.DrawRectangle(Palette.Raised, null, box, 2, 2);
         List<FormattedText> parts = [Text(sector.Label, LabelFace, 13, Palette.TextMid), Text(sector.Time, DataFace, 13, Palette.TextHi)];
         if (sector.Delta != Chip.Empty)
         {
@@ -268,7 +268,7 @@ public sealed class LapAxisStrip : LapRuler
 
         if (cursorLabel is not null)
         {
-            context.DrawRectangle(Palette.TextMid, null, new Rect(boxLeft, middle - 10, boxWidth, 20), 4, 4);
+            context.DrawRectangle(Palette.TextMid, null, new Rect(boxLeft, middle - 10, boxWidth, 20), 2, 2);
             Draw(context, cursorLabel, boxLeft + 6, middle);
         }
     }

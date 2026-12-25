@@ -139,7 +139,7 @@
               <ItemsControl ItemsSource="{Binding Runs}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:SetupRunViewModel">
-                    <Border Background="{StaticResource CardBrush}" CornerRadius="6" Padding="12,10" Margin="0,0,0,6">
+                    <Border Background="{StaticResource CardBrush}" CornerRadius="{StaticResource ControlRadius}" Padding="12,10" Margin="0,0,0,6">
                       <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="4">
                         <TextBlock Classes="h2" FontSize="15" Text="{Binding Session}" />
                         <TextBlock Grid.Row="1" Classes="mono" FontSize="13" Foreground="{StaticResource TextMidBrush}" TextWrapping="Wrap">

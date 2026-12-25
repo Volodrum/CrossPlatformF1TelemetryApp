@@ -75,7 +75,13 @@
   <FontFamily x:Key="DataFont">avares://F1Telemetry/Assets/Fonts#JetBrains Mono</FontFamily>
   <FontFamily x:Key="BodyFont">avares://F1Telemetry/Assets/Fonts#IBM Plex Sans</FontFamily>
 
-  <CornerRadius x:Key="PanelRadius">10</CornerRadius>
-  <CornerRadius x:Key="ChipRadius">5</CornerRadius>
+  <!-- Corners are nearly square: panels, then controls and chips, then small marks and bars. Only round things (toggles, badges, the ⓘ) are round. -->
+  <CornerRadius x:Key="PanelRadius">3</CornerRadius>
+  <CornerRadius x:Key="ControlRadius">2</CornerRadius>
+  <CornerRadius x:Key="ChipRadius">2</CornerRadius>
+  <CornerRadius x:Key="MarkRadius">1</CornerRadius>
+  <!-- Fluent's own names: text boxes, tooltips, drop-downs and menus. -->
+  <CornerRadius x:Key="ControlCornerRadius">2</CornerRadius>
+  <CornerRadius x:Key="OverlayCornerRadius">3</CornerRadius>
   <Thickness x:Key="StrokeThickness">2</Thickness>
 </ResourceDictionary>

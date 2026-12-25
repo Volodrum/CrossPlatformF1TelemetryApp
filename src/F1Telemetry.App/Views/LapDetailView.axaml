@@ -12,7 +12,7 @@
     <Style Selector="Border.lapTag">
       <Setter Property="Width" Value="22" />
       <Setter Property="Height" Value="22" />
-      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="CornerRadius" Value="{StaticResource ControlRadius}" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <Style Selector="Border.lapTag > TextBlock">
@@ -111,7 +111,7 @@
             <ItemsControl ItemsSource="{Binding SelectedTab.Rows, FallbackValue={x:Null}}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:TraceRow">
-                  <Border Background="{StaticResource PanelBrush}" CornerRadius="6" ClipToBounds="True" Height="{Binding Height}" Margin="0,0,8,4">
+                  <Border Background="{StaticResource PanelBrush}" CornerRadius="{StaticResource ControlRadius}" ClipToBounds="True" Height="{Binding Height}" Margin="0,0,8,4">
                     <Grid ColumnDefinitions="92,*,150">
                       <StackPanel Margin="10,0,2,0" VerticalAlignment="Center">
                         <TextBlock Text="{Binding Name}" FontFamily="{StaticResource DisplayFont}" FontSize="12" FontWeight="Bold"
@@ -124,7 +124,7 @@
                           <DataTemplate x:DataType="vm:TraceValue">
                             <!-- Left aligned, so a name takes its own width and is shortened only when the value needs the room. -->
                             <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="5" Height="19" HorizontalAlignment="Left">
-                              <Border Width="8" Height="3" CornerRadius="1.5" Background="{Binding Swatch}" VerticalAlignment="Center"
+                              <Border Width="8" Height="3" CornerRadius="{StaticResource MarkRadius}" Background="{Binding Swatch}" VerticalAlignment="Center"
                                       IsVisible="{Binding Swatch, Converter={x:Static ObjectConverters.IsNotNull}}" />
                               <TextBlock Grid.Column="1" Classes="muted" Text="{Binding Name}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                          IsVisible="{Binding Name, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
@@ -150,9 +150,9 @@
               <controls:TrackMapControl Outline="{Binding Outline}" ActiveLap="{Binding Samples}" ReferenceLap="{Binding ReferenceSamples}" ColorByInputs="{Binding ColorByInputs}" />
               <TextBlock Classes="h2" Text="{Binding TrackName}" FontSize="20" Margin="16,14" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False" />
               <StackPanel Margin="16,14" HorizontalAlignment="Right" VerticalAlignment="Bottom" Spacing="8" IsHitTestVisible="False">
-                <StackPanel Orientation="Horizontal" Spacing="6"><Border Width="18" Height="6" CornerRadius="3" Background="{StaticResource FasterBrush}" VerticalAlignment="Center" /><TextBlock Classes="label" Text="FULL THROTTLE" Foreground="{StaticResource FasterBrush}" /></StackPanel>
-                <StackPanel Orientation="Horizontal" Spacing="6"><Border Width="18" Height="6" CornerRadius="3" Background="{StaticResource SlowerBrush}" VerticalAlignment="Center" /><TextBlock Classes="label" Text="PARTIAL" Foreground="{StaticResource SlowerBrush}" /></StackPanel>
-                <StackPanel Orientation="Horizontal" Spacing="6"><Border Width="18" Height="6" CornerRadius="3" Background="{StaticResource DangerBrush}" VerticalAlignment="Center" /><TextBlock Classes="label" Text="BRAKING" Foreground="{StaticResource DangerBrush}" /></StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="6"><Border Width="18" Height="6" CornerRadius="{StaticResource MarkRadius}" Background="{StaticResource FasterBrush}" VerticalAlignment="Center" /><TextBlock Classes="label" Text="FULL THROTTLE" Foreground="{StaticResource FasterBrush}" /></StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="6"><Border Width="18" Height="6" CornerRadius="{StaticResource MarkRadius}" Background="{StaticResource SlowerBrush}" VerticalAlignment="Center" /><TextBlock Classes="label" Text="PARTIAL" Foreground="{StaticResource SlowerBrush}" /></StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="6"><Border Width="18" Height="6" CornerRadius="{StaticResource MarkRadius}" Background="{StaticResource DangerBrush}" VerticalAlignment="Center" /><TextBlock Classes="label" Text="BRAKING" Foreground="{StaticResource DangerBrush}" /></StackPanel>
                 <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasReference}"><Border Width="18" Height="3" BorderBrush="{StaticResource TextLoBrush}" BorderThickness="0,2,0,0" VerticalAlignment="Center" /><TextBlock Classes="label" Text="{Binding ReferenceLegend}" /></StackPanel>
               </StackPanel>
             </Panel>

@@ -193,7 +193,7 @@
 
               <!-- Energy use map (the plan's deploy mode along the racing line, the battery at each switch) beside the plan's figures -->
               <Grid ColumnDefinitions="*,340" ColumnSpacing="16" MinHeight="420" IsVisible="{Binding HasPlan}">
-                <Border Background="{StaticResource CardBrush}" CornerRadius="8" ClipToBounds="True">
+                <Border Background="{StaticResource CardBrush}" CornerRadius="{StaticResource ControlRadius}" ClipToBounds="True">
                   <Panel>
                     <controls:TrackMapControl Outline="{Binding $parent[views:HubView].((vm:HubViewModel)DataContext).Outline, FallbackValue={x:Null}}"
                                               ActiveLap="{Binding MapLine}" ColorByInputs="True" Coloring="DeployMode" BatteryAtModeChanges="True"
@@ -215,7 +215,7 @@
                       <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:LegendEntry">
                           <StackPanel Orientation="Horizontal" Spacing="8">
-                            <Border Width="24" Height="{Binding Thickness}" CornerRadius="3" Background="{Binding Swatch}" VerticalAlignment="Center" />
+                            <Border Width="24" Height="{Binding Thickness}" CornerRadius="{StaticResource MarkRadius}" Background="{Binding Swatch}" VerticalAlignment="Center" />
                             <TextBlock Classes="label strong" Text="{Binding Label}" VerticalAlignment="Center" />
                           </StackPanel>
                         </DataTemplate>
@@ -265,7 +265,7 @@
                 <ItemsControl ItemsSource="{Binding Zones}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:ZoneRowViewModel">
-                      <Border Background="{StaticResource CardBrush}" CornerRadius="6" Padding="0,8" Margin="0,0,0,4">
+                      <Border Background="{StaticResource CardBrush}" CornerRadius="{StaticResource ControlRadius}" Padding="0,8" Margin="0,0,0,4">
                         <Grid ColumnDefinitions="52,120,*,140,80" ColumnSpacing="12" Margin="10,0">
                           <TextBlock Classes="h2" FontSize="15" Text="{Binding Number}" VerticalAlignment="Center" />
                           <TextBlock Grid.Column="1" Classes="mono" Text="{Binding Range}" VerticalAlignment="Center" />
@@ -278,7 +278,7 @@
                               </ItemsControl.ItemsPanel>
                               <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:ModeShare">
-                                  <Border Width="24" Height="22" CornerRadius="5" Background="{Binding Fill}" ToolTip.Tip="{Binding Name}">
+                                  <Border Width="24" Height="22" CornerRadius="{StaticResource ControlRadius}" Background="{Binding Fill}" ToolTip.Tip="{Binding Name}">
                                     <TextBlock Text="{Binding Letter}" FontFamily="{StaticResource DataFont}" FontSize="13" FontWeight="ExtraBold"
                                                Foreground="{Binding Foreground}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                   </Border>
@@ -330,7 +330,7 @@
                         <TextBlock Grid.Column="1" Classes="label" Text="{Binding Guide}" VerticalAlignment="Top" Margin="0,3,0,0" />
                         <TextBlock Grid.Column="2" Classes="h2" FontSize="14" Text="{Binding Row.Title}" TextWrapping="Wrap" VerticalAlignment="Top" />
                         <TextBlock Grid.Column="3" Classes="body" FontSize="13" Text="{Binding Item.Do}" TextWrapping="Wrap" VerticalAlignment="Top" />
-                        <Border Grid.Column="4" Height="24" CornerRadius="5" BorderThickness="2" Padding="8,0" VerticalAlignment="Top"
+                        <Border Grid.Column="4" Height="24" CornerRadius="{StaticResource ControlRadius}" BorderThickness="2" Padding="8,0" VerticalAlignment="Top"
                                 Background="{Binding Row.StateBackground}" BorderBrush="{Binding Row.StateBorder}">
                           <TextBlock Text="{Binding Row.State}" FontFamily="{StaticResource DisplayFont}" FontSize="11" FontWeight="Bold" LetterSpacing="1.1"
                                      Foreground="{Binding Row.StateForeground}" VerticalAlignment="Center" />
