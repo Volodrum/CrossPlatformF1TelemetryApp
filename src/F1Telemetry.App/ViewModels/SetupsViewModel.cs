@@ -38,7 +38,12 @@ public sealed partial class SetupRowViewModel(SetupEntry entry, int version, IRe
 
     public string Name => SetupLibrary.DisplayName(Entry, Version);
     public string Subtitle => $"{Entry.TrackName} · {Core.Games.GameCatalog.FormatName(Entry.Format)} · "
-                              + (Runs.Count == 0 ? Entry.Source == SetupSource.Imported ? "imported" : "no runs" : Runs.Count == 1 ? "1 run" : $"{Runs.Count} runs");
+                              + Runs.Count switch
+                              {
+                                  0 => Entry.Source switch { SetupSource.Imported => "imported", SetupSource.Tuned => "to test", _ => "no runs" },
+                                  1 => "1 run",
+                                  _ => $"{Runs.Count} runs",
+                              };
     public string Wings => $"{Entry.Setup.FrontWing} / {Entry.Setup.RearWing}";
 
     public uint BestLapMs => Runs.Select(r => r.BestLapMs).Where(ms => ms > 0).DefaultIfEmpty().Min();

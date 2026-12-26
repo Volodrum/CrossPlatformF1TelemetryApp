@@ -1,3 +1,4 @@
+using DuckDB.NET.Data;
 using F1Telemetry.Core.Engine;
 using F1Telemetry.Core.Models;
 using F1Telemetry.Core.Recording;
@@ -150,6 +151,156 @@ public sealed class SetupLibraryTests : IAsyncLifetime
         target.UpdateSetup(imported.Id, removed: true);
         Assert.Equal(new SetupImportResult(1, 0), await target.ImportSetupsAsync(read, Ct)); // a removed setup comes back
         Assert.Single(await target.GetSetupLibraryAsync(Ct));
+    }
+
+    private async Task<SetupEntry> ImportAsync(DuckDbTelemetryStore store, CarSetup setup, int trackId = 10, string track = "Spa")
+    {
+        await store.ImportSetupsAsync([new NewSetup(GameFormat.F1_26, trackId, track, "", "", setup)], Ct);
+        return (await store.GetSetupLibraryAsync(Ct)).Single(s => s.TrackId == trackId && s.Setup.SameSettings(setup));
+    }
+
+    [Fact]
+    public async Task Starting_a_test_adds_the_setup_as_the_next_version()
+    {
+        await using var store = await OpenAsync("test.duckdb");
+        var start = await ImportAsync(store, Spa);
+        var positions = new TunePositions(2, -1, 0, 3);
+
+        var test = await store.StartSetupTestAsync(start.Id, Spa with { OnThrottle = 90 }, positions, Ct);
+
+        var library = await store.GetSetupLibraryAsync(Ct);
+        Assert.Equal(2, library.Count);
+        var tested = library.Single(s => s.Id == test.TestSetupId);
+        Assert.Equal((SetupSource.Tuned, start.Format, start.TrackId, start.TrackName), (tested.Source, tested.Format, tested.TrackId, tested.TrackName));
+        Assert.Null(tested.Name);
+        Assert.Equal(Spa with { OnThrottle = 90 }, tested.Setup);
+        Assert.Equal(2, SetupLibrary.Versions(library)[tested.Id]);
+        Assert.Equal((start.Id, positions), (test.StartSetupId, test.Positions));
+        Assert.Equal(test, Assert.Single(await store.GetSetupTestsAsync(Ct)));
+    }
+
+    [Fact]
+    public async Task A_test_of_a_setup_already_there_uses_it()
+    {
+        await using var store = await OpenAsync("there.duckdb");
+        var start = await ImportAsync(store, Spa);
+        var other = await ImportAsync(store, Spa with { OnThrottle = 90 });
+        store.UpdateSetup(other.Id, name: "Calm", removed: true);
+
+        var test = await store.StartSetupTestAsync(start.Id, Spa with { OnThrottle = 90, FuelLoad = 50 }, new TunePositions(2, 0, 0, 0), Ct);
+
+        Assert.Equal(other.Id, test.TestSetupId);
+        var library = await store.GetSetupLibraryAsync(Ct);
+        Assert.Equal(2, library.Count);
+        Assert.Equal(("Calm", SetupSource.Imported), (library.Single(s => s.Id == other.Id).Name, library.Single(s => s.Id == other.Id).Source));
+    }
+
+    [Fact]
+    public async Task Starting_the_same_test_again_keeps_one()
+    {
+        await using var store = await OpenAsync("again.duckdb");
+        var start = await ImportAsync(store, Spa);
+        var first = await store.StartSetupTestAsync(start.Id, Spa with { OnThrottle = 90 }, new TunePositions(2, 0, 0, 0), Ct);
+        var other = await store.StartSetupTestAsync(start.Id, Spa with { OnThrottle = 95 }, new TunePositions(1, 0, 0, 0), Ct);
+        Assert.Equal([other, first], await store.GetSetupTestsAsync(Ct));
+
+        var again = await store.StartSetupTestAsync(start.Id, Spa with { OnThrottle = 90 }, new TunePositions(3, 0, 0, 0), Ct);
+
+        Assert.Equal(first.Id, again.Id);
+        Assert.True(again.CreatedAt > first.CreatedAt);
+        Assert.Equal([again, other], await store.GetSetupTestsAsync(Ct));
+        Assert.Equal(3, again.Positions.RearOnThrottle);
+    }
+
+    [Fact]
+    public async Task A_setup_cant_be_tested_against_itself()
+    {
+        await using var store = await OpenAsync("itself.duckdb");
+        var start = await ImportAsync(store, Spa);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => store.StartSetupTestAsync(start.Id, Spa with { FuelLoad = 80 }, default, Ct));
+        await Assert.ThrowsAsync<ArgumentException>(() => store.StartSetupTestAsync(start.Id + 5, Spa with { OnThrottle = 90 }, default, Ct));
+        Assert.Empty(await store.GetSetupTestsAsync(Ct));
+        Assert.Single(await store.GetSetupLibraryAsync(Ct));
+    }
+
+    [Fact]
+    public async Task Tests_of_removed_setups_are_not_listed()
+    {
+        await using var store = await OpenAsync("removed.duckdb");
+        var start = await ImportAsync(store, Spa);
+        var test = await store.StartSetupTestAsync(start.Id, Spa with { OnThrottle = 90 }, new TunePositions(2, 0, 0, 0), Ct);
+
+        store.UpdateSetup(test.TestSetupId, removed: true);
+        await store.FlushAsync(Ct);
+        Assert.Empty(await store.GetSetupTestsAsync(Ct));
+
+        store.UpdateSetup(test.TestSetupId, removed: false);
+        store.UpdateSetup(start.Id, removed: true);
+        await store.FlushAsync(Ct);
+        Assert.Empty(await store.GetSetupTestsAsync(Ct));
+    }
+
+    [Fact]
+    public async Task Driving_the_tested_setup_gives_it_runs()
+    {
+        await using var store = await OpenAsync("driven.duckdb");
+
+        // What the simulated car starts on; at its stop on lap 2 it gets one more click of front wing.
+        var simulated = new CarSetup(24, 18, 100, 25, -3.4f, -1.9f, 0.03f, 0.13f, 32, 10, 5, 15, 22, 49, 99, 56, 50,
+            new Tyres<float>(24.1f, 24.1f, 28.2f, 28.2f), 6, 10);
+        var start = await ImportAsync(store, simulated, 11, "Monza");
+        var test = await store.StartSetupTestAsync(start.Id, simulated with { FrontWing = 25 }, new TunePositions(0, 0, 0, -1), Ct);
+
+        var track = new TrackLibrary(Path.Combine(AppContext.BaseDirectory, "track_maps")).Get("Monza");
+        var engine = new SessionEngine();
+        using var coordinator = new RecordingCoordinator(engine, store);
+        foreach (var datagram in new SessionSimulator(new SimulationOptions { Format = GameFormat.F1_26, Track = track, Laps = 5, PitOnLap = 2, TickRateHz = 20 }).Generate(Ct))
+        {
+            engine.Process(PacketParser.Parse(datagram.Data).Packet!);
+            if (!coordinator.IsRecording && engine.Session is { TrackId: >= 0 })
+            {
+                coordinator.Start("Test");
+            }
+        }
+
+        coordinator.Stop();
+        await store.FlushAsync(Ct);
+
+        Assert.Equal(2, (await store.GetSetupLibraryAsync(Ct)).Count);
+        var runs = await store.GetSetupRunsAsync(Ct);
+        Assert.Equal((1, 2), runs.Where(r => r.SetupId == start.Id).Select(r => (r.FromLap, r.ToLap)).Single());
+        Assert.Equal((3, 5), runs.Where(r => r.SetupId == test.TestSetupId).Select(r => (r.FromLap, r.ToLap)).Single());
+    }
+
+    [Fact]
+    public async Task Version_9_database_keeps_its_setups_and_gains_tests()
+    {
+        var path = Path.Combine(_dir, "v9.duckdb");
+        await using (var old = new DuckDbTelemetryStore(path))
+        {
+            await old.InitializeAsync(Ct);
+            var setup = await ImportAsync(old, Spa);
+            old.UpdateSetup(setup.Id, name: "Race", notes: "Good", favourite: true);
+            await old.FlushAsync(Ct);
+        }
+
+        using (var connection = new DuckDBConnection($"Data Source={path}"))
+        {
+            connection.Open();
+            foreach (var sql in new[] { "DROP TABLE setup_tests", "DELETE FROM schema_info WHERE version >= 10" })
+            {
+                using var cmd = connection.CreateCommand();
+                cmd.CommandText = sql;
+                cmd.ExecuteNonQuery();
+            }
+        }
+
+        await using var store = await OpenAsync("v9.duckdb");
+        var kept = Assert.Single(await store.GetSetupLibraryAsync(Ct));
+        Assert.Equal(("Race", "Good", true), (kept.Name, kept.Notes, kept.Favourite));
+        await store.StartSetupTestAsync(kept.Id, Spa with { OnThrottle = 90 }, new TunePositions(2, 0, 0, 0), Ct);
+        Assert.Single(await store.GetSetupTestsAsync(Ct));
     }
 
     [Fact]

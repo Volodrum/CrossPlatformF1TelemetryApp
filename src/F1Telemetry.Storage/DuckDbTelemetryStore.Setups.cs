@@ -2,6 +2,7 @@ using System.Data.Common;
 using F1Telemetry.Core.Models;
 using F1Telemetry.Core.Setups;
 using F1Telemetry.Protocol;
+using F1Telemetry.Protocol.Packets;
 
 namespace F1Telemetry.Storage;
 
@@ -119,6 +120,24 @@ public sealed partial class DuckDbTelemetryStore
         return op.Done.Task.WaitAsync(cancellationToken);
     }
 
+    public Task<SetupTest> StartSetupTestAsync(long startSetupId, CarSetup setup, TunePositions positions, CancellationToken cancellationToken = default)
+    {
+        var op = new StartSetupTestOp(startSetupId, setup, positions, new TaskCompletionSource<SetupTest>(TaskCreationOptions.RunContinuationsAsynchronously));
+        Enqueue(op);
+        return op.Done.Task.WaitAsync(cancellationToken);
+    }
+
+    public Task<IReadOnlyList<SetupTest>> GetSetupTestsAsync(CancellationToken cancellationToken = default) =>
+        QueryAsync("""
+            SELECT t.id, t.start_setup_id, t.test_setup_id, t.rear_on_throttle, t.turning_in, t.fast_corners, t.straight_speed, t.created_at
+            FROM setup_tests t
+            JOIN setups a ON a.id = t.start_setup_id AND NOT a.hidden
+            JOIN setups b ON b.id = t.test_setup_id AND NOT b.hidden
+            ORDER BY t.created_at DESC, t.id DESC
+            """,
+            r => new SetupTest(r.GetInt64(0), r.GetInt64(1), r.GetInt64(2), new TunePositions(r.GetInt32(3), r.GetInt32(4), r.GetInt32(5), r.GetInt32(6)),
+                new DateTimeOffset(DateTime.SpecifyKind(r.GetDateTime(7), DateTimeKind.Utc))), cancellationToken);
+
     private void ExecuteUpdateSetup(UpdateSetupOp u)
     {
         var sets = new List<string>();
@@ -159,38 +178,78 @@ public sealed partial class DuckDbTelemetryStore
         using var tx = _writer!.BeginTransaction();
         foreach (var setup in setups)
         {
-            (string, object?)[] match = [("format", (int)setup.Format), ("track", setup.TrackId), .. SetupColumns.SettingArgs(setup.Setup)];
-            var existing = QueryWriter(
-                $"SELECT id, hidden FROM setups WHERE game_format = $format AND track_id = $track AND {SetupColumns.SameAsParameters("setups")} LIMIT 1",
-                r => (Id: r.GetInt64(0), Hidden: r.GetBoolean(1)), match).FirstOrDefault();
-
-            if (existing.Id > 0)
+            if (AddSetup(setup, SetupSource.Imported).Added)
             {
-                if (existing.Hidden)
-                {
-                    NonQuery("UPDATE setups SET hidden = false WHERE id = $id", ("id", existing.Id));
-                    added++;
-                }
-                else
-                {
-                    already++;
-                }
-
-                continue;
+                added++;
             }
-
-            NonQuery($"""
-                INSERT INTO setups (id, game_format, track_id, track_name, name, notes, favourite, hidden, source, created_at, {SetupColumns.List()})
-                SELECT coalesce(max(id), 0) + 1, $format, $track, $trackName, $name, $notes, false, false, 'imported', $created, {SetupColumns.SettingParameters}
-                FROM setups
-                """,
-                [.. match, ("trackName", setup.TrackName), ("name", string.IsNullOrWhiteSpace(setup.Name) ? null : setup.Name.Trim()),
-                    ("notes", setup.Notes), ("created", DateTime.UtcNow)]);
-            added++;
+            else
+            {
+                already++;
+            }
         }
 
         tx.Commit();
         return new SetupImportResult(added, already);
+    }
+
+    /// <summary>The library's id for a setup: the one already there (back, if it was removed) or a new one.</summary>
+    private (long Id, bool Added) AddSetup(NewSetup setup, SetupSource source)
+    {
+        (string, object?)[] match = [("format", (int)setup.Format), ("track", setup.TrackId), .. SetupColumns.SettingArgs(setup.Setup)];
+        var existing = QueryWriter(
+            $"SELECT id, hidden FROM setups WHERE game_format = $format AND track_id = $track AND {SetupColumns.SameAsParameters("setups")} LIMIT 1",
+            r => (Id: r.GetInt64(0), Hidden: r.GetBoolean(1)), match).FirstOrDefault();
+        if (existing.Id > 0)
+        {
+            if (existing.Hidden)
+            {
+                NonQuery("UPDATE setups SET hidden = false WHERE id = $id", ("id", existing.Id));
+            }
+
+            return (existing.Id, existing.Hidden);
+        }
+
+        var id = QueryWriter("SELECT coalesce(max(id), 0) + 1 FROM setups", r => r.GetInt64(0)).Single();
+        NonQuery($"""
+            INSERT INTO setups (id, game_format, track_id, track_name, name, notes, favourite, hidden, source, created_at, {SetupColumns.List()})
+            VALUES ($id, $format, $track, $trackName, $name, $notes, false, false, $source, $created, {SetupColumns.SettingParameters})
+            """,
+            [.. match, ("id", id), ("trackName", setup.TrackName), ("name", string.IsNullOrWhiteSpace(setup.Name) ? null : setup.Name.Trim()),
+                ("notes", setup.Notes), ("source", source.ToString().ToLowerInvariant()), ("created", DateTime.UtcNow)]);
+        return (id, true);
+    }
+
+    private SetupTest ExecuteStartTest(StartSetupTestOp op)
+    {
+        var start = QueryWriter(
+            $"SELECT id, game_format, track_id, track_name, name, notes, favourite, source, created_at, {SetupColumns.List()} FROM setups WHERE id = $id AND NOT hidden",
+            ReadEntry, ("id", op.StartSetupId)).FirstOrDefault() ?? throw new ArgumentException("The starting setup is not in the library.");
+        if (start.Setup.SameSettings(op.Setup))
+        {
+            throw new ArgumentException("The setup to test is the starting setup.");
+        }
+
+        using var tx = _writer!.BeginTransaction();
+        var (tested, _) = AddSetup(new NewSetup(start.Format, start.TrackId, start.TrackName, "", "", op.Setup), SetupSource.Tuned);
+        var created = DateTime.UtcNow;
+        created = created.AddTicks(-(created.Ticks % TimeSpan.TicksPerMicrosecond)); // what a TIMESTAMP keeps
+        var id = QueryWriter("SELECT id FROM setup_tests WHERE start_setup_id = $start AND test_setup_id = $test", r => r.GetInt64(0),
+            ("start", start.Id), ("test", tested)).FirstOrDefault();
+        if (id > 0)
+        {
+            NonQuery("DELETE FROM setup_tests WHERE id = $id", ("id", id));
+        }
+        else
+        {
+            id = QueryWriter("SELECT coalesce(max(id), 0) + 1 FROM setup_tests", r => r.GetInt64(0)).Single();
+        }
+
+        var p = op.Positions;
+        NonQuery("INSERT INTO setup_tests VALUES ($id, $start, $test, $rear, $turning, $fast, $straight, $created)",
+            ("id", id), ("start", start.Id), ("test", tested), ("rear", p.RearOnThrottle), ("turning", p.TurningIn),
+            ("fast", p.FastCorners), ("straight", p.StraightSpeed), ("created", created));
+        tx.Commit();
+        return new SetupTest(id, start.Id, tested, p, new DateTimeOffset(created));
     }
 
     private List<T> QueryWriter<T>(string sql, Func<DbDataReader, T> map, params (string Name, object? Value)[] args)
@@ -222,5 +281,6 @@ public sealed partial class DuckDbTelemetryStore
 
     private sealed record SyncLibraryOp(TaskCompletionSource Done) : WriteOp;
     private sealed record UpdateSetupOp(long Id, string? Name, string? Notes, bool? Favourite, bool? Removed) : WriteOp;
+    private sealed record StartSetupTestOp(long StartSetupId, CarSetup Setup, TunePositions Positions, TaskCompletionSource<SetupTest> Done) : WriteOp;
     private sealed record ImportSetupsOp(IReadOnlyList<NewSetup> Setups, TaskCompletionSource<SetupImportResult> Done) : WriteOp;
 }

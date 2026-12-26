@@ -11,6 +11,9 @@ public enum SetupSource
 
     /// <summary>Read from an exported setup file.</summary>
     Imported,
+
+    /// <summary>Made on the TUNE page, to test against the setup it came from.</summary>
+    Tuned,
 }
 
 /// <summary>
@@ -53,6 +56,10 @@ public sealed record NewSetup(GameFormat Format, int TrackId, string TrackName, 
 /// <param name="Added">Setups that are new to the library (or were removed from it and are back).</param>
 /// <param name="AlreadyThere">Setups the library already had, fuel load aside.</param>
 public sealed record SetupImportResult(int Added, int AlreadyThere);
+
+/// <summary>A setup made with the tuner's sliders, to be judged against the one it came from.</summary>
+/// <param name="CreatedAt">When it was last started.</param>
+public sealed record SetupTest(long Id, long StartSetupId, long TestSetupId, TunePositions Positions, DateTimeOffset CreatedAt);
 
 public enum WeatherBucket
 {

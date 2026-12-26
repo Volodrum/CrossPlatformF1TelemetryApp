@@ -149,6 +149,22 @@ internal static class Schema
             "ALTER TABLE recordings ADD COLUMN IF NOT EXISTS weekend_id BIGINT",
             "ALTER TABLE hub_sessions ADD COLUMN IF NOT EXISTS weekend_id BIGINT",
         ],
+
+        // v10: setups made on the TUNE page, with the setup they came from and where the sliders stood
+        [
+            """
+            CREATE TABLE IF NOT EXISTS setup_tests (
+                id BIGINT PRIMARY KEY,
+                start_setup_id BIGINT,
+                test_setup_id BIGINT,
+                rear_on_throttle INTEGER,
+                turning_in INTEGER,
+                fast_corners INTEGER,
+                straight_speed INTEGER,
+                created_at TIMESTAMP
+            )
+            """,
+        ],
     ];
 
     public static int LatestVersion => Migrations.Length;

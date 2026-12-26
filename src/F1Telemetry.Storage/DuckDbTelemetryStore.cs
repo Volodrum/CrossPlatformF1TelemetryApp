@@ -298,6 +298,10 @@ public sealed partial class DuckDbTelemetryStore(string databasePath, ILogger<Du
                     import.Done.TrySetResult(ExecuteImport(import.Setups));
                     break;
 
+                case StartSetupTestOp test:
+                    test.Done.TrySetResult(ExecuteStartTest(test));
+                    break;
+
                 case FlushOp f:
                     f.Done.TrySetResult();
                     break;
@@ -338,6 +342,9 @@ public sealed partial class DuckDbTelemetryStore(string databasePath, ILogger<Du
                     break;
                 case ImportSetupsOp import:
                     import.Done.TrySetException(ex);
+                    break;
+                case StartSetupTestOp test:
+                    test.Done.TrySetException(ex);
                     break;
                 case HubOp h:
                     h.Done.TrySetException(ex);

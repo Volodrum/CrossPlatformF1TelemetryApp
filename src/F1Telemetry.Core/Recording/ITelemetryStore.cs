@@ -2,6 +2,7 @@ using F1Telemetry.Core.Energy;
 using F1Telemetry.Core.Hub;
 using F1Telemetry.Core.Models;
 using F1Telemetry.Protocol;
+using F1Telemetry.Protocol.Packets;
 using F1Telemetry.Core.Setups;
 
 namespace F1Telemetry.Core.Recording;
@@ -96,6 +97,16 @@ public interface ITelemetryStore : IAsyncDisposable
 
     /// <summary>Adds setups from a file to the library; ones it already has (removed ones come back) aren't added twice.</summary>
     Task<SetupImportResult> ImportSetupsAsync(IReadOnlyList<NewSetup> setups, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Adds <paramref name="setup"/> to the library at the starting setup's track (one already there is used, a removed
+    /// one comes back) and links the two as a test. Starting the same test again renews its date and positions.
+    /// </summary>
+    /// <exception cref="ArgumentException">The starting setup isn't in the library, or the two are the same setup.</exception>
+    Task<SetupTest> StartSetupTestAsync(long startSetupId, CarSetup setup, TunePositions positions, CancellationToken cancellationToken = default);
+
+    /// <summary>The tests whose two setups are both still in the library, last started first.</summary>
+    Task<IReadOnlyList<SetupTest>> GetSetupTestsAsync(CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<PositionPoint>> GetPositionHistoryAsync(long recordingId, int maxPoints = 500, CancellationToken cancellationToken = default);
 
