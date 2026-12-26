@@ -374,9 +374,10 @@
         </Style>
       </ControlTheme>
 
-      <!-- A data guide card (strategy and energy guides): the run as a little animation, its state, and how far along it is. -->
+      <!-- A data guide card (strategy and energy guides): the run as a little animation, its state, and how far along it is.
+           Its list sets the width. -->
       <DataTemplate x:Key="GuideCard" x:DataType="vm:GuideRowViewModel">
-        <Border Classes="panel" Padding="14" Margin="0,0,12,12" Width="290" Background="{StaticResource PanelBrush}" ToolTip.Tip="{Binding Tip}">
+        <Border Classes="panel" Padding="14" Margin="0,0,12,12" Background="{StaticResource PanelBrush}" ToolTip.Tip="{Binding Tip}">
           <StackPanel Spacing="10">
             <c:GuideIllustration Kind="{Binding Kind}" Compound="{Binding Compound}" Mode="{Binding Mode}" Opacity="{Binding PictureOpacity}"
                                         IsAnimating="{Binding $parent[Border].IsPointerOver}" />

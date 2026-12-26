@@ -628,10 +628,6 @@ deployMap.Show(null);
 vm.Hub.Page = HubPage.Guide;
 Pump(minMs: 4000);
 Capture(window, "28c-hub-data-guide");
-vm.Hub.TodoRest[0].IsOpen = true;
-Pump(minMs: 100);
-Capture(window, "28e-hub-data-guide-open"); // one run opened: its picture, why it matters and how far it is
-vm.Hub.TodoRest[0].IsOpen = false;
 
 // Setups: the three Monza setups the races ran (a new front wing at each stop), the newest compared with the one before.
 vm.Hub.Page = HubPage.Library;
@@ -1100,48 +1096,61 @@ void CheckHub(Window window)
     }
 }
 
-// The data guide: the next run, one line for every other one, and what is measured closed at the bottom.
+// The data guide: what to drive told by pictures, the next run large and a card for every other one, and what is measured closed at the bottom.
 void CheckGuidePage(Window window, HubView view, string where)
 {
     var hub = vm.Hub;
     var panel = view.GetVisualDescendants().OfType<HubGuidePanel>().First();
     var scroll = panel.FindAncestorOfType<ScrollViewer>()!;
-    int Pictures() => panel.GetVisualDescendants().OfType<GuideIllustration>().Count(p => p.IsEffectivelyVisible);
-    List<Button> Rows() => [.. panel.GetVisualDescendants().OfType<Button>().Where(b => b.DataContext is HubTodoRow && b.IsEffectivelyVisible)];
+    List<GuideIllustration> Pictures() => [.. panel.GetVisualDescendants().OfType<GuideIllustration>().Where(p => p.IsEffectivelyVisible)];
+    Rect Area(Visual v) => new(v.TranslatePoint(default, scroll)!.Value, v.Bounds.Size);
     var next = hub.NextRun;
-    Check(next is not null && hub.TodoRest.Count + 1 == hub.Todo.Count && !hub.TodoRest.Contains(next!), $"{where}: the next run is {next?.Row.Title}, and {hub.TodoRest.Count} lines for the others");
+    Check(next is not null && hub.TodoRest.Count + 1 == hub.Todo.Count && !hub.TodoRest.Contains(next!), $"{where}: the next run is {next?.Item.Title}, and {hub.TodoRest.Count} others");
     var all = hub.TodoRest.Append(next!).Concat(hub.Optional).Concat(hub.MeasuredRows).ToList();
-    Check(all.Distinct().Count() == all.Count && all.Select(r => (r.Guide, r.Item.Title)).Distinct().Count() == all.Count, $"{where}: nothing is on the page twice ({all.Count} items)");
-    Check(!hub.ShowMeasured && Rows().Count == hub.TodoRest.Count + hub.Optional.Count && Pictures() == 1, $"{where}: {Rows().Count} lines, one picture, and what is measured is closed at first");
-    var first = Rows()[0];
-    var at = first.TranslatePoint(new Point(first.Bounds.Width / 2, first.Bounds.Height / 2), window)!.Value;
-    window.MouseMove(at, Avalonia.Input.RawInputModifiers.None);
-    window.MouseDown(at, Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None);
-    window.MouseUp(at, Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None);
-    Pump(minMs: 100);
-    Check(hub.TodoRest[0].IsOpen && Pictures() == 2, $"{where}: a click on a line opens its picture");
+    Check(all.Distinct().Count() == all.Count, $"{where}: nothing is on the page twice ({all.Count} items)");
+    var open = Pictures();
+    Check(!hub.ShowMeasured && open.Count == hub.Todo.Count + hub.Optional.Count, $"{where}: a picture for every run still to drive ({open.Count} of {hub.Todo.Count + hub.Optional.Count}), and what is measured is closed at first");
+    var sentences = panel.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible && (t.Text ?? "").Split(' ').Length > 6).ToList();
+    Check(sentences.Count <= 1, $"{where}: one sentence to read, the next run's ({sentences.Count})");
+    var cards = open.Skip(1).Select(p => p.FindAncestorOfType<Border>()!).ToList();
+    var row = cards.Where(c => Math.Abs(Area(c).Y - Area(cards.FirstOrDefault() ?? c).Y) < 1).ToList();
+    Check(row.Count == (window.Width < 1440 ? 2 : 3) && Math.Abs(Area(row[^1]).Right - Area(panel).Right) < 1.5, $"{where}: {row.Count} cards side by side, as wide as the page");
+    Check(window.Width < 1440 || (row.Count > 0 && row.All(c => Area(c).Bottom <= scroll.Viewport.Height + 0.5)), $"{where}: the next run and a row of cards on the first screen");
+    Check(open[0].IsAnimating && open.Skip(1).All(p => !p.IsAnimating), $"{where}: the next run's picture moves, the others stand still");
+    if (cards.Count > 0)
+    {
+        cards[0].BringIntoView();
+        Pump(minMs: 50);
+        window.MouseMove(cards[0].TranslatePoint(new Point(60, 60), window)!.Value, Avalonia.Input.RawInputModifiers.None);
+        Pump(minMs: 50);
+        Check(open[1].IsAnimating && open.Skip(2).All(p => !p.IsAnimating), $"{where}: pointing at a card sets its picture moving");
+        window.MouseMove(new Point(2, 2), Avalonia.Input.RawInputModifiers.None);
+        scroll.Offset = default;
+    }
+
     hub.ShowMeasured = true;
     Pump(minMs: 100);
-    Check(Rows().Count == all.Count - 1, $"{where}: what is measured when asked");
-    CheckNothingCut(view, where + ", a line and what is measured open");
+    Check(Pictures().Count == all.Count, $"{where}: what is measured when asked");
+    CheckNothingCut(view, where + ", what is measured open");
+    scroll.Offset = scroll.Offset.WithY(10_000);
+    Pump(minMs: 50);
+    Capture(window, window.Width < 1440 ? "28g-hub-data-guide-small-end" : "28e-hub-data-guide-end");
+    (hub.ShowMeasured, scroll.Offset) = (false, default);
+    Pump(minMs: 100);
     if (window.Width < 1440)
     {
         Capture(window, "28f-hub-data-guide-small");
     }
 
-    // Nothing left to drive: one line in place of the next run.
+    // Nothing left to drive: the title says so. Without the race's guide (it could not be read) it doesn't.
     GuideItem Item(string title, GuideState state, bool optional = false) => new(title, state, "2 stints", "Drive it.", "Why.", GuideSession.Practice, optional);
-    hub.ShowGuides(new DataGuide([Item("One", GuideState.Done), Item("Two", GuideState.Missing, true)]), new DataGuide([Item("Three", GuideState.Done)]));
+    var energy = new DataGuide([Item("Three", GuideState.Done)]);
+    hub.ShowGuides(new DataGuide([Item("One", GuideState.Done), Item("Two", GuideState.Missing, true)]), energy);
     Pump(minMs: 100);
-    Check(hub.NextRun is null && hub.Todo.Count == 0 && hub.Optional.Count == 1 && hub.GuideScore == "2 / 2" && Pictures() == 0
-          && panel.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Name == "AllMeasured" && t.IsEffectivelyVisible), $"{where}: with everything measured one line says so");
+    Check(hub.NextRun is null && hub.Todo.Count == 0 && hub.Optional.Count == 1 && hub.GuideScore == "2 / 2" && Pictures().Count == 1 && hub.TodoTitle == "EVERYTHING IS MEASURED", $"{where}: with everything measured the title says so");
+    hub.ShowGuides(null, energy);
+    Check(hub.TodoTitle.Length == 0, $"{where}: but not when half of it could not be read");
     hub.ShowGuides();
-    (hub.ShowMeasured, scroll.Offset) = (false, default);
-    foreach (var row in hub.TodoRest)
-    {
-        row.IsOpen = false;
-    }
-
     Pump(minMs: 100);
 }
 

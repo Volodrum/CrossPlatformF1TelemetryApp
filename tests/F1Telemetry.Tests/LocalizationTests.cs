@@ -55,7 +55,7 @@ public sealed partial class LocalizationTests
     [InlineData("13.0 laps", "13.0 кіл")]
     [InlineData("Save 0.15 kg every lap (8 %) to reach the flag.", "Економте 0.15 кг щокола (8 %), щоб доїхати до фінішу.")]
     [InlineData("SHOW 5 MORE", "ПОКАЗАТИ ЩЕ 5")]
-    [InlineData("9 LEFT TO DRIVE", "ЩЕ 9 ЗАЇЗДІВ")]
+    [InlineData("9 RUNS LEFT FOR BETTER PLANS", "ЩЕ 9 ЗАЇЗДІВ ДЛЯ КРАЩИХ ПЛАНІВ")]
     public void The_hubs_texts_are_translated(string english, string ukrainian) => InUkrainian(() => Assert.Equal(ukrainian, Loc.T(english)));
 
     [Fact]

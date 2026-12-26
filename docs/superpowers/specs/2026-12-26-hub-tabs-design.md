@@ -137,9 +137,10 @@ only sign.
 ### Data Guide
 
 - **Next run** on top with its moving picture and one sentence.
-- **One line per run still to drive:** session, name, what to do, THIN or TO DO. A click opens its moving picture, why it
-  matters and how far it is.
-- **What is measured** is closed at the bottom. With everything measured, one line says so in place of the next run.
+- **A picture card per run still to drive,** by the session to drive it in; its picture moves under the pointer and the
+  words are in its tooltip. (Built first as a list of lines, as the picture shows. Changed on 26 December: a list has to be
+  read, and a new driver could not see at a glance what the page wants.)
+- **What is measured** is closed at the bottom. With everything measured, the title says so.
 - The session's own data guides keep their cards.
 - The separate race strategy and energy card lists are gone. The score counts what it counts today.
 

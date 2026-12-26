@@ -1,7 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:F1Telemetry.App.ViewModels"
-             xmlns:controls="using:F1Telemetry.App.Controls"
+             xmlns:views="using:F1Telemetry.App.Views"
              x:Class="F1Telemetry.App.Views.DataGuidePanel"
              x:DataType="vm:DataGuideViewModel">
   <!-- A data guide: the score, the next run large and moving, then a card per item by the session it is measured in.
@@ -15,33 +15,8 @@
                    MaxWidth="420" HorizontalAlignment="Left" MinWidth="240" VerticalAlignment="Center" />
     </Grid>
 
-    <!-- The next run: large, always moving, with the one sentence worth reading -->
-    <Border Classes="panel" Padding="0" BorderBrush="{StaticResource LineStrongBrush}" DataContext="{Binding Next}" x:DataType="vm:GuideRowViewModel"
-            IsVisible="{Binding $parent[StackPanel].((vm:DataGuideViewModel)DataContext).Next, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}">
-      <Panel>
-      <controls:Hatch />
-      <Grid ColumnDefinitions="400,*" ColumnSpacing="28" Margin="20" controls:Narrow.Below="760" controls:Narrow.Columns="270,*">
-        <controls:GuideIllustration Kind="{Binding Kind}" Compound="{Binding Compound}" Mode="{Binding Mode}" IsAnimating="True" VerticalAlignment="Center" />
-        <StackPanel Grid.Column="1" Spacing="12" VerticalAlignment="Center">
-          <StackPanel Orientation="Horizontal" Spacing="10">
-            <Border Classes="plate"><TextBlock Text="NEXT RUN" /></Border>
-            <Border Classes="pill" BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="1" VerticalAlignment="Center">
-              <TextBlock Text="{Binding Session}" FontFamily="{StaticResource DataFont}" FontSize="11" FontWeight="Bold" LetterSpacing="0.6"
-                         Foreground="{StaticResource TextMidBrush}" />
-            </Border>
-          </StackPanel>
-          <TextBlock Classes="h1" FontSize="26" Text="{Binding Title}" TextWrapping="Wrap" />
-          <TextBlock Classes="body" Foreground="{StaticResource TextHiBrush}" Text="{Binding Do}" TextWrapping="Wrap" />
-          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" MaxWidth="420" HorizontalAlignment="Left">
-            <ProgressBar Classes="bar" Height="10" MinHeight="10" CornerRadius="{StaticResource MarkRadius}" Minimum="0" Maximum="1" Value="{Binding Progress}"
-                         Foreground="{Binding ProgressBrush}" MinWidth="260" VerticalAlignment="Center" />
-            <TextBlock Grid.Column="1" Classes="mono" FontSize="13" Foreground="{StaticResource TextMidBrush}" Text="{Binding Count}"
-                       IsVisible="{Binding HasCount}" VerticalAlignment="Center" />
-          </Grid>
-        </StackPanel>
-      </Grid>
-      </Panel>
-    </Border>
+    <views:NextRunCard DataContext="{Binding Next}"
+                       IsVisible="{Binding $parent[StackPanel].((vm:DataGuideViewModel)DataContext).Next, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}" />
 
     <!-- Everything measured: one line instead of the large card -->
     <TextBlock Classes="body" Text="{Binding NextText}" IsVisible="{Binding Next, Converter={x:Static ObjectConverters.IsNull}}" />
@@ -51,7 +26,7 @@
       <ItemsControl ItemsSource="{Binding Practice}" ItemTemplate="{StaticResource GuideCard}" IsVisible="{Binding HasPractice}">
         <ItemsControl.ItemsPanel>
           <ItemsPanelTemplate>
-            <WrapPanel />
+            <WrapPanel ItemWidth="302" />
           </ItemsPanelTemplate>
         </ItemsControl.ItemsPanel>
       </ItemsControl>
@@ -59,7 +34,7 @@
       <ItemsControl ItemsSource="{Binding Qualifying}" ItemTemplate="{StaticResource GuideCard}" IsVisible="{Binding HasQualifying}">
         <ItemsControl.ItemsPanel>
           <ItemsPanelTemplate>
-            <WrapPanel />
+            <WrapPanel ItemWidth="302" />
           </ItemsPanelTemplate>
         </ItemsControl.ItemsPanel>
       </ItemsControl>
@@ -67,7 +42,7 @@
       <ItemsControl ItemsSource="{Binding Race}" ItemTemplate="{StaticResource GuideCard}" IsVisible="{Binding HasRace}">
         <ItemsControl.ItemsPanel>
           <ItemsPanelTemplate>
-            <WrapPanel />
+            <WrapPanel ItemWidth="302" />
           </ItemsPanelTemplate>
         </ItemsControl.ItemsPanel>
       </ItemsControl>

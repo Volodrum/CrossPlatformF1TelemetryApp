@@ -155,36 +155,8 @@ public sealed partial class HubSessionRowViewModel : ObservableObject
     };
 }
 
-/// <summary>One thing the plans rest on at a track, as a line of the guide page: open, it shows how to measure it and why.</summary>
-/// <param name="guide">The guide it is from ("RACE STRATEGY", "ENERGY").</param>
-public sealed partial class HubTodoRow(string guide, GuideItem item) : ObservableObject
-{
-    public string Guide { get; } = guide;
-
-    public GuideItem Item { get; } = item;
-
-    public GuideRowViewModel Row { get; } = new(item);
-
-    public string Session => Item.Session switch
-    {
-        GuideSession.Race => "RACE",
-        GuideSession.Qualifying => "QUALIFYING",
-        _ => "PRACTICE",
-    };
-
-    /// <summary>What to do in a few words, or what is recorded once it is measured.</summary>
-    public string Line => Item.State == GuideState.Done ? Item.Have : Item.Short.Length > 0 ? Item.Short : Item.Do;
-
-    [ObservableProperty] public partial bool IsOpen { get; set; }
-
-    /// <summary>The details, only while the line is open: a closed one draws no picture.</summary>
-    public HubTodoRow? Details => IsOpen ? this : null;
-
-    partial void OnIsOpenChanged(bool value) => OnPropertyChanged(nameof(Details));
-
-    [RelayCommand]
-    private void Toggle() => IsOpen = !IsOpen;
-}
+/// <summary>The runs of the data guide to drive in one session ("In practice").</summary>
+public sealed record GuideGroup(string Title, IReadOnlyList<GuideRowViewModel> Rows);
 
 /// <summary>One figure before and after a save, in the preview.</summary>
 public sealed record HubCompareRow(string Group, string Label, string Before, string After)
@@ -338,33 +310,31 @@ public sealed partial class HubViewModel : ObservableObject
     [ObservableProperty] public partial string EnergyNote { get; set; } = "";
 
     /// <summary>Every item of both data guides still to measure, by session.</summary>
-    public ObservableCollection<HubTodoRow> Todo { get; } = [];
+    public IReadOnlyList<GuideRowViewModel> Todo { get; private set; } = [];
 
     /// <summary>The run worth the most, shown large; null when everything is measured.</summary>
-    [ObservableProperty] public partial HubTodoRow? NextRun { get; private set; }
+    [ObservableProperty] public partial GuideRowViewModel? NextRun { get; private set; }
 
-    /// <summary><see cref="Todo"/> without <see cref="NextRun"/>: a line each.</summary>
-    public ObservableCollection<HubTodoRow> TodoRest { get; } = [];
+    /// <summary><see cref="Todo"/> without <see cref="NextRun"/>.</summary>
+    public IReadOnlyList<GuideRowViewModel> TodoRest { get; private set; } = [];
 
     /// <summary>Not measured, and not counted as left to drive.</summary>
-    public ObservableCollection<HubTodoRow> Optional { get; } = [];
+    public IReadOnlyList<GuideRowViewModel> Optional { get; private set; } = [];
 
-    public ObservableCollection<HubTodoRow> MeasuredRows { get; } = [];
+    /// <summary>The cards under the next run: <see cref="TodoRest"/> by session, each with its <see cref="Optional"/> ones last.</summary>
+    [ObservableProperty] public partial IReadOnlyList<GuideGroup> TodoGroups { get; private set; } = [];
+
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasMeasured))] public partial IReadOnlyList<GuideRowViewModel> MeasuredRows { get; private set; } = [];
 
     [ObservableProperty] public partial bool ShowMeasured { get; set; }
 
     [RelayCommand]
     private void ToggleMeasured() => ShowMeasured = !ShowMeasured;
 
-    /// <summary>"9 LEFT TO DRIVE".</summary>
+    /// <summary>What the page is for: "9 RUNS LEFT FOR BETTER PLANS". Empty when the race's half could not be read.</summary>
     [ObservableProperty] public partial string TodoTitle { get; private set; } = "";
 
-    public bool HasTodoList => Todo.Count > 0 || Optional.Count > 0;
-
     public bool HasMeasured => MeasuredRows.Count > 0;
-
-    /// <summary>Everything both plans use is measured: one line in place of the next run.</summary>
-    [ObservableProperty] public partial bool IsAllMeasured { get; private set; }
 
     /// <summary>"8 / 17", as on the strip.</summary>
     [ObservableProperty] public partial string GuideScore { get; private set; } = "";
@@ -878,38 +848,31 @@ public sealed partial class HubViewModel : ObservableObject
             return;
         }
 
-        // A line stays open when the guide is built again.
-        var open = Todo.Concat(Optional).Concat(MeasuredRows).Where(r => r.IsOpen).Select(r => (r.Guide, r.Item.Title)).ToHashSet();
-        var rows = new[] { (Name: "RACE STRATEGY", Guide: strategy), (Name: "ENERGY", Guide: (DataGuide?)energy) }
-            .Where(g => g.Guide is not null)
-            .SelectMany(g => g.Guide!.Items.Select(i => new HubTodoRow(g.Name, i) { IsOpen = open.Contains((g.Name, i.Title)) }))
-            .OrderBy(r => r.Item.Session).ToList();
-        Fill(Todo, rows.Where(r => !r.Item.Optional && r.Item.State != GuideState.Done));
+        var rows = (strategy?.Items ?? []).Concat(energy.Items).Select(i => new GuideRowViewModel(i)).OrderBy(r => r.Item.Session).ToList();
+        Todo = [.. rows.Where(r => !r.Item.Optional && !r.IsDone)];
         var next = strategy?.Next ?? energy.Next;
         NextRun = Todo.FirstOrDefault(r => ReferenceEquals(r.Item, next));
-        Fill(TodoRest, Todo.Where(r => r != NextRun));
-        Fill(Optional, rows.Where(r => r.Item.Optional && r.Item.State != GuideState.Done));
-        Fill(MeasuredRows, rows.Where(r => r.Item.State == GuideState.Done));
+        TodoRest = [.. Todo.Where(r => r != NextRun)];
+        Optional = [.. rows.Where(r => r.Item.Optional && !r.IsDone)];
+        TodoGroups = [.. TodoRest.Concat(Optional).GroupBy(r => r.Item.Session).OrderBy(g => g.Key).Select(g => new GuideGroup(g.Key switch
+        {
+            GuideSession.Race => "In the race",
+            GuideSession.Qualifying => "In qualifying",
+            _ => "In practice",
+        }, [.. g]))];
+        MeasuredRows = [.. rows.Where(r => r.IsDone)];
 
         var (done, total) = ((strategy?.Done ?? 0) + energy.Done, (strategy?.Total ?? 0) + energy.Total);
         GuideScore = $"{done} / {total}";
         GuideProgress = total > 0 ? (double)done / total : 0;
-        TodoTitle = Todo.Count > 0 ? $"{Todo.Count} LEFT TO DRIVE" : "OPTIONAL RUNS";
-        IsAllMeasured = Todo.Count == 0;
-        OnPropertyChanged(nameof(HasTodoList));
-        OnPropertyChanged(nameof(HasMeasured));
+        TodoTitle = Todo.Count switch
+        {
+            0 => strategy is null ? "" : "EVERYTHING IS MEASURED",
+            1 => "1 RUN LEFT FOR BETTER PLANS",
+            var left => $"{left} RUNS LEFT FOR BETTER PLANS",
+        };
         track.SetScore(done, total);
         Facts.SetMeasured(done, total, Todo.Count);
-    }
-
-    private static void Fill(ObservableCollection<HubTodoRow> list, IEnumerable<HubTodoRow> rows)
-    {
-        var filled = rows.ToList();
-        list.Clear();
-        foreach (var row in filled)
-        {
-            list.Add(row);
-        }
     }
 
     [RelayCommand]
