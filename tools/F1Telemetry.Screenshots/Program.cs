@@ -21,8 +21,12 @@ using Microsoft.Extensions.DependencyInjection;
 // view models, and captures each main-window tab plus the HUD overlays in preview state.
 // --overlays: only the HUD overlay boards (no seeding, a few seconds).
 // --lap: only the lap page (03…), with its checks.
+// --hub: only the hub's pages (14, 24–33), with their checks.
+// --hub-empty: only the hub without any recording (31), its library filled from a file.
 var overlaysOnly = args.Contains("--overlays");
 var lapOnly = args.Contains("--lap");
+var hubOnly = args.Contains("--hub");
+var hubEmpty = args.Contains("--hub-empty");
 var output = Path.GetFullPath(args.FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal)) ?? "screenshots");
 Directory.CreateDirectory(output);
 var dataDir = Path.Combine(Path.GetTempPath(), "f1tel-shots-" + Guid.NewGuid().ToString("N"));
@@ -169,9 +173,45 @@ void Seed(SimulationOptions options, string description, TimeSpan? stopAt = null
     }
 }
 
+if (hubEmpty)
+{
+    CaptureEmptyHub();
+    return;
+}
+
 if (!overlaysOnly)
 {
     CaptureMainWindow();
+    if (hubOnly)
+    {
+        return;
+    }
+}
+
+void Check(bool ok, string what)
+{
+    Console.WriteLine((ok ? "ok " : "FAILED ") + what);
+    if (!ok)
+    {
+        Environment.ExitCode = 1;
+    }
+}
+
+// Nothing recorded, one setup from a file: the setups pages must still open.
+void CaptureEmptyHub()
+{
+    var setup = new F1Telemetry.Protocol.Packets.CarSetup(24, 18, 100, 25, -3.4f, -1.9f, 0.03f, 0.13f, 32, 10, 5, 15, 22, 49, 99, 56, 50,
+        new F1Telemetry.Protocol.Tyres<float>(24.1f, 24.1f, 28.2f, 28.2f), 6, 10);
+    Pump(runtime.Store.ImportSetupsAsync([new F1Telemetry.Core.Setups.NewSetup(GameFormat.F1_26, 11, "Monza", "From a friend", "", setup)]));
+    var window = new MainWindow { DataContext = vm, Width = 1440, Height = 900 };
+    window.Show();
+    Pump(vm.InitializeAsync(), 300);
+    vm.SelectedTab = MainTab.Setups;
+    Pump(vm.Hub.LoadAsync(), 300);
+    vm.Hub.Page = HubPage.Library;
+    Pump(minMs: 500);
+    Capture(window, "31-hub-no-recordings");
+    Check(vm.Setups.Rows.Count == 1, "an imported setup is listed without any recording");
 }
 
 void CaptureMainWindow()
@@ -200,6 +240,31 @@ var window = new MainWindow { DataContext = vm, Width = 1440, Height = 900 };
 window.Show();
 Pump(vm.InitializeAsync(), 600);
 
+if (!hubOnly)
+{
+    CaptureSessionPages(window);
+    if (lapOnly)
+    {
+        return;
+    }
+}
+
+CaptureHub(window);
+if (hubOnly)
+{
+    return;
+}
+
+vm.SelectedTab = MainTab.Laps;
+
+// Not recording: the toolbar's quiet START button (solid red is kept for a recording in progress).
+runtime.Recorder.Stop();
+Pump(runtime.Store.FlushAsync(), 600);
+Capture(window, "01-idle");
+}
+
+void CaptureSessionPages(Window window)
+{
 vm.SelectedRecording = vm.Recordings.FirstOrDefault();
 Pump(vm.Session.RefreshAsync(), 300);
 vm.SelectedTab = MainTab.Laps;
@@ -299,7 +364,10 @@ Capture(window, "15-energy-plan");
 vm.Energy.Page = EnergyPage.Guide;
 Capture(window, "30-energy-guide");
 vm.Energy.Page = EnergyPage.Session;
+}
 
+void CaptureHub(Window window)
+{
 // Track hub: Monza's sessions, none saved yet; the preview of saving them; then saved, with the strategy and ERS plans
 // the hub gives.
 vm.SelectedTab = MainTab.Setups;
@@ -345,7 +413,7 @@ Pump(minMs: 4000);
 Capture(window, "28c-hub-data-guide");
 
 // Setups: the three Monza setups the races ran (a new front wing at each stop), the newest compared with the one before.
-vm.Hub.Page = HubPage.Setups;
+vm.Hub.Page = HubPage.Library;
 Pump(vm.Setups.LoadAsync(), 800);
 foreach (var row in vm.Setups.Rows.Take(2))
 {
@@ -354,13 +422,34 @@ foreach (var row in vm.Setups.Rows.Take(2))
 
 vm.Setups.Rows[0].Favourite = true;
 Capture(window, "14-setups");
+CheckHubHeader(window);
+}
 
-vm.SelectedTab = MainTab.Laps;
+// The two groups of the hub's top row: one page selected over both, the track picker off on the setups pages, and
+// everything inside a small window.
+void CheckHubHeader(Window window)
+{
+    var view = window.GetVisualDescendants().OfType<HubView>().First();
+    var picker = view.GetVisualDescendants().OfType<ComboBox>().First(c => ReferenceEquals(c.ItemsSource, vm.Hub.Tracks));
+    List<Button> Pages() => [.. view.GetVisualDescendants().OfType<Button>().Where(b => ReferenceEquals(b.Command, vm.Hub.SetPageCommand))];
+    double Right(Visual v) => v.TranslatePoint(new Point(v.Bounds.Width, 0), window)!.Value.X;
+    double Left(Visual v) => v.TranslatePoint(default, window)!.Value.X;
+    (window.Width, window.Height) = (1100, 700);
+    foreach (var page in Enum.GetValues<HubPage>().Where(p => Pages().Any(b => Equals(b.CommandParameter, p))))
+    {
+        vm.Hub.Page = page;
+        Pump(minMs: 200);
+        Check(Pages().Count(b => b.Classes.Contains("selected")) == 1, $"one page is selected on {page}");
+        Check(picker.IsEffectivelyVisible && picker.IsEffectivelyEnabled == (page < HubPage.Tune), $"the track picker is {(page < HubPage.Tune ? "on" : "off")} on {page}");
+    }
 
-// Not recording: the toolbar's quiet START button (solid red is kept for a recording in progress).
-runtime.Recorder.Stop();
-Pump(runtime.Store.FlushAsync(), 600);
-Capture(window, "01-idle");
+    var pages = Pages();
+    var gaps = pages.Zip(pages.Skip(1)).Min(p => Left(p.Second) - Right(p.First));
+    Check(Right(pages[^1]) <= window.Width - 20 && gaps >= 0 && Right(picker) <= Left(pages[0]),
+        $"the top row fits 1100 px (ends at {Right(pages[^1]):0}, picker {picker.Bounds.Width:0} px)");
+    Capture(window, "30-hub-small");
+    (window.Width, window.Height) = (1440, 900);
+    Pump(minMs: 200);
 }
 
 // The lap page beyond its first screen: zoomed, scrolled, on another tab and in a small window; stepping from lap to lap

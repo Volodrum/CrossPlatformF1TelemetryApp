@@ -21,7 +21,8 @@ public enum HubPage
     Fuel,
     Energy,
     Guide,
-    Setups,
+    Tune,
+    Library,
 }
 
 /// <summary>A track (in one game format) with sessions recorded or saved there.</summary>
@@ -278,8 +279,14 @@ public sealed partial class HubViewModel : ObservableObject
     public bool IsFuelPage => Page == HubPage.Fuel;
     public bool IsEnergyPage => Page == HubPage.Energy;
     public bool IsGuidePage => Page == HubPage.Guide;
-    public bool IsSetupsPage => Page == HubPage.Setups;
-    public bool ShowsTrack => Page != HubPage.Setups;
+    public bool IsTunePage => Page == HubPage.Tune;
+    public bool IsLibraryPage => Page == HubPage.Library;
+
+    /// <summary>The pages in the top row's right group: setups, at every track.</summary>
+    public bool IsSetupsGroup => Page is HubPage.Tune or HubPage.Library;
+
+    /// <summary>The pages in the left group: the data of the track picked in front of them.</summary>
+    public bool IsTrackGroup => !IsSetupsGroup;
 
     public string SaveText => Sessions.Where(s => s.IsChecked && s.CanSave).ToList() is { Count: > 0 } save
         ? save.All(s => s.Session.IsSaved) ? $"UPDATE {save.Count} IN THE HUB…" : $"SAVE {save.Count} TO THE HUB…"
@@ -312,8 +319,10 @@ public sealed partial class HubViewModel : ObservableObject
         OnPropertyChanged(nameof(IsFuelPage));
         OnPropertyChanged(nameof(IsEnergyPage));
         OnPropertyChanged(nameof(IsGuidePage));
-        OnPropertyChanged(nameof(IsSetupsPage));
-        OnPropertyChanged(nameof(ShowsTrack));
+        OnPropertyChanged(nameof(IsTunePage));
+        OnPropertyChanged(nameof(IsLibraryPage));
+        OnPropertyChanged(nameof(IsSetupsGroup));
+        OnPropertyChanged(nameof(IsTrackGroup));
         _ = ShowPageAsync();
     }
 
@@ -380,6 +389,7 @@ public sealed partial class HubViewModel : ObservableObject
             Header = "Track hub";
             Summary = "Record a session to start: what it teaches the plans can be saved here.";
             OnPropertyChanged(nameof(HasSessions));
+            await ShowPageAsync(); // the setups pages need no track
             return;
         }
 
@@ -493,13 +503,20 @@ public sealed partial class HubViewModel : ObservableObject
 
     private async Task ShowPageAsync()
     {
-        if (SelectedTrack is not { } track)
-        {
-            return;
-        }
-
         try
         {
+            // Setups don't belong to the picked track: they open even when nothing is recorded anywhere.
+            if (Page == HubPage.Library)
+            {
+                await Setups.LoadAsync();
+                return;
+            }
+
+            if (SelectedTrack is not { } track)
+            {
+                return;
+            }
+
             switch (Page)
             {
                 case HubPage.Strategy:
@@ -518,10 +535,6 @@ public sealed partial class HubViewModel : ObservableObject
                     var (inputs, unavailable) = await _runtime.Hub.PlanInputsAsync(track.Format, track.TrackId, model);
                     EnergyNote = $"Car model from {Count(model.PowerLaps, "lap")} with engine power at this track (the hub's and every unsaved recording's).";
                     await EnergyPlan.SetSessionAsync(inputs, unavailable);
-                    break;
-
-                case HubPage.Setups:
-                    await Setups.LoadAsync();
                     break;
 
                 case HubPage.Guide:

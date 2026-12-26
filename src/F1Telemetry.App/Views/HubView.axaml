@@ -6,11 +6,24 @@
              xmlns:energy="using:F1Telemetry.Core.Energy"
              x:Class="F1Telemetry.App.Views.HubView"
              x:DataType="vm:HubViewModel">
+  <UserControl.Styles>
+    <!-- The caption over the open page's group is bright, the other one dim -->
+    <Style Selector="TextBlock.group">
+      <Setter Property="Foreground" Value="{StaticResource TextLoBrush}" />
+    </Style>
+    <Style Selector="TextBlock.group.active">
+      <Setter Property="Foreground" Value="{StaticResource TextHiBrush}" />
+    </Style>
+  </UserControl.Styles>
   <!-- The track hub: what each session taught the strategy and energy planners, kept after its recording is deleted -->
   <DockPanel>
-    <!-- Pages, and the track they are for -->
-    <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16" Margin="0,4,8,0">
-      <Border Classes="segmented" HorizontalAlignment="Left">
+    <!-- Two groups: the pages of the track picked in front of them, and the setups, which belong to no track -->
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,Auto,*,Auto,Auto" RowDefinitions="Auto,Auto" RowSpacing="6" Margin="0,4,8,0">
+      <TextBlock Grid.ColumnSpan="3" Classes="label strong group" Classes.active="{Binding IsTrackGroup}" Text="TRACK DATA" />
+      <ComboBox Grid.Row="1" ItemsSource="{Binding Tracks}" SelectedItem="{Binding SelectedTrack}" IsEnabled="{Binding IsTrackGroup}"
+                MinWidth="180" Margin="0,0,10,0" VerticalAlignment="Center"
+                ToolTip.Tip="The track these pages show" AutomationProperties.Name="Track" />
+      <Border Grid.Row="1" Grid.Column="1" Classes="segmented" HorizontalAlignment="Left">
         <StackPanel Orientation="Horizontal">
           <Button Theme="{StaticResource ModeToggle}" Content="SESSIONS" Classes.selected="{Binding IsSessionsPage}"
                   Command="{Binding SetPageCommand}" CommandParameter="{x:Static vm:HubPage.Sessions}"
@@ -27,15 +40,18 @@
           <Button Theme="{StaticResource ModeToggle}" Content="DATA GUIDE" Classes.selected="{Binding IsGuidePage}"
                   Command="{Binding SetPageCommand}" CommandParameter="{x:Static vm:HubPage.Guide}"
                   ToolTip.Tip="What the strategy and energy plans know at this track, and every run still to drive to measure the rest" />
-          <Button Theme="{StaticResource ModeToggle}" Content="SETUPS" Classes.selected="{Binding IsSetupsPage}"
-                  Command="{Binding SetPageCommand}" CommandParameter="{x:Static vm:HubPage.Setups}"
+        </StackPanel>
+      </Border>
+
+      <Border Grid.RowSpan="2" Grid.Column="3" Width="1" Margin="16,0" Background="{StaticResource DividerBrush}" />
+      <TextBlock Grid.Column="4" Classes="label strong group" Classes.active="{Binding IsSetupsGroup}" Text="SETUPS" />
+      <Border Grid.Row="1" Grid.Column="4" Classes="segmented">
+        <StackPanel Orientation="Horizontal">
+          <Button Theme="{StaticResource ModeToggle}" Content="LIBRARY" Classes.selected="{Binding IsLibraryPage}"
+                  Command="{Binding SetPageCommand}" CommandParameter="{x:Static vm:HubPage.Library}"
                   ToolTip.Tip="Setup library: every setup you drove, at every track" />
         </StackPanel>
       </Border>
-      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" IsVisible="{Binding ShowsTrack}">
-        <TextBlock Classes="label strong" Text="TRACK" VerticalAlignment="Center" />
-        <ComboBox ItemsSource="{Binding Tracks}" SelectedItem="{Binding SelectedTrack}" MinWidth="260" VerticalAlignment="Center" />
-      </StackPanel>
     </Grid>
 
     <TextBlock DockPanel.Dock="Bottom" Classes="body" Text="{Binding Status}" Margin="0,10,0,0" TextWrapping="Wrap"
@@ -359,8 +375,8 @@
         </StackPanel>
       </ScrollViewer>
 
-      <!-- SETUPS -->
-      <views:SetupsView DataContext="{Binding Setups}" IsVisible="{Binding $parent[views:HubView].((vm:HubViewModel)DataContext).IsSetupsPage, FallbackValue=False}" />
+      <!-- LIBRARY -->
+      <views:SetupsView DataContext="{Binding Setups}" IsVisible="{Binding $parent[views:HubView].((vm:HubViewModel)DataContext).IsLibraryPage, FallbackValue=False}" />
     </Panel>
   </DockPanel>
 </UserControl>
