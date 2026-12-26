@@ -43,7 +43,7 @@ It is a rewrite of the Electron + React + DuckDB app on **.NET 10 + Avalonia 12*
  SessionAnalysisService → LapClassifier + StintAnalyzer → Laps / Strategy (with position history) / Lap detail views
           ├─ CompoundLibraryBuilder → StrategyPlanner → race plans (Strategy)
           ├─ EnergyAnalyzer + ErsModelBuilder → ErsOptimizer → Energy tab, ERS plan overlay
-          └─ SetupLibrary → Setups
+          └─ SetupLibrary → SetupTuner, SetupComparer → Setups (Tune, Library)
 ```
 
 ### Projects
@@ -274,7 +274,7 @@ The app's pages share the look of the GSL F1 26 website and the Race Telemetry a
 - **Tokens:** `src/F1Telemetry.App/Theme/Tokens.axaml` holds colours, fonts and radii (every corner is square; only toggles, badges and the ⓘ are round). The overlays keep their own fonts and slightly rounded corners in `HudTokens.axaml` and `Hud.axaml`. `ViewModels/Palette.cs` mirrors the status colours for code. On the panel background, live values reach 17.3:1 contrast, secondary text 11.4:1, labels 6.3:1 and every status colour at least 6:1.
 - **Type:** on the pages, Oswald capitals for titles and buttons, JetBrains Mono for every number and, in capitals, for labels, tabs and the menu, Manrope for sentences and the names of settings. On the overlays, Chakra Petch for labels, IBM Plex Sans for text and JetBrains Mono for numbers. All are embedded (`Assets/Fonts`, SIL OFL). On the overlays numbers are 18 px or larger, and each has one headline number of 56 px or larger.
 - **Status is never colour alone:** filled purple = session best, filled green = faster, amber outline = slower, filled red = warning. Deltas carry ▲/▼ and compounds carry a letter (`CompoundBadge`). The shared `Chip` model and template (`App.axaml`) render the same way on overlays, the laps table and lap detail.
-- **Navigation:** a rail on the left, top to bottom in the order you use it. At the top, the **GAME** the app is set up for (see *Games* below). Then review: **SESSION** (one recording). Prepare: **HUB** (per track: **SESSIONS** saved and not, the hub's **STRATEGY**, **FUEL** and **ENERGY** plans, and the **SETUPS** library) and **OVERLAYS** (the HUD over the game). **SETTINGS** (**CONTROLS**, **TELEMETRY & STRATEGY**, **DATA** and **UPDATES**) sits at the foot of the rail. Only SESSION follows the recordings sidebar, and only SESSION shows it. It has three tabs: **LAPS** (click a lap to open its telemetry in place; ← or Esc goes back, and the sidebar makes room for the traces meanwhile), **STRATEGY** (pages **THIS SESSION**, **RACE PLANS** and **DATA GUIDE**) and **ENERGY** (pages SESSION, ERS PLAN and CAR MODEL). Starting a recording never changes the page.
+- **Navigation:** a rail on the left, top to bottom in the order you use it. At the top, the **GAME** the app is set up for (see *Games* below). Then review: **SESSION** (one recording). Prepare: **HUB** (two groups in one row: **TRACK DATA**, the track picker with the pages it controls, which are **SESSIONS** saved and not, the hub's **STRATEGY**, **FUEL** and **ENERGY** plans and the **DATA GUIDE**; and **SETUPS**, with **TUNE** and the **LIBRARY** of every track, where the track picker is off) and **OVERLAYS** (the HUD over the game). **SETTINGS** (**CONTROLS**, **TELEMETRY & STRATEGY**, **DATA** and **UPDATES**) sits at the foot of the rail. Only SESSION follows the recordings sidebar, and only SESSION shows it. It has three tabs: **LAPS** (click a lap to open its telemetry in place; ← or Esc goes back, and the sidebar makes room for the traces meanwhile), **STRATEGY** (pages **THIS SESSION**, **RACE PLANS** and **DATA GUIDE**) and **ENERGY** (pages SESSION, ERS PLAN and CAR MODEL). Starting a recording never changes the page.
 - **Games:** everything that differs between games hangs off one entry in `GameCatalog` (`Core/Games`): its name, its telemetry modes (for F1 the toolbar's F1 25 / F1 26 switch) and the features its telemetry carries (`GameFeatures`: tyre compounds, ERS, setups, a timing feed, damage, a forecast). Pages and tabs built on a feature show only for games that have it, and the recordings sidebar lists the current game's recordings. F1 25 is supported; Le Mans Ultimate and Assetto Corsa Competizione are listed in the rail's game picker as planned. Adding one means its catalog entry, a packet source and an engine for its telemetry (`TelemetryRuntime.Game` is where they plug in), not changes to each page.
 - **Pages:** every page opens with the same header: the title in leaning capitals over faint diagonal lines, and the page's own switches on the right. Above the title, a leaning red plate says what the page is about (the session's type, with its laps beside it, or the hub's track). Explanations sit behind an ⓘ next to the title (tooltip) instead of taking page space. Each page leads with its answer: the hub's best race plan sits lifted out of the ranked list with its race time large, the FUEL page opens on the race and qualifying fuel (the kinds of lap not driven yet fade back), and a stint with too few clean laps says so instead of showing an empty chart. Section titles are capitals too (Oswald); names of settings and sentences keep their ordinary case (Manrope). Toolbars sit above the list they act on (the hub's sessions, the setup library), and a panel with nothing to show says what goes there (no recordings yet, no setup picked). In the toolbar, solid red means a recording is running: idle, START RECORDING is a quiet button with a red dot, and only STOP RECORDING is filled red. The lap page tags its two laps **A** and **B** in the pickers and in every row's values.
 - **Controls:** `Theme/Controls.axaml` defines the primary and secondary buttons, the navigation rail, the segmented mode toggle, section and segment tabs, card lists and text roles (`label`, `h1`, `row`, `data-xl`…`data-s`). The primary button is red with a cut corner and turns white under the pointer; the others are outlines. What is selected is white with a red bar, since small red text on the panel has only about 4:1 contrast. Lines are 1 px (2 px on the overlays) and targets 44 px or larger; only the lap page, which needs the height for its traces, uses 36 px controls.
@@ -406,16 +406,55 @@ Recordings are large, and the plans used to need every one of them: the compound
 
 ![Recordings deleted, sessions kept](docs/screenshots/29-hub-recordings-deleted.png)
 
-## Setup library
+## Setups
 
-The hub's **SETUPS** page keeps every setup you drive, without typing anything in. The game sends your setup twice a second (packet 5). A recording stores the setup it started with and every change, and the library holds one entry per track, game format and setup (fuel load aside, since the game reports the fuel in the tank). Setups loaded in the garage but never driven on a timed lap stay out, so going through your saved setups doesn't fill the list.
+The hub's **SETUPS** group has two pages: **TUNE** changes a setup by what the car should do and tells you from your own laps whether it helped, and **LIBRARY** keeps every setup you drive.
+
+### Tune
+
+Setup advice usually starts from the settings. TUNE starts from the car: pick a setup you already drive and move one of four sliders, three steps each way. The page shows the values to enter in the game, what the change should do, and what it costs.
+
+| Slider | Changes | To the right costs |
+|---|---|---|
+| **Rear on throttle**: lively → planted | on-throttle differential, rear suspension, rear anti-roll bar | drive out of corners |
+| **Turning in**: calm → sharp | off-throttle differential, front anti-roll bar, brake bias | a rear that can step out when you lift |
+| **Fast corners**: agile → secure | rear wing | top speed |
+| **Straight speed**: grip → speed | both wings | grip in corners |
+
+The rules (`SetupTuner`) come from general setup guides, not from measurements of this game, and the limits are the lowest and highest values found in published setups, widened by the setups you have driven. A slider stops where nothing changes any more and says which setting is at its limit. So the sliders are only a suggestion, and your laps decide:
+
+1. **START TEST** saves the changed setup to the library as the next version.
+2. Enter the values in the game. **IN GAME NOW** ticks each one the game has, and lists any other setting that differs from the starting setup, since laps count for a setup only when every setting matches (fuel aside).
+3. Record laps on both setups as usual. Time trial is the best place, because the conditions are the same on every lap.
+4. **RESULT** compares them after every recording. Sessions saved to the hub count after their recordings are deleted.
+
+![Tuning a setup](docs/screenshots/32-tune.png)
+
+![A finished test](docs/screenshots/33-tune-result.png)
+
+**How it judges** (`SetupComparer`). Laps are compared only on the same tyre compound, in the same weather and in the same kind of session (time trial; practice and qualifying; race), corrected for fuel, and for tyre age where the track's data has that compound's degradation. The *typical lap* is the median of the valid laps. Laps more than 5 % off the setup's best (a spin, traffic or a cool-down lap) are counted apart as slow laps. The ± beside the difference is twice its standard error, and the first line that fits gives the verdict:
+
+| Verdict | When |
+|---|---|
+| **NOTHING TO COMPARE YET** | the two setups have no laps on the same tyres, weather and kind of session |
+| **NOT ENOUGH LAPS YET** | fewer than 8 laps that count on one of them |
+| **KEEP IT** / **GO BACK** | faster / slower by more than the ± |
+| **KEEP IT** (steadier) | no faster, but the lap spread at least halved, from 15 laps each |
+| **NO BIG DIFFERENCE** | under 0.4 s either way, whichever is really faster |
+| **CAN'T TELL YET** | about how many more laps would show it, or that it is too close to be worth them |
+
+**What it can't see.** With lap times spreading by 0.3 s and 10 laps on each setup, a real gain of 0.5 s is recognised about 85 % of the time, 0.3 s about half the time and 0.2 s about a quarter. Two identical setups still get "keep it" or "go back" about 1 time in 12 with 8 to 10 laps each, and 1 in 8 from 15 laps, where "steadier" joins in. If all the laps on the old setup came before those on the new one, you may simply have learned the track, and the page says so. If you moved several sliders, it can't say which one helped.
+
+### Library
+
+The **LIBRARY** page keeps every setup you drive, without typing anything in. The game sends your setup twice a second (packet 5). A recording stores the setup it started with and every change, and the library holds one entry per track, game format and setup (fuel load aside, since the game reports the fuel in the tank). Setups loaded in the garage but never driven on a timed lap stay out, so going through your saved setups doesn't fill the list.
 
 - Each setup lists its **runs**: the session, laps, best valid lap, top speed, and the weather and track and air temperature when it went out. Filter by track, by weather (dry: clear to overcast; wet: light rain; very wet: heavy rain and storm) or to your favourites.
-- Setups are named "Spa · v3" in the order they were first driven at a track. Rename them, add notes, and star the ones you keep.
+- Setups are named "Spa · v3" in the order they were first driven at a track (or, for one from TUNE, tested; it says *to test* until you drive it). Rename them, add notes, and star the ones you keep.
 - The detail shows every setting grouped like the game's setup menu, compared with the previous version at that track (or any other setup there), with ▲/▼ and the size of each change.
 - **Export selected** writes the setups you tick, from one to all, to a `.f1setups` file (JSON: name, notes, game format, track, every setting, plus best lap and laps for whoever reads it). **Import** adds a file's setups and skips the ones the library already has. A removed setup stays removed until a file brings it back.
 
-![Setups tab](docs/screenshots/14-setups.png)
+![Setup library](docs/screenshots/14-setups.png)
 
 The game can't load a setup from outside: its setups live in the encrypted, signed profile save. Typing a saved setup into the in-game setup screen for you is the next step.
 
@@ -480,7 +519,8 @@ The **OVERLAYS** page has one line per overlay: SHOW (Always, Session, Never), S
 
 ## Next steps
 
-- Setup autopilot: dial a library setup into the game's setup screen with simulated key presses, checked against the live setup packet.
+- Setup autopilot: dial a library or tuned setup into the game's setup screen with simulated key presses, checked against the live setup packet.
+- Tyre slip per corner (the MotionEx packet, not recorded yet): understeer and wheelspin measured instead of felt, to suggest a slider and to show what a setup test changed.
 - Race plans: an extra stop for fresh tyres under a late safety car, and the laps behind it at safety-car pace.
 - A safety-car overlay that shows only while a real SC or VSC is out: box or stay out, from the race plan, the tyres' wear and the car's damage, with the stop costs recorded at the track (or the defaults until there are some).
 - A first signed and notarised release, once the repository has the certificates (the workflow steps have only run unsigned so far).
