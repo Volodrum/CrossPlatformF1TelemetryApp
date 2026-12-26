@@ -20,6 +20,38 @@
       <Setter Property="Padding" Value="14,14,12,14" />
       <Setter Property="Margin" Value="-14,4,-12,6" />
     </Style>
+    <Style Selector="Grid.compound > TextBlock.label">
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="VerticalAlignment" Value="Bottom" />
+    </Style>
+    <Style Selector="Grid.compound > TextBlock.measure">
+      <Setter Property="TextAlignment" Value="Right" />
+    </Style>
+    <Style Selector="Grid.compound > TextBlock.figure">
+      <Setter Property="FontSize" Value="18" />
+    </Style>
+    <Style Selector="Grid.compound.narrow > TextBlock.figure">
+      <Setter Property="FontSize" Value="14.5" />
+    </Style>
+    <!-- A plan's stints beside its time, and in a small window under it -->
+    <Style Selector="Grid.row-of-plan > ItemsControl.stints">
+      <Setter Property="Grid.Column" Value="2" />
+    </Style>
+    <Style Selector="Grid.row-of-plan > ItemsControl.stops">
+      <Setter Property="Grid.Row" Value="1" />
+      <Setter Property="Grid.Column" Value="2" />
+      <Setter Property="Grid.ColumnSpan" Value="4" />
+    </Style>
+    <Style Selector="Grid.row-of-plan.narrow > ItemsControl.stints">
+      <Setter Property="Grid.Row" Value="1" />
+      <Setter Property="Grid.Column" Value="0" />
+      <Setter Property="Grid.ColumnSpan" Value="6" />
+    </Style>
+    <Style Selector="Grid.row-of-plan.narrow > ItemsControl.stops">
+      <Setter Property="Grid.Row" Value="2" />
+      <Setter Property="Grid.Column" Value="0" />
+      <Setter Property="Grid.ColumnSpan" Value="6" />
+    </Style>
     <Style Selector="Border.plan TextBlock.time">
       <Setter Property="FontSize" Value="20" />
     </Style>
@@ -29,7 +61,7 @@
   </UserControl.Styles>
   <Border Classes="panel" Padding="18">
     <StackPanel Spacing="16">
-      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+      <StackPanel Spacing="12">
         <StackPanel Spacing="4">
           <StackPanel Orientation="Horizontal" Spacing="8">
             <TextBlock Classes="label strong" Text="{Binding Context}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
@@ -39,8 +71,8 @@
           <TextBlock Classes="mono" FontSize="13" Foreground="{StaticResource TextMidBrush}" Text="{Binding BasisShort}" IsVisible="{Binding HasLibrary}"
                      Background="Transparent" ToolTip.Tip="{Binding Basis}" />
         </StackPanel>
-        <StackPanel Grid.Column="1" Spacing="10" VerticalAlignment="Top">
-          <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right">
+        <WrapPanel ItemSpacing="28" LineSpacing="10">
+          <StackPanel Orientation="Horizontal" Spacing="12">
             <!-- The game scales tyre wear and fuel to the race length: plan with the figures of one length -->
             <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding HasRaceLengths}"
                         ToolTip.Tip="The game scales tyre wear and fuel burn to the race length. Wear, degradation, cliff and fuel come from the sessions run at the length picked (a practice counts for its weekend's race); a compound never run at it takes them from the other lengths. Pace and pit losses are shared. ANY LENGTH pools every session.">
@@ -51,13 +83,13 @@
             <NumericUpDown Value="{Binding RaceLaps}" Minimum="6" Maximum="100" Increment="1" FormatString="0" Width="140" />
           </StackPanel>
           <!-- The sets the game listed for this session (packet 12), or the counts typed in -->
-          <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right" IsVisible="{Binding HasGameSets}"
+          <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding HasGameSets}"
                       ToolTip.Tip="The tyre sets the game sent for this session: in a race as it started, otherwise what was left at the end. Every set still available, new and used, is used; a used set runs like a new one as many laps old as its wear is worth. Switch off to type the new sets in.">
             <TextBlock Classes="mono" FontSize="13" Text="{Binding GameSets}" VerticalAlignment="Center" IsVisible="{Binding UsesGameSets}" MaxWidth="420" TextTrimming="CharacterEllipsis" />
             <ToggleSwitch IsChecked="{Binding SetsFromGame}" OnContent="SETS FROM GAME" OffContent="SETS FROM GAME" VerticalAlignment="Center" />
           </StackPanel>
           <!-- New sets the race can use: a plan never runs a compound more times than this -->
-          <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" IsVisible="{Binding UsesCounts}"
+          <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding UsesCounts}"
                       ToolTip.Tip="New sets of each compound you have for the race. A plan runs each set once. Default: the F1 weekend allocation (8 soft, 3 medium, 2 hard); lower it to what is left after practice and qualifying.">
             <TextBlock Classes="label strong" Text="SETS" VerticalAlignment="Center" Margin="0,0,4,0" />
             <controls:CompoundBadge Compound="Soft" Width="26" Height="26" VerticalAlignment="Center" />
@@ -68,45 +100,45 @@
             <NumericUpDown Value="{Binding HardSets}" Minimum="0" Maximum="13" Increment="1" FormatString="0" Width="140" />
           </StackPanel>
           <!-- The set the race starts on: the plan's pick, the set fitted in the game, or a used qualifying set -->
-          <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right"
+          <StackPanel Orientation="Horizontal" Spacing="8"
                       ToolTip.Tip="The set the first stint runs on. A used set (from qualifying, say) runs like a new one as many laps old as its wear is worth, with that much less life. In a race with the game's sets, the set fitted at the start.">
             <TextBlock Classes="label strong" Text="START ON" VerticalAlignment="Center" Margin="0,0,4,0" />
             <ComboBox ItemsSource="{Binding StartChoices}" SelectedItem="{Binding SelectedStart}" MinWidth="260" VerticalAlignment="Center" />
             <NumericUpDown Value="{Binding StartWear}" Minimum="0" Maximum="100" Increment="1" FormatString="0 '%'" Width="150"
                            IsVisible="{Binding StartWearVisible}" />
           </StackPanel>
-        </StackPanel>
-      </Grid>
+        </WrapPanel>
+      </StackPanel>
 
       <!-- Compound library -->
       <StackPanel Spacing="6" IsVisible="{Binding HasLibrary}">
-        <Grid ColumnDefinitions="44,*,120,130,110,104,130" ColumnSpacing="12">
+        <Grid Classes="compound" ColumnDefinitions="44,*,120,130,120,110,130" ColumnSpacing="12" controls:Narrow.Below="800" controls:Narrow.Columns="36,*,90,68,68,62,92">
           <TextBlock Grid.Column="1" Classes="label" Text="COMPOUND" />
-          <TextBlock Grid.Column="2" Classes="label" Text="PACE · S" HorizontalAlignment="Right" />
-          <TextBlock Grid.Column="3" Classes="label" Text="DEG · S/LAP" HorizontalAlignment="Right" />
-          <TextBlock Grid.Column="4" Classes="label" Text="WEAR · %/LAP" HorizontalAlignment="Right" />
-          <TextBlock Grid.Column="5" Classes="label" Text="LIFE · LAPS" HorizontalAlignment="Right" />
-          <TextBlock Grid.Column="6" Classes="label" Text="CLIFF · S/LAP" HorizontalAlignment="Right" />
+          <TextBlock Grid.Column="2" Classes="label measure" Text="PACE · S" HorizontalAlignment="Right" />
+          <TextBlock Grid.Column="3" Classes="label measure" Text="DEG · S/LAP" HorizontalAlignment="Right" />
+          <TextBlock Grid.Column="4" Classes="label measure" Text="WEAR · %/LAP" HorizontalAlignment="Right" />
+          <TextBlock Grid.Column="5" Classes="label measure" Text="LIFE · LAPS" HorizontalAlignment="Right" />
+          <TextBlock Grid.Column="6" Classes="label measure" Text="CLIFF · S/LAP" HorizontalAlignment="Right" />
         </Grid>
         <ItemsControl ItemsSource="{Binding Compounds}">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:CompoundRowViewModel">
               <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,1,0,0" Padding="0,8">
-                <Grid ColumnDefinitions="44,*,120,130,110,104,130" ColumnSpacing="12">
+                <Grid Classes="compound" ColumnDefinitions="44,*,120,130,120,110,130" ColumnSpacing="12" controls:Narrow.Below="800" controls:Narrow.Columns="36,*,90,68,68,62,92">
                   <controls:CompoundBadge Compound="{Binding Compound}" Width="32" Height="32" VerticalAlignment="Center" />
                   <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                     <TextBlock Classes="h2" FontSize="15" Text="{Binding Name}" />
-                    <TextBlock Classes="muted" FontSize="12" Text="{Binding Data}" />
+                    <TextBlock Classes="muted" FontSize="12" Text="{Binding Data}" TextWrapping="Wrap" />
                     <Border Classes="pill" BorderBrush="{StaticResource SlowerBrush}" BorderThickness="1" HorizontalAlignment="Left" IsVisible="{Binding HasNote}"
                             ToolTip.Tip="{Binding Note}">
                       <TextBlock Text="ESTIMATED" FontFamily="{StaticResource DataFont}" FontSize="11" FontWeight="Bold" LetterSpacing="0.6" Foreground="{StaticResource SlowerBrush}" />
                     </Border>
                   </StackPanel>
-                  <TextBlock Grid.Column="2" Classes="data-m" FontSize="20" Text="{Binding Pace}" Foreground="{Binding PaceBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                  <TextBlock Grid.Column="3" Classes="data-m" FontSize="20" Text="{Binding Degradation}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                  <TextBlock Grid.Column="4" Classes="data-m" FontSize="20" Text="{Binding Wear}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                  <TextBlock Grid.Column="5" Classes="data-m" FontSize="20" Text="{Binding Life}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                  <TextBlock Grid.Column="6" Classes="data-m" FontSize="18" Text="{Binding Cliff}" Foreground="{Binding CliffBrush}" ToolTip.Tip="{Binding CliffTip}"
+                  <TextBlock Grid.Column="2" Classes="data-m figure" Text="{Binding Pace}" Foreground="{Binding PaceBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="3" Classes="data-m figure" Text="{Binding Degradation}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="4" Classes="data-m figure" Text="{Binding Wear}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="5" Classes="data-m figure" Text="{Binding Life}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="6" Classes="data-m figure" Text="{Binding Cliff}" Foreground="{Binding CliffBrush}" ToolTip.Tip="{Binding CliffTip}"
                              HorizontalAlignment="Right" VerticalAlignment="Center" />
                 </Grid>
               </Border>
@@ -128,10 +160,10 @@
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:PlanRowViewModel">
               <Border Classes="plan" Classes.best="{Binding IsBest}">
-                <Grid ColumnDefinitions="44,96,424,130,90,*" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="6">
+                <Grid Classes="row-of-plan" controls:Narrow.Below="800" ColumnDefinitions="44,96,Auto,150,90,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="6">
                   <Border Classes="plate" Background="{Binding RankBrush}" Padding="8,1"><TextBlock Text="{Binding RankText}" Foreground="{StaticResource OnColorBrush}" /></Border>
                   <TextBlock Grid.Column="1" Classes="label strong" Text="{Binding StopsText}" VerticalAlignment="Center" />
-                  <ItemsControl Grid.Column="2" ItemsSource="{Binding Segments}" VerticalAlignment="Center" ClipToBounds="False">
+                  <ItemsControl Classes="stints" Width="424" HorizontalAlignment="Left" ItemsSource="{Binding Segments}" VerticalAlignment="Center" ClipToBounds="False">
                     <ItemsControl.ItemsPanel>
                       <ItemsPanelTemplate>
                         <StackPanel Orientation="Horizontal" Spacing="4" />
@@ -151,7 +183,7 @@
                   </ItemsControl>
                   <TextBlock Grid.Column="3" Classes="data-m time" Text="{Binding Time}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                   <TextBlock Grid.Column="4" Classes="mono" FontSize="15" Text="{Binding Gap}" Foreground="{Binding GapBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                  <ItemsControl Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="4" ItemsSource="{Binding Stops}">
+                  <ItemsControl Classes="stops" ItemsSource="{Binding Stops}">
                     <ItemsControl.ItemsPanel>
                       <ItemsPanelTemplate>
                         <WrapPanel ItemSpacing="20" />

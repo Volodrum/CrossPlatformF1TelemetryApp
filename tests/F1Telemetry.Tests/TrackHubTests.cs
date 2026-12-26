@@ -147,6 +147,58 @@ public sealed class TrackHubTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_track_counts_each_session_once()
+    {
+        await using var store = await OpenAsync("tracks.duckdb");
+        var first = await RecordAsync(store, 1, laps: 4);
+        var second = await RecordAsync(store, 2, laps: 4);
+        var hub = new TrackHubService(store, new SessionAnalysisService(store));
+
+        async Task CheckAsync()
+        {
+            var track = Assert.Single(await hub.TracksAsync());
+            Assert.Equal((Format, Monza, second.TrackName, 2), (track.Format, track.TrackId, track.Name, track.Sessions));
+            Assert.Equal(new[] { first.StartTime, second.StartTime }.Max(), track.LastDriven);
+        }
+
+        await CheckAsync();
+        await hub.SaveAsync([(await hub.SessionsAsync(Format, Monza)).Single(s => s.Recording!.Id == second.Id)]);
+        await CheckAsync();
+        await store.DeleteRecordingAsync(second.Id, Ct);
+        await CheckAsync();
+    }
+
+    [Fact]
+    public async Task The_guides_score_is_the_same_with_and_without_the_recording()
+    {
+        await using var store = await OpenAsync("guides.duckdb");
+        var recording = await RecordAsync(store, 1);
+        var analysis = new SessionAnalysisService(store);
+        var hub = new TrackHubService(store, analysis);
+
+        var a = await hub.GuidesAsync(Format, Monza);
+        await hub.SaveAsync(await hub.SessionsAsync(Format, Monza));
+        await store.DeleteRecordingAsync(recording.Id, Ct);
+        analysis.Forget(recording.Id);
+        hub.Forget(recording.Id);
+        var b = await hub.GuidesAsync(Format, Monza);
+
+        Assert.Equal((a.Done, a.Total), (b.Done, b.Total));
+        Assert.Equal((a.Strategy.Done + a.Energy.Done, a.Strategy.Total + a.Energy.Total), (a.Done, a.Total));
+        Assert.Equal(a.Total - a.Done, a.Left);
+        Assert.True(a.Left > 0);
+    }
+
+    [Fact]
+    public void The_most_common_race_length_is_the_longer_of_two_as_common()
+    {
+        static TrackSession Of(int length) => new(null, null, length);
+        Assert.Equal(RaceLengths.Unknown, TrackHub.MostCommonLength([Of(RaceLengths.Unknown)]));
+        Assert.Equal(RaceLengths.Medium, TrackHub.MostCommonLength([Of(RaceLengths.Medium), Of(RaceLengths.Medium), Of(RaceLengths.Full)]));
+        Assert.Equal(RaceLengths.Full, TrackHub.MostCommonLength([Of(RaceLengths.Medium), Of(RaceLengths.Full), Of(RaceLengths.Unknown)]));
+    }
+
+    [Fact]
     public async Task Car_model_sums_of_sessions_merge_into_the_model_of_all_their_samples()
     {
         await using var store = await OpenAsync("stats.duckdb");

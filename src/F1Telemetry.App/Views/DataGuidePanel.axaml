@@ -20,7 +20,7 @@
             IsVisible="{Binding $parent[StackPanel].((vm:DataGuideViewModel)DataContext).Next, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}">
       <Panel>
       <controls:Hatch />
-      <Grid ColumnDefinitions="400,*" ColumnSpacing="28" Margin="20">
+      <Grid ColumnDefinitions="400,*" ColumnSpacing="28" Margin="20" controls:Narrow.Below="760" controls:Narrow.Columns="270,*">
         <controls:GuideIllustration Kind="{Binding Kind}" Compound="{Binding Compound}" Mode="{Binding Mode}" IsAnimating="True" VerticalAlignment="Center" />
         <StackPanel Grid.Column="1" Spacing="12" VerticalAlignment="Center">
           <StackPanel Orientation="Horizontal" Spacing="10">

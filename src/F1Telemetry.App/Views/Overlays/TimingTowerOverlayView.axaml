@@ -4,123 +4,53 @@
              xmlns:controls="using:F1Telemetry.App.Controls"
              x:Class="F1Telemetry.App.Views.Overlays.TimingTowerOverlayView"
              x:DataType="vm:TimingTowerOverlayViewModel"
-             Width="420">
-  <UserControl.Resources>
-    <ResourceDictionary>
-      <ResourceDictionary.MergedDictionaries>
-        <ResourceInclude Source="avares://F1Telemetry/Theme/HudTokens.axaml" />
-      </ResourceDictionary.MergedDictionaries>
-    </ResourceDictionary>
-  </UserControl.Resources>
-  <UserControl.Styles>
-    <StyleInclude Source="avares://F1Telemetry/Theme/Hud.axaml" />
-  </UserControl.Styles>
-
-  <!-- Columns: POS 30 · team 4 · code 46 · gap * · tyre 52 · ERS 72 · penalty 52 (8 px gaps). Compact by design: 13–16 px numbers. -->
-  <Border Classes="hud" Padding="10,12,10,10">
+             Width="300">
+  <!-- 34 px for the frame and header, then 30 px a car (TimingTowerOverlayViewModel.HeightOf). -->
+  <Border Classes="hud">
     <StackPanel>
-      <!-- Lap count (race) or session clock (qualifying) large, so it reads at a glance. -->
-      <Grid ColumnDefinitions="*,Auto" Margin="6,-4,6,8">
-        <StackPanel Orientation="Horizontal" Spacing="8">
-          <TextBlock Classes="label strong" Text="{Binding Title}" FontSize="12" VerticalAlignment="Bottom" Margin="0,0,0,5" />
-          <TextBlock Text="{Binding Counter}" FontFamily="{StaticResource DataFont}" FontSize="26" FontWeight="ExtraBold" VerticalAlignment="Bottom" />
-          <TextBlock Text="{Binding CounterTotal}" FontFamily="{StaticResource DataFont}" FontSize="18" FontWeight="Bold"
-                     Foreground="{StaticResource TextMidBrush}" VerticalAlignment="Bottom" Margin="0,0,0,2" />
-        </StackPanel>
-        <TextBlock Grid.Column="1" Classes="label" Text="{Binding Mode}" FontSize="12" VerticalAlignment="Bottom" Margin="0,0,0,5" />
-      </Grid>
-      <Grid ColumnDefinitions="30,4,46,*,52,72,52" ColumnSpacing="8" Margin="6,0,6,6">
-        <TextBlock Classes="label" Text="POS" FontSize="10" HorizontalAlignment="Center" />
-        <TextBlock Grid.Column="2" Classes="label" Text="DRV" FontSize="10" />
-        <TextBlock Grid.Column="3" Classes="label" Text="{Binding GapHeader}" FontSize="10" HorizontalAlignment="Right" />
-        <TextBlock Grid.Column="4" Classes="label" Text="TYRE" FontSize="10" />
-        <TextBlock Grid.Column="5" Classes="label" Text="ERS" FontSize="10" />
-        <TextBlock Grid.Column="6" Classes="label" Text="PEN" FontSize="10" HorizontalAlignment="Right" />
-      </Grid>
+      <controls:HudHeader Plate="{Binding Title}">
+        <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+          <TextBlock Classes="hudnum" FontSize="18" Text="{Binding Counter}" />
+          <TextBlock Grid.Column="1" Classes="hudnum" FontSize="13" Text="{Binding CounterTotal}" Foreground="{StaticResource TextLoBrush}" Margin="6,3,0,0" />
+          <TextBlock Grid.Column="3" Classes="hudlabel" Text="{Binding Mode}" />
+        </Grid>
+      </controls:HudHeader>
 
       <ItemsControl ItemsSource="{Binding Rows}">
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:TowerRowViewModel">
-            <Border Background="{Binding RowBackground}" BorderBrush="{Binding RowBorder}" BorderThickness="2" CornerRadius="{StaticResource ControlRadius}"
-                    Height="32" Margin="0,0,0,3" ClipToBounds="True">
-              <Panel>
-                <Grid ColumnDefinitions="30,4,46,*,52,72,52" ColumnSpacing="8" Margin="4,0">
-                  <TextBlock Text="{Binding Position}" Foreground="{Binding PositionBrush}" FontFamily="{StaticResource DisplayFont}"
-                             FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                  <Border Grid.Column="1" Width="4" Height="20" CornerRadius="{StaticResource MarkRadius}" Background="{Binding TeamBrush}" VerticalAlignment="Center" />
-                  <TextBlock Grid.Column="2" Text="{Binding Code}" FontFamily="{StaticResource DisplayFont}" FontSize="16" FontWeight="Bold"
-                             LetterSpacing="1" VerticalAlignment="Center" />
-
-                  <!-- Races: the fastest-lap stopwatch on the holder's row, just after the driver code (clear of a two-digit gap). -->
-                  <Path Grid.Column="3" Data="M2.5,9 A5.5,5.5 0 1 1 13.5,9 A5.5,5.5 0 1 1 2.5,9 Z M8,9 L8,6.5 M6,1.5 L10,1.5 M12.5,4 L13.5,3"
-                        Stroke="{StaticResource SessionBestBrush}" StrokeThickness="2" StrokeLineCap="Round" Width="14" Height="14" Stretch="Uniform"
-                        Margin="-4,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" IsVisible="{Binding HasFastestLap}" />
-                  <Panel Grid.Column="3" HorizontalAlignment="Right" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding Gap}" Foreground="{Binding GapBrush}" FontFamily="{StaticResource DataFont}" FontSize="16"
-                               FontWeight="Bold" IsVisible="{Binding IsGapText}" />
-                    <Border BorderBrush="{Binding GapBrush}" BorderThickness="2" CornerRadius="{StaticResource MarkRadius}" Padding="6,0" IsVisible="{Binding IsGapChip}">
-                      <TextBlock Text="{Binding Gap}" Foreground="{Binding GapBrush}" FontFamily="{StaticResource DataFont}" FontSize="13" FontWeight="ExtraBold" />
-                    </Border>
-                  </Panel>
-
-                  <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                    <controls:CompoundBadge Compound="{Binding Compound}" Width="22" Height="22" />
-                    <TextBlock Text="{Binding TyreAge}" Foreground="{StaticResource TextMidBrush}" FontFamily="{StaticResource DataFont}"
-                               FontSize="13" FontWeight="Bold" VerticalAlignment="Center" />
-                  </StackPanel>
-
-                  <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                    <Border Width="26" Height="10" CornerRadius="{StaticResource MarkRadius}" BorderThickness="2" BorderBrush="{StaticResource LineStrongBrush}"
-                            IsVisible="{Binding HasErs}" ClipToBounds="True">
-                      <Border Width="{Binding ErsFill}" Background="{Binding ErsBrush}" HorizontalAlignment="Left" />
-                    </Border>
-                    <TextBlock Text="{Binding Ers}" Foreground="{Binding ErsBrush}" FontFamily="{StaticResource DataFont}" FontSize="13"
-                               FontWeight="Bold" MinWidth="36" TextAlignment="Right" VerticalAlignment="Center" />
-                  </StackPanel>
-
-                  <!-- One chip, the most urgent item; corner-cutting warnings ride on a penalty chip as an amber badge. -->
-                  <Panel Grid.Column="6" HorizontalAlignment="Right" VerticalAlignment="Center" IsVisible="{Binding HasPenalty}">
-                    <Border Background="{Binding PenaltyBackground}" BorderBrush="{Binding PenaltyBorder}" BorderThickness="2" CornerRadius="{StaticResource MarkRadius}" Padding="4,0">
-                      <TextBlock Text="{Binding Penalty}" Foreground="{Binding PenaltyForeground}" FontFamily="{StaticResource DataFont}"
-                                 FontSize="12" FontWeight="ExtraBold" />
-                    </Border>
-                    <Border Background="{StaticResource SlowerBrush}" CornerRadius="7" MinWidth="14" Height="14" Padding="3,0"
-                            HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-5,-5,0" IsVisible="{Binding HasWarningBadge}">
-                      <TextBlock Text="{Binding WarningBadge}" Foreground="{StaticResource OnColorBrush}" FontFamily="{StaticResource DataFont}"
-                                 FontSize="10" FontWeight="ExtraBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
-                  </Panel>
-                </Grid>
-                <!-- Qualifying elimination line under the last car that goes through. -->
-                <Border Height="3" Background="{StaticResource DangerBrush}" VerticalAlignment="Bottom" IsVisible="{Binding IsCutoff}" />
-              </Panel>
+            <Border Name="Row" Height="30" Background="{Binding RowBackground}" BorderBrush="{Binding RowLine}" BorderThickness="{Binding RowLineThickness}">
+              <!-- place · team · driver · gap · tyre · age · battery · penalty -->
+              <Grid ColumnDefinitions="30,4,8,46,*,8,20,24,8,8,44">
+                <Border Background="{Binding PositionBackground}">
+                  <TextBlock Classes="hudname" Text="{Binding Position}" Foreground="{Binding PositionBrush}" LetterSpacing="0" HorizontalAlignment="Center" Margin="0,-4" />
+                </Border>
+                <Border Grid.Column="1" Background="{Binding TeamBrush}" />
+                <TextBlock Grid.Column="3" Classes="hudname" Text="{Binding Code}" Foreground="{Binding CodeBrush}" Margin="0,-4" />
+                <TextBlock Name="Gap" Grid.Column="4" Classes="hudnum" Text="{Binding Gap}" Foreground="{Binding GapBrush}" HorizontalAlignment="Right" />
+                <controls:CompoundBadge Grid.Column="6" Compound="{Binding Compound}" Width="20" Height="20" />
+                <TextBlock Grid.Column="7" Classes="hudnum" FontSize="12" LetterSpacing="0" Text="{Binding TyreAge}" Foreground="{StaticResource TextMidBrush}" Margin="5,0,0,0" />
+                <!-- The battery, filled from the bottom; empty frame gone when the game doesn't say. -->
+                <Border Grid.Column="8" Width="8" Height="18" BorderThickness="1" BorderBrush="{StaticResource LineStrongBrush}" IsVisible="{Binding HasErs}">
+                  <Border Height="{Binding ErsFill}" Background="{Binding ErsBrush}" VerticalAlignment="Bottom" />
+                </Border>
+                <!-- One penalty, the most urgent; corner-cutting warnings ride on it as an amber mark. -->
+                <Panel Grid.Column="10" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding HasPenalty}">
+                  <Border BorderBrush="{Binding PenaltyBrush}" BorderThickness="1" Height="18" Padding="3,0">
+                    <TextBlock Text="{Binding Penalty}" Foreground="{Binding PenaltyBrush}" FontFamily="{StaticResource DataFont}" FontSize="11" FontWeight="Bold"
+                               VerticalAlignment="Center" />
+                  </Border>
+                  <Border Background="{StaticResource SlowerBrush}" Width="12" Height="12" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-5,-6,0"
+                          IsVisible="{Binding HasWarningBadge}">
+                    <TextBlock Text="{Binding WarningBadge}" Foreground="{StaticResource OnColorBrush}" FontFamily="{StaticResource DataFont}"
+                               FontSize="9" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  </Border>
+                </Panel>
+              </Grid>
             </Border>
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
-
-      <Border Height="2" Background="{StaticResource DividerBrush}" Margin="0,3,0,6" />
-      <Grid ColumnDefinitions="*,Auto" Margin="6,0">
-        <!-- Races: the fastest lap replaces the left legend once someone has set one. -->
-        <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasFastestLap}">
-          <Path Data="M2.5,9 A5.5,5.5 0 1 1 13.5,9 A5.5,5.5 0 1 1 2.5,9 Z M8,9 L8,6.5 M6,1.5 L10,1.5 M12.5,4 L13.5,3"
-                Stroke="{StaticResource SessionBestBrush}" StrokeThickness="2" StrokeLineCap="Round" Width="16" Height="16"
-                VerticalAlignment="Center" />
-          <TextBlock Classes="label" Text="FL" FontSize="10" VerticalAlignment="Center" />
-          <TextBlock Text="{Binding FastestLapCode}" FontFamily="{StaticResource DisplayFont}" FontSize="13" FontWeight="Bold"
-                     LetterSpacing="1" VerticalAlignment="Center" />
-          <TextBlock Text="{Binding FastestLapTime}" Foreground="{StaticResource SessionBestBrush}" FontFamily="{StaticResource DataFont}"
-                     FontSize="13" FontWeight="ExtraBold" VerticalAlignment="Center" />
-        </StackPanel>
-        <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasLegendLeft}">
-          <Border Width="9" Height="9" CornerRadius="{StaticResource MarkRadius}" Background="{Binding LegendLeftBrush}" VerticalAlignment="Center" />
-          <TextBlock Classes="label" Text="{Binding LegendLeft}" FontSize="10" VerticalAlignment="Center" />
-        </StackPanel>
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
-          <Border Width="9" Height="9" CornerRadius="{StaticResource MarkRadius}" Background="{Binding LegendRightBrush}" VerticalAlignment="Center" />
-          <TextBlock Classes="label" Text="{Binding LegendRight}" FontSize="10" VerticalAlignment="Center" />
-        </StackPanel>
-      </Grid>
     </StackPanel>
   </Border>
 </UserControl>

@@ -61,38 +61,38 @@ public sealed class TrackMapControl : Control
     private const double RibbonWidth = 2.5;
     private const double MarkerRadius = 4.5;
 
-    private static readonly IBrush Background = new SolidColorBrush(Color.Parse("#0B0C0F"));
+    private static readonly IBrush Background = new SolidColorBrush(Color.Parse(ViewModels.Palette.Bg0Hex));
     private static readonly IBrush Tarmac = new SolidColorBrush(Color.Parse("#232730"));
     // Keeps the track visible when zoomed out, where its true width is only a pixel or two; zoomed in, the true-width
     // tarmac is wider than this and takes over.
     private static readonly IPen MinimumBandPen = new Pen(Tarmac, 6, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
     private static readonly IPen LimitPen = new Pen(new SolidColorBrush(Color.Parse("#4A5160")), 1);
-    private static readonly IPen ReferencePen = new Pen(new SolidColorBrush(Color.Parse("#8D97A6"), 0.85), 1.5, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
-    private static readonly IPen TrajectoryPen = new Pen(new SolidColorBrush(Color.Parse("#F4F6F9")), 2, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
-    private static readonly IPen MarkerPen = new Pen(new SolidColorBrush(Color.Parse("#07080A")), 1.5);
-    private static readonly IPen MarkerHalo = new Pen(new SolidColorBrush(Color.Parse("#F4F6F9"), 0.35), 1.5);
-    private static readonly IBrush MarkerFill = new SolidColorBrush(Color.Parse("#F4F6F9"));
-    private static readonly IPen[] InputPens = Pens(RibbonWidth, "#2EE88F", "#FFC23D", "#FF5A4F", "#8D97A6");
+    private static readonly IPen ReferencePen = new Pen(new SolidColorBrush(Color.Parse(ViewModels.Palette.TextLoHex), 0.85), 1.5, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+    private static readonly IPen TrajectoryPen = new Pen(new SolidColorBrush(Color.Parse(ViewModels.Palette.TextHiHex)), 2, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+    private static readonly IPen MarkerPen = new Pen(new SolidColorBrush(Color.Parse(ViewModels.Palette.Bg0Hex)), 1.5);
+    private static readonly IPen MarkerHalo = new Pen(new SolidColorBrush(Color.Parse(ViewModels.Palette.TextHiHex), 0.35), 1.5);
+    private static readonly IBrush MarkerFill = new SolidColorBrush(Color.Parse(ViewModels.Palette.TextHiHex));
+    private static readonly IPen[] InputPens = Pens(RibbonWidth, "#2EE88F", "#FFC23D", ViewModels.Palette.DangerHex, ViewModels.Palette.TextLoHex);
 
     // The energy map is about reading colour along the whole lap, so its ribbon is wider. No deployment is a thin grey
     // line, like coasting on the input map: the darkest step of the mode ramp would vanish into the tarmac.
     private const double EnergyRibbonWidth = 4;
     private static readonly IPen[] DeployModePens =
     [
-        Pens(RibbonWidth, "#8D97A6")[0],
+        Pens(RibbonWidth, ViewModels.Palette.TextLoHex)[0],
         .. Pens(EnergyRibbonWidth, ViewModels.Palette.DeployModeHex[1..]),
     ];
-    private static readonly IPen[] BatteryPens = Pens(EnergyRibbonWidth, "#2EE88F", "#FFC23D", "#FF5A4F");
+    private static readonly IPen[] BatteryPens = Pens(EnergyRibbonWidth, "#2EE88F", "#FFC23D", ViewModels.Palette.DangerHex);
 
     // Battery labels at the mode changes: a dot on the line, a leader, and the level in a tag edged in the new mode's colour.
     // A run of one mode shorter than MinModeRun is noise in an averaged lap and gets no label of its own.
     private const double MinModeRun = 75;
     private const double LabelGap = 10;
     private static readonly Typeface LabelFace = new(new FontFamily("avares://F1Telemetry/Assets/Fonts#JetBrains Mono"), FontStyle.Normal, FontWeight.Bold);
-    private static readonly IBrush LabelBack = new SolidColorBrush(Color.Parse("#0B0C0F"), 0.88);
-    private static readonly IBrush LabelText = new SolidColorBrush(Color.Parse("#F4F6F9"));
-    private static readonly IPen LeaderPen = new Pen(new SolidColorBrush(Color.Parse("#F4F6F9"), 0.5), 1);
-    private static readonly IPen[] LabelEdges = Pens(1, ["#8D97A6", .. ViewModels.Palette.DeployModeHex[1..]]);
+    private static readonly IBrush LabelBack = new SolidColorBrush(Color.Parse(ViewModels.Palette.Bg0Hex), 0.88);
+    private static readonly IBrush LabelText = new SolidColorBrush(Color.Parse(ViewModels.Palette.TextHiHex));
+    private static readonly IPen LeaderPen = new Pen(new SolidColorBrush(Color.Parse(ViewModels.Palette.TextHiHex), 0.5), 1);
+    private static readonly IPen[] LabelEdges = Pens(1, [ViewModels.Palette.TextLoHex, .. ViewModels.Palette.DeployModeHex[1..]]);
 
     private double _zoom = 1;
     private Vector _pan;

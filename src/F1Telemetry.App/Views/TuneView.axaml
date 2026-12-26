@@ -4,11 +4,17 @@
              xmlns:controls="using:F1Telemetry.App.Controls"
              x:Class="F1Telemetry.App.Views.TuneView"
              x:DataType="vm:TuneViewModel">
+  <UserControl.Resources>
+    <!-- MiddleLine draws the line, red from the middle: the slider itself is only its thumb -->
+    <SolidColorBrush x:Key="SliderTrackValueFill" Color="Transparent" />
+    <SolidColorBrush x:Key="SliderTrackValueFillPointerOver" Color="Transparent" />
+    <SolidColorBrush x:Key="SliderTrackValueFillPressed" Color="Transparent" />
+    <SolidColorBrush x:Key="SliderTrackFill" Color="Transparent" />
+    <SolidColorBrush x:Key="SliderTrackFillPointerOver" Color="Transparent" />
+    <SolidColorBrush x:Key="SliderTrackFillPressed" Color="Transparent" />
+  </UserControl.Resources>
   <!-- Four sliders in the driver's words on the left; on the right the values to enter, and what the driver's laps say -->
-  <DockPanel Margin="0,16,0,0">
-    <controls:PageHeader DockPanel.Dock="Top" Title="Tune a setup"
-                         Help="Say what the car should do differently and get the setup values for it, then drive both setups and see which one suits you. The rules behind the sliders come from general setup guides, not from measurements of this game, and the limits are the values found in published setups. That is why the change is judged on your own laps. Time trial is the best place to test: the conditions are the same on every lap." />
-
+  <DockPanel>
     <TextBlock DockPanel.Dock="Bottom" Classes="body" Text="{Binding Status}" Margin="0,10,0,0" IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
 
     <Panel>
@@ -16,7 +22,9 @@
         <TextBlock Classes="body" Text="Record a few laps and your setup appears here." HorizontalAlignment="Center" VerticalAlignment="Center" />
       </Border>
 
-      <Grid ColumnDefinitions="*,470" ColumnSpacing="12" IsVisible="{Binding HasSetups}">
+      <!-- Side by side each half scrolls on its own; under each other the page does -->
+      <ScrollViewer Name="Page" VerticalScrollBarVisibility="Disabled" IsVisible="{Binding HasSetups}">
+      <Grid Name="Halves" ColumnDefinitions="*,430" ColumnSpacing="12" controls:Narrow.Below="860" controls:Narrow.Stacks="True">
         <!-- The setup to start from, and the sliders -->
         <Border Classes="panel" Padding="0">
           <ScrollViewer>
@@ -40,6 +48,7 @@
                         </Grid>
                         <Grid ColumnDefinitions="76,*,76" ColumnSpacing="10">
                           <TextBlock Classes="body" Text="{Binding Low}" HorizontalAlignment="Right" VerticalAlignment="Center" TextWrapping="NoWrap" />
+                          <controls:MiddleLine Grid.Column="1" Value="{Binding Position}" Knob="10" HasKnob="False" />
                           <Slider Grid.Column="1" Minimum="-3" Maximum="3" Value="{Binding Value}" TickFrequency="1" IsSnapToTickEnabled="True"
                                   TickPlacement="BottomRight" SmallChange="1" LargeChange="1" AutomationProperties.Name="{Binding Name}" />
                           <TextBlock Grid.Column="2" Classes="body" Text="{Binding High}" VerticalAlignment="Center" TextWrapping="NoWrap" />
@@ -139,14 +148,14 @@
                 </Border>
 
                 <StackPanel IsVisible="{Binding HasResult}">
-                  <Grid ColumnDefinitions="*,92,92,112" ColumnSpacing="6" Margin="0,0,0,2">
+                  <Grid ColumnDefinitions="*,84,84,104" ColumnSpacing="6" Margin="0,0,0,2">
                     <TextBlock Grid.Column="1" Classes="label" Text="BEFORE" HorizontalAlignment="Right" />
                     <TextBlock Grid.Column="2" Classes="label" Text="AFTER" HorizontalAlignment="Right" />
                   </Grid>
                   <ItemsControl ItemsSource="{Binding Result}">
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="vm:TuneResultRow">
-                        <Grid ColumnDefinitions="*,92,92,112" ColumnSpacing="6" Margin="0,2">
+                        <Grid ColumnDefinitions="*,84,84,104" ColumnSpacing="6" Margin="0,2">
                           <TextBlock Classes="body" FontSize="13" Text="{Binding Label}" VerticalAlignment="Center" />
                           <TextBlock Grid.Column="1" Classes="mono" Text="{Binding Before}" Foreground="{StaticResource TextMidBrush}" HorizontalAlignment="Right" />
                           <TextBlock Grid.Column="2" Classes="mono" Text="{Binding After}" HorizontalAlignment="Right" />
@@ -161,6 +170,7 @@
           </ScrollViewer>
         </Border>
       </Grid>
+      </ScrollViewer>
     </Panel>
   </DockPanel>
 </UserControl>

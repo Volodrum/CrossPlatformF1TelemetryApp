@@ -55,7 +55,7 @@ public sealed class GuideIllustration : Control
 
     /// <summary>A car from above, its nose to the right.</summary>
     private static readonly Geometry CarShape = Polyline([new(-9, -5), new(4, -5), new(9.5, -1.5), new(9.5, 1.5), new(4, 5), new(-9, 5)], closed: true, filled: true);
-    private static readonly IBrush Ghost = new SolidColorBrush(Color.Parse("#F4F6F9"), 0.35);
+    private static readonly IBrush Ghost = new SolidColorBrush(Color.Parse(Palette.TextHiHex), 0.35);
     private static readonly IBrush FuelBrush = Palette.Info;
     private static readonly Typeface LetterFace = new(new FontFamily("avares://F1Telemetry/Assets/Fonts#Oswald, avares://F1Telemetry/Assets/Fonts#IBM Plex Sans"), FontStyle.Normal, FontWeight.Bold);
 

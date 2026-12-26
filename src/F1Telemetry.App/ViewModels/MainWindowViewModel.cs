@@ -382,6 +382,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
 
         // Overlay preview is opt-in on the overlays page and never outlives it.
+        Hub.IsShown = value == MainTab.Setups;
         if (value != MainTab.Overlays)
         {
             Settings.PreviewOverlays = false;

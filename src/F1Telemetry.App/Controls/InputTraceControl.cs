@@ -32,12 +32,12 @@ public sealed class InputTraceControl : Control
     private const double BarsWidth = BarGap * 3 + BarWidth * 2;
     private const double IdleAfterSeconds = 0.5;
 
-    private static readonly IBrush PlotBackground = new SolidColorBrush(Color.Parse("#0B0C0F"));
-    private static readonly IPen GridPen = new Pen(new SolidColorBrush(Color.Parse("#22262E")), 1);
-    private static readonly IPen SecondPen = new Pen(new SolidColorBrush(Color.Parse("#1A1D23")), 1);
-    private static readonly IBrush TrackBrush = new SolidColorBrush(Color.Parse("#22262E"));
+    private static readonly IBrush PlotBackground = new SolidColorBrush(Color.Parse(ViewModels.Palette.Bg0Hex));
+    private static readonly IPen GridPen = new Pen(new SolidColorBrush(Color.Parse(ViewModels.Palette.DividerHex)), 1);
+    private static readonly IPen SecondPen = new Pen(new SolidColorBrush(Color.Parse(ViewModels.Palette.RaisedHex)), 1);
+    private static readonly IBrush TrackBrush = new SolidColorBrush(Color.Parse(ViewModels.Palette.DividerHex));
     private static readonly Color Throttle = Color.Parse("#2EE88F");
-    private static readonly Color Brake = Color.Parse("#FF5A4F");
+    private static readonly Color Brake = Color.Parse(ViewModels.Palette.DangerHex);
     private static readonly IBrush ThrottleBrush = new SolidColorBrush(Throttle);
     private static readonly IBrush BrakeBrush = new SolidColorBrush(Brake);
     private static readonly IBrush ThrottleFill = new SolidColorBrush(Throttle, 0.16);
@@ -128,7 +128,7 @@ public sealed class InputTraceControl : Control
 
         var window = Math.Clamp(WindowSeconds, 1, InputHistory.MaxWindowSeconds);
         var plot = new Rect(0, 0, width - BarsWidth + BarGap, height);
-        context.FillRectangle(PlotBackground, plot, 6);
+        context.FillRectangle(PlotBackground, plot);
 
         // Quarter lines (25 / 50 / 75 %), unlabelled: the trace is read by its shape, not its numbers.
         for (var k = 1; k <= 3; k++)
@@ -200,11 +200,11 @@ public sealed class InputTraceControl : Control
 
     private static void DrawBar(DrawingContext context, Rect track, float value, IBrush brush)
     {
-        context.FillRectangle(TrackBrush, track, 4);
+        context.FillRectangle(TrackBrush, track);
         var h = track.Height * Math.Clamp(value, 0f, 1f);
         if (h > 0.5)
         {
-            context.FillRectangle(brush, new Rect(track.X, track.Bottom - h, track.Width, h), 4);
+            context.FillRectangle(brush, new Rect(track.X, track.Bottom - h, track.Width, h));
         }
     }
 

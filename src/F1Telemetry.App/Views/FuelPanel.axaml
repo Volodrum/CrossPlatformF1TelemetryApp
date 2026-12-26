@@ -19,24 +19,24 @@
     <TextBlock Classes="muted" Text="Reading every session at this track…" IsVisible="{Binding IsBusy}" />
 
     <!-- Race and qualifying fuel side by side -->
-    <Grid ColumnDefinitions="*,*" ColumnSpacing="12" IsVisible="{Binding HasModel}">
+    <Grid ColumnDefinitions="*,*" ColumnSpacing="12" IsVisible="{Binding HasModel}" controls:Narrow.Below="900" controls:Narrow.Stacks="True">
       <Border Classes="panel" Padding="18">
         <StackPanel Spacing="12">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
             <StackPanel Spacing="2">
-              <TextBlock Classes="section" Text="Race fuel" />
+              <TextBlock Classes="section" Text="Race fuel" TextWrapping="Wrap" />
               <TextBlock Classes="label" Text="START WITH" Margin="0,8,0,0" />
-              <TextBlock Classes="data-xl" Text="{Binding RaceStart}" Padding="0,0,0,8" />
+              <TextBlock Classes="data-xl" FontSize="46" Text="{Binding RaceStart}" Padding="0,0,0,8" />
             </StackPanel>
             <StackPanel Grid.Column="1" Spacing="8" VerticalAlignment="Top">
               <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
                 <TextBlock Classes="label strong" Text="RACE LAPS" VerticalAlignment="Center" />
-                <NumericUpDown Value="{Binding RaceLaps}" Minimum="1" Maximum="100" Increment="1" FormatString="0" Width="150" />
+                <NumericUpDown Value="{Binding RaceLaps}" Minimum="1" Maximum="100" Increment="1" FormatString="0" Width="140" />
               </StackPanel>
               <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right"
                           ToolTip.Tip="Laps of fuel carried on top of what the race needs, for a safety car you don't get, a fight, or a lap more than planned.">
                 <TextBlock Classes="label strong" Text="MARGIN · LAPS" VerticalAlignment="Center" />
-                <NumericUpDown Value="{Binding MarginLaps}" Minimum="0" Maximum="5" Increment="0.5" FormatString="0.0" Width="150" />
+                <NumericUpDown Value="{Binding MarginLaps}" Minimum="0" Maximum="5" Increment="0.5" FormatString="0.0" Width="140" />
               </StackPanel>
             </StackPanel>
           </Grid>
@@ -46,9 +46,9 @@
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:FuelLineViewModel">
                 <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,1,0,0" Padding="0,7" Background="Transparent" ToolTip.Tip="{Binding Note}">
-                  <Grid ColumnDefinitions="190,*,Auto,90" ColumnSpacing="10">
+                  <Grid ColumnDefinitions="150,*,Auto,72" ColumnSpacing="10">
                     <TextBlock Classes="label strong" Text="{Binding Label}" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="1" Classes="mono" FontSize="13" Text="{Binding Detail}" Foreground="{StaticResource TextMidBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="1" Classes="mono" FontSize="13" Text="{Binding Detail}" Foreground="{StaticResource TextMidBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
                     <Border Grid.Column="2" Classes="pill" BorderBrush="{StaticResource SlowerBrush}" BorderThickness="1" IsVisible="{Binding Assumed}" VerticalAlignment="Center">
                       <TextBlock Text="ASSUMED" FontFamily="{StaticResource DataFont}" FontSize="11" FontWeight="Bold" LetterSpacing="0.6" Foreground="{StaticResource SlowerBrush}" />
                     </Border>
@@ -70,9 +70,9 @@
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:FuelLineViewModel">
                   <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,1,0,0" Padding="0,7" Background="Transparent" ToolTip.Tip="{Binding Note}">
-                    <Grid ColumnDefinitions="190,*,90" ColumnSpacing="10">
+                    <Grid ColumnDefinitions="150,*,72" ColumnSpacing="10">
                       <TextBlock Classes="label strong" Text="{Binding Label}" VerticalAlignment="Center" />
-                      <TextBlock Grid.Column="1" Classes="mono" FontSize="13" Text="{Binding Detail}" Foreground="{StaticResource TextMidBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Grid.Column="1" Classes="mono" FontSize="13" Text="{Binding Detail}" Foreground="{StaticResource TextMidBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
                       <TextBlock Grid.Column="2" Classes="mono" FontWeight="Bold" Text="{Binding Kg}" Foreground="{Binding KgBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                     </Grid>
                   </Border>
@@ -87,14 +87,14 @@
         <StackPanel Spacing="12">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
             <StackPanel Spacing="2">
-              <TextBlock Classes="section" Text="Qualifying fuel" />
+              <TextBlock Classes="section" Text="Qualifying fuel" TextWrapping="Wrap" />
               <TextBlock Classes="label" Text="FUEL FOR THE RUN" Margin="0,6,0,0" />
-              <TextBlock Classes="data-xl" Text="{Binding QualiTotal}" Padding="0,0,0,8" />
+              <TextBlock Classes="data-xl" FontSize="46" Text="{Binding QualiTotal}" Padding="0,0,0,8" />
             </StackPanel>
             <StackPanel Grid.Column="1" Spacing="8" VerticalAlignment="Top">
               <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
                 <TextBlock Classes="label strong" Text="PUSH LAPS" VerticalAlignment="Center" />
-                <NumericUpDown Value="{Binding PushLaps}" Minimum="1" Maximum="4" Increment="1" FormatString="0" Width="150" />
+                <NumericUpDown Value="{Binding PushLaps}" Minimum="1" Maximum="4" Increment="1" FormatString="0" Width="140" />
               </StackPanel>
               <ToggleSwitch IsChecked="{Binding QualiInLap}" OnContent="IN-LAP" OffContent="IN-LAP" HorizontalAlignment="Right"
                             ToolTip.Tip="Count the fuel to drive back to the pits after the run." />
@@ -105,9 +105,9 @@
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:FuelLineViewModel">
                 <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,1,0,0" Padding="0,7">
-                  <Grid ColumnDefinitions="190,*,Auto,90" ColumnSpacing="10">
+                  <Grid ColumnDefinitions="150,*,Auto,72" ColumnSpacing="10">
                     <TextBlock Classes="label strong" Text="{Binding Label}" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="1" Classes="mono" FontSize="13" Text="{Binding Detail}" Foreground="{StaticResource TextMidBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="1" Classes="mono" FontSize="13" Text="{Binding Detail}" Foreground="{StaticResource TextMidBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
                     <Border Grid.Column="2" Classes="pill" BorderBrush="{StaticResource SlowerBrush}" BorderThickness="1" IsVisible="{Binding Assumed}" VerticalAlignment="Center">
                       <TextBlock Text="ASSUMED" FontFamily="{StaticResource DataFont}" FontSize="11" FontWeight="Bold" LetterSpacing="0.6" Foreground="{StaticResource SlowerBrush}" />
                     </Border>
@@ -184,7 +184,7 @@
           <controls:HelpTip Width="18" Height="18"
                             Text="Each run (one set of tyres on one fill of fuel) and what it was read as. Hover a run for why. OTHER runs are shown but feed no calculation." />
         </StackPanel>
-        <Grid ColumnDefinitions="*,90,44,130,*,90,90" ColumnSpacing="12" Margin="0,0,0,2">
+        <Grid ColumnDefinitions="*,72,28,126,*,86,64" ColumnSpacing="10" Margin="0,0,0,2">
           <TextBlock Classes="label" Text="SESSION" />
           <TextBlock Grid.Column="1" Classes="label" Text="LAPS" />
           <TextBlock Grid.Column="3" Classes="label" Text="READ AS" />
@@ -196,12 +196,12 @@
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:FuelRunRowViewModel">
               <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,1,0,0" Padding="0,6" Background="Transparent" ToolTip.Tip="{Binding Why}">
-                <Grid ColumnDefinitions="*,90,44,130,*,90,90" ColumnSpacing="12">
-                  <TextBlock Classes="body" FontSize="13" Text="{Binding Session}" Foreground="{Binding Foreground}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <Grid ColumnDefinitions="*,72,28,126,*,86,64" ColumnSpacing="10">
+                  <TextBlock Classes="body" FontSize="13" Text="{Binding Session}" Foreground="{Binding Foreground}" VerticalAlignment="Center" TextWrapping="Wrap" />
                   <TextBlock Grid.Column="1" Classes="mono" FontSize="13" Text="{Binding LapRange}" VerticalAlignment="Center" />
                   <controls:CompoundBadge Grid.Column="2" Compound="{Binding Compound}" Width="24" Height="24" HorizontalAlignment="Left" VerticalAlignment="Center" />
                   <ContentControl Grid.Column="3" Content="{Binding Kind}" HorizontalAlignment="Left" VerticalAlignment="Center" />
-                  <TextBlock Grid.Column="4" Classes="mono" FontSize="12" Text="{Binding Laps}" Foreground="{StaticResource TextMidBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Grid.Column="4" Classes="mono" FontSize="12" Text="{Binding Laps}" Foreground="{StaticResource TextMidBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
                   <TextBlock Grid.Column="5" Classes="mono" FontSize="13" Text="{Binding StartFuel}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                   <TextBlock Grid.Column="6" Classes="mono" FontSize="13" FontWeight="Bold" Text="{Binding Burn}" Foreground="{Binding Foreground}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                 </Grid>

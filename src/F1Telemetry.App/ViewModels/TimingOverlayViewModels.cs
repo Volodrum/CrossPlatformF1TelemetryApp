@@ -1,6 +1,6 @@
 using System.Collections.ObjectModel;
+using Avalonia;
 using Avalonia.Media;
-using Avalonia.Media.Immutable;
 using CommunityToolkit.Mvvm.ComponentModel;
 using F1Telemetry.Core.Engine;
 using F1Telemetry.Core.Formatting;
@@ -11,15 +11,15 @@ using F1Telemetry.Protocol.Packets;
 namespace F1Telemetry.App.ViewModels;
 
 /// <summary>
-/// TV-style qualifying box: position, name and the reference lap on top; three colour-only sector bars; the lap
+/// TV-style qualifying box: position and the reference lap on top; three colour-only sector bars; the lap
 /// time below them. For 4 s after a split the sector's time and its gap to the reference (coloured text) replace the
 /// running time; at the line the finished lap time is shown with its gap.
 /// </summary>
 public sealed partial class SectorBoxOverlayViewModel : OverlayViewModelBase
 {
     [ObservableProperty] public partial string Position { get; set; } = "–";
-    [ObservableProperty] public partial IBrush PositionBackground { get; set; } = Palette.TextHi;
-    [ObservableProperty] public partial IBrush TeamBrush { get; set; } = Palette.LineStrong;
+    [ObservableProperty] public partial IBrush PositionBackground { get; set; } = Palette.Brand;
+    [ObservableProperty] public partial IBrush PositionForeground { get; set; } = Brushes.White;
     [ObservableProperty] public partial string ReferenceLabel { get; set; } = "";
     [ObservableProperty] public partial string ReferenceTime { get; set; } = "";
     [ObservableProperty] public partial SectorMark Sector1 { get; set; }
@@ -29,8 +29,7 @@ public sealed partial class SectorBoxOverlayViewModel : OverlayViewModelBase
     [ObservableProperty] public partial double Progress2 { get; set; }
     [ObservableProperty] public partial double Progress3 { get; set; }
     [ObservableProperty] public partial string LapTime { get; set; } = "0:00.000";
-    [ObservableProperty] public partial IBrush LapTimeBackground { get; set; } = Palette.Transparent;
-    [ObservableProperty] public partial IBrush LapTimeForeground { get; set; } = Palette.TextHi;
+    [ObservableProperty] public partial IBrush LapTimeBrush { get; set; } = Palette.TextHi;
     [ObservableProperty] public partial bool IsInvalid { get; set; }
     [ObservableProperty] public partial bool ShowLapTime { get; set; } = true;
     [ObservableProperty] public partial bool ShowSplit { get; set; }
@@ -44,15 +43,14 @@ public sealed partial class SectorBoxOverlayViewModel : OverlayViewModelBase
     public SectorReference Reference { get; set; } = SectorReference.SessionBest;
 
     /// <param name="qualifying">Qualifying-type session: a lap that beats everyone is "provisional pole", otherwise "fastest lap".</param>
-    public void Update(SectorBoxSnapshot box, uint? teamColour, bool qualifying)
+    public void Update(SectorBoxSnapshot box, bool qualifying)
     {
         var bySession = Reference == SectorReference.SessionBest;
         var reference = bySession ? box.SessionBest : box.PersonalBest;
         var newBest = box is { IsFinished: true, LapIsSessionBest: true };
 
         Position = box.Position > 0 ? $"P{box.Position}" : "–";
-        PositionBackground = newBest ? Palette.SessionBest : Palette.TextHi;
-        TeamBrush = Palette.Team(teamColour);
+        (PositionBackground, PositionForeground) = newBest ? (Palette.SessionBest, Palette.OnColor) : (Palette.Brand, Brushes.White);
         (ReferenceLabel, ReferenceTime) = newBest
             ? (qualifying ? "PROVISIONAL POLE" : "FASTEST LAP", "")
             : reference is null
@@ -68,13 +66,13 @@ public sealed partial class SectorBoxOverlayViewModel : OverlayViewModelBase
 
         LapTime = box.LapTimeMs > 0 ? TimeFormat.Lap(box.LapTimeMs) : "0:00.000";
         IsInvalid = box.IsInvalid;
-        (LapTimeBackground, LapTimeForeground) = box switch
+        LapTimeBrush = box switch
         {
-            { IsInvalid: true } => (Palette.Transparent, Palette.TextLo),
-            { IsFinished: false } => (Palette.Transparent, Palette.TextHi),
-            { LapIsSessionBest: true } => (Palette.SessionBest, Palette.OnColor),
-            { LapIsPersonalBest: true } => (Palette.Faster, Palette.OnColor),
-            _ => (Palette.Slower, Palette.OnColor),
+            { IsInvalid: true } => Palette.TextLo,
+            { IsFinished: false } => Palette.TextHi,
+            { LapIsSessionBest: true } => Palette.SessionBest,
+            { LapIsPersonalBest: true } => Palette.Faster,
+            _ => Palette.Slower,
         };
 
         // A sector split (4 s) replaces the running time; the finished lap keeps its lap time next to the gap.
@@ -109,54 +107,50 @@ public sealed partial class SectorBoxOverlayViewModel : OverlayViewModelBase
         LastSplit = new SectorSplit(2, 27_905, 50, -123),
         SessionBest = new ReferenceLap(4, "NOR", 72_310, 23_386, 27_771),
         PersonalBest = new ReferenceLap(0, "YOU", 72_604, 23_450, 27_880),
-    }, 0xE8002D, qualifying: true);
+    }, qualifying: true);
 
-    public override void Reset() => Update(new SectorBoxSnapshot(), null, qualifying: false);
+    public override void Reset() => Update(new SectorBoxSnapshot(), qualifying: false);
 }
 
 /// <summary>One row of the timing tower. Kept alive between updates so the 20 Hz refresh only changes values.</summary>
 public sealed partial class TowerRowViewModel : ObservableObject
 {
-    private static readonly IBrush RowBrush = new ImmutableSolidColorBrush(Color.Parse("#0D0F13"));
+    /// <summary>Height of a full battery's fill: the gauge is 18 px inside its 1 px frame.</summary>
+    public const double ErsBarHeight = 16;
 
     [ObservableProperty] public partial string Position { get; set; } = "";
     [ObservableProperty] public partial IBrush PositionBrush { get; set; } = Palette.TextMid;
+    [ObservableProperty] public partial IBrush PositionBackground { get; set; } = Palette.Raised;
     [ObservableProperty] public partial IBrush TeamBrush { get; set; } = Palette.LineStrong;
     [ObservableProperty] public partial string Code { get; set; } = "";
+    [ObservableProperty] public partial IBrush CodeBrush { get; set; } = Palette.TextHi;
     [ObservableProperty] public partial string Gap { get; set; } = "";
     [ObservableProperty] public partial IBrush GapBrush { get; set; } = Palette.TextHi;
-    [ObservableProperty] public partial bool IsGapChip { get; set; }
-    [ObservableProperty] public partial bool IsGapText { get; set; } = true;
     [ObservableProperty] public partial string Compound { get; set; } = "Unknown";
     [ObservableProperty] public partial string TyreAge { get; set; } = "";
     [ObservableProperty] public partial bool HasErs { get; set; }
-    [ObservableProperty] public partial string Ers { get; set; } = "—";
     [ObservableProperty] public partial IBrush ErsBrush { get; set; } = Palette.TextLo;
     [ObservableProperty] public partial double ErsFill { get; set; }
     [ObservableProperty] public partial bool HasPenalty { get; set; }
     [ObservableProperty] public partial string Penalty { get; set; } = "";
-    [ObservableProperty] public partial IBrush PenaltyBackground { get; set; } = Palette.Transparent;
-    [ObservableProperty] public partial IBrush PenaltyBorder { get; set; } = Palette.Transparent;
-    [ObservableProperty] public partial IBrush PenaltyForeground { get; set; } = Palette.TextHi;
+    [ObservableProperty] public partial IBrush PenaltyBrush { get; set; } = Palette.Danger;
     [ObservableProperty] public partial bool HasWarningBadge { get; set; }
     [ObservableProperty] public partial string WarningBadge { get; set; } = "";
-    [ObservableProperty] public partial IBrush RowBackground { get; set; } = RowBrush;
-    [ObservableProperty] public partial IBrush RowBorder { get; set; } = Palette.Transparent;
-    [ObservableProperty] public partial bool IsCutoff { get; set; }
-    [ObservableProperty] public partial bool HasFastestLap { get; set; }
+    [ObservableProperty] public partial IBrush RowBackground { get; set; } = Palette.Transparent;
 
-    /// <summary>Width of the battery bar's fill (the bar is 22 px inside its 2 px border).</summary>
-    public const double ErsBarWidth = 22;
+    /// <summary>The line under the row: red and thicker under the last car that goes through in qualifying.</summary>
+    [ObservableProperty] public partial IBrush RowLine { get; set; } = Palette.Divider;
+
+    [ObservableProperty] public partial Thickness RowLineThickness { get; set; } = new(0, 0, 0, 1);
 
     public void Apply(TowerRow row)
     {
         Position = row.Position.ToString();
-        PositionBrush = row.IsPlayer ? Palette.TextHi : Palette.TextMid;
+        (PositionBackground, PositionBrush) = row.IsPlayer ? (Palette.TextHi, Palette.OnColor) : (Palette.Raised, Palette.TextMid);
         TeamBrush = Palette.Team(row.TeamColour);
         Code = row.Code;
+        CodeBrush = row.HasFastestLap ? Palette.SessionBest : Palette.TextHi;
         Gap = row.Gap;
-        IsGapChip = row.Tone is GapTone.Pit or GapTone.Out;
-        IsGapText = !IsGapChip;
         GapBrush = row.Tone switch
         {
             GapTone.Ahead => Palette.Faster,
@@ -168,51 +162,45 @@ public sealed partial class TowerRowViewModel : ObservableObject
         Compound = row.Compound.ToString();
         TyreAge = row.Compound == VisualCompound.Unknown ? "" : row.TyreAgeLaps.ToString();
         HasErs = row.ErsPercent is not null;
-        Ers = row.ErsPercent is { } ers ? $"{ers:0}%" : "—";
         ErsBrush = row.ErsPercent is { } e ? Palette.Ers(e) : Palette.TextLo;
-        ErsFill = (row.ErsPercent ?? 0) / 100 * ErsBarWidth;
+        ErsFill = Math.Clamp((row.ErsPercent ?? 0) / 100, 0, 1) * ErsBarHeight;
         HasPenalty = row.Penalty is not null;
         Penalty = row.Penalty ?? "";
-        // Warnings: amber outline. Time penalty: red fill. A drive-through or stop-go still to serve: white fill, red edge.
-        (PenaltyBackground, PenaltyBorder, PenaltyForeground) = row.PenaltyKind switch
-        {
-            PenaltyChip.Warnings => (Palette.Transparent, Palette.Slower, Palette.Slower),
-            PenaltyChip.Time => (Palette.Danger, Palette.Danger, Palette.OnColor),
-            PenaltyChip.DriveThrough or PenaltyChip.StopGo => (Palette.TextHi, Palette.Danger, Palette.OnColor),
-            _ => (Palette.Transparent, Palette.Transparent, Palette.TextHi),
-        };
+        PenaltyBrush = row.PenaltyKind == PenaltyChip.Warnings ? Palette.Slower : Palette.Danger;
         HasWarningBadge = row.WarningBadge is not null;
         WarningBadge = row.WarningBadge ?? "";
-        RowBackground = row.IsPlayer ? Palette.Selected : RowBrush;
-        RowBorder = row.IsPlayer ? Palette.LineStrong : Palette.Transparent;
-        IsCutoff = row.CutoffBelow;
-        HasFastestLap = row.HasFastestLap;
+        RowBackground = row.IsPlayer ? Palette.Selected : Palette.Transparent;
+        (RowLine, RowLineThickness) = row.CutoffBelow ? (Palette.Danger, new Thickness(0, 0, 0, 2)) : (Palette.Divider, new Thickness(0, 0, 0, 1));
     }
 }
 
-/// <summary>Compact tower of the six cars around the player: gap, tyre and age, battery, penalties.</summary>
+/// <summary>Compact tower of the cars around the player, as long as the driver set it: gap, tyre and age, battery, penalties.</summary>
 public sealed partial class TimingTowerOverlayViewModel : OverlayViewModelBase
 {
-    [ObservableProperty] public partial string Title { get; set; } = "WAITING FOR DATA";
+    [ObservableProperty] public partial string Title { get; set; } = TowerBoard.Empty.Title;
     [ObservableProperty] public partial string Counter { get; set; } = "";
     [ObservableProperty] public partial string CounterTotal { get; set; } = "";
     [ObservableProperty] public partial string Mode { get; set; } = "";
-    [ObservableProperty] public partial string GapHeader { get; set; } = "GAP";
-    [ObservableProperty] public partial string LegendLeft { get; set; } = "";
-    [ObservableProperty] public partial IBrush LegendLeftBrush { get; set; } = Palette.Faster;
-    [ObservableProperty] public partial string LegendRight { get; set; } = "";
-    [ObservableProperty] public partial IBrush LegendRightBrush { get; set; } = Palette.Slower;
-    [ObservableProperty] public partial bool HasLegendLeft { get; set; }
-    [ObservableProperty] public partial bool HasFastestLap { get; set; }
-    [ObservableProperty] public partial string FastestLapCode { get; set; } = "";
-    [ObservableProperty] public partial string FastestLapTime { get; set; } = "";
 
     public ObservableCollection<TowerRowViewModel> Rows { get; } = [];
 
     /// <summary>Race gap column (settings).</summary>
     public TowerGapMode GapMode { get; set; } = TowerGapMode.GapToMe;
 
-    public void Update(FieldSnapshot field) => Show(TimingTower.Build(field, GapMode));
+    /// <summary>Cars shown ahead of the player and behind (settings).</summary>
+    public int CarsAhead { get; set; } = TimingTower.Ahead;
+
+    public int CarsBehind { get; set; } = TimingTower.Behind;
+
+    /// <summary>Every car, whatever the two numbers say (settings).</summary>
+    public bool WholeField { get; set; }
+
+    /// <summary>The overlay's height: its rows on show, or as many as it was set to while there is nothing to show.</summary>
+    public double Height => 34 + 30 * (Rows.Count > 0 ? Rows.Count : WholeField ? TimingTower.MaxEachWay + 1 : CarsAhead + 1 + CarsBehind);
+
+    public void Update(FieldSnapshot field) => Show(WholeField
+        ? TimingTower.Build(field, GapMode, field.Cars.Count, field.Cars.Count)
+        : TimingTower.Build(field, GapMode, CarsAhead, CarsBehind));
 
     private void Show(TowerBoard board)
     {
@@ -220,77 +208,79 @@ public sealed partial class TimingTowerOverlayViewModel : OverlayViewModelBase
         Counter = board.Counter;
         CounterTotal = board.CounterTotal;
         Mode = board.Mode;
-        var cutoff = board.Rows.Any(r => r.CutoffBelow) || board.Mode.StartsWith("CUT-OFF", StringComparison.Ordinal);
-        (GapHeader, LegendLeft, LegendLeftBrush, LegendRight) = board switch
-        {
-            { IsRace: false } => ("BEST Δ", cutoff ? "ELIMINATION LINE" : "", Palette.Danger, "<0.1 S BEHIND"),
-            _ when GapMode == TowerGapMode.Interval => ("INT", "YOU IN DRS RANGE", Palette.Faster, "THREAT BEHIND"),
-            _ => ("GAP", "AHEAD <1 S", Palette.Faster, "BEHIND <1 S"),
-        };
-        // Races: the fastest lap takes the left of the footer once someone has set one.
-        HasFastestLap = board.FastestLap is not null;
-        FastestLapCode = board.FastestLap?.Code ?? "";
-        FastestLapTime = board.FastestLap?.Time ?? "";
-        HasLegendLeft = LegendLeft.Length > 0 && !HasFastestLap;
-        LegendRightBrush = Palette.Slower;
 
         while (Rows.Count > board.Rows.Count)
         {
             Rows.RemoveAt(Rows.Count - 1);
         }
 
-        while (Rows.Count < board.Rows.Count)
-        {
-            Rows.Add(new TowerRowViewModel());
-        }
-
         for (var i = 0; i < board.Rows.Count; i++)
         {
+            if (i == Rows.Count)
+            {
+                Rows.Add(new TowerRowViewModel());
+            }
+
             Rows[i].Apply(board.Rows[i]);
         }
     }
 
+    /// <summary>A full F1 26 grid with the player seventh, so the tower's length can be judged while it is set.</summary>
     public override void LoadPreview()
     {
-        CarTiming Car(int position, string code, uint team, long gapMs, string compound, int age, double? ers, int penalty = 0, int warnings = 0,
-            bool player = false, PitStatus pit = PitStatus.None, int driveThroughs = 0, int stopGos = 0) => new()
+        const uint Leader = 20_000;
+        var cars = new List<CarTiming>();
+        void Car(string code, uint team, int gapMs, VisualCompound compound, int age, double? ers, int penalty = 0, int warnings = 0,
+            PitStatus pit = PitStatus.None, int driveThroughs = 0, int stopGos = 0)
         {
-            CarIndex = position,
-            Position = position,
-            Code = code,
-            TeamColour = team,
-            IsPlayer = player,
-            DeltaToLeaderMs = (uint)(20_000 + gapMs),
-            TotalDistance = 50_000,
-            CurrentLap = 14,
-            PitStatus = pit,
-            ResultStatus = ResultStatus.Active,
-            Compound = Enum.Parse<VisualCompound>(compound),
-            TyreAgeLaps = age,
-            ErsPercent = ers,
-            PenaltySeconds = penalty,
-            TrackLimitWarnings = warnings,
-            UnservedDriveThroughs = driveThroughs,
-            UnservedStopGos = stopGos,
-        };
+            var toLeader = (uint)(Leader + gapMs);
+            cars.Add(new CarTiming
+            {
+                CarIndex = cars.Count + 1,
+                Position = cars.Count + 1,
+                Code = code,
+                TeamColour = team,
+                IsPlayer = code == "YOU",
+                DeltaToLeaderMs = toLeader,
+                DeltaToCarInFrontMs = cars.Count == 0 ? 0 : toLeader - cars[^1].DeltaToLeaderMs,
+                TotalDistance = 50_000,
+                CurrentLap = 14,
+                PitStatus = pit,
+                ResultStatus = ResultStatus.Active,
+                Compound = compound,
+                TyreAgeLaps = age,
+                ErsPercent = ers,
+                PenaltySeconds = penalty,
+                TrackLimitWarnings = warnings,
+                UnservedDriveThroughs = driveThroughs,
+                UnservedStopGos = stopGos,
+            });
+        }
 
-        Update(new FieldSnapshot(
-        [
-            Car(4, "PIA", 0xFF8000, -3412, "Medium", 14, 71),
-            Car(5, "LEC", 0xE8002D, -1905, "Hard", 8, 38, penalty: 5, warnings: 2),
-            Car(6, "RUS", 0x27F4D2, -644, "Medium", 14, 12, driveThroughs: 1),
-            Car(7, "YOU", 0xE8002D, 0, "Medium", 14, 54, warnings: 1, player: true),
-            Car(8, "ALO", 0x229971, 812, "Soft", 3, 88),
-            Car(9, "GAS", 0x0093CC, 2307, "Hard", 0, null, penalty: 10, pit: PitStatus.Pitting, stopGos: 1),
-        ], 7, 15, 30, 0, 5000) { FastestLap = new ReferenceLap(8, "ALO", 91_447, 0, 0) });
+        Car("VER", 0x3671C6, -14_210, VisualCompound.Medium, 14, 62);
+        Car("NOR", 0xFF8000, -9_874, VisualCompound.Medium, 13, 55);
+        Car("HAM", 0xE8002D, -6_103, VisualCompound.Hard, 9, 40);
+        Car("PIA", 0xFF8000, -3_412, VisualCompound.Medium, 14, 71);
+        Car("LEC", 0xE8002D, -1_905, VisualCompound.Hard, 8, 38, penalty: 5, warnings: 2);
+        Car("RUS", 0x27F4D2, -644, VisualCompound.Medium, 14, 12, driveThroughs: 1);
+        Car("YOU", 0xE8002D, 0, VisualCompound.Medium, 14, 54, warnings: 1);
+        Car("ALO", 0x229971, 812, VisualCompound.Soft, 3, 88);
+        Car("GAS", 0x0093CC, 2_307, VisualCompound.Hard, 0, null, penalty: 10, pit: PitStatus.Pitting, stopGos: 1);
+        Car("SAI", 0x64C4FF, 4_771, VisualCompound.Medium, 12, 66);
+        Car("ALB", 0x64C4FF, 6_020, VisualCompound.Medium, 12, 30);
+        Car("HAD", 0x3671C6, 8_954, VisualCompound.Hard, 7, 51);
+        Car("LAW", 0x6692FF, 11_438, VisualCompound.Medium, 15, 18);
+        Car("OCO", 0xB6BABD, 13_902, VisualCompound.Hard, 9, 77);
+        Car("BEA", 0xB6BABD, 15_216, VisualCompound.Medium, 14, 60);
+        Car("HUL", 0xE5173F, 18_847, VisualCompound.Hard, 6, 42);
+        Car("BOR", 0xE5173F, 21_533, VisualCompound.Medium, 13, 35);
+        Car("STR", 0x229971, 24_106, VisualCompound.Soft, 4, 80);
+        Car("COL", 0x0093CC, 27_719, VisualCompound.Medium, 15, 22);
+        Car("PER", 0xCFD3D8, 33_048, VisualCompound.Hard, 8, 58);
+        Car("BOT", 0xCFD3D8, 36_512, VisualCompound.Hard, 8, 47);
+        Car("LIN", 0x6692FF, 41_260, VisualCompound.Medium, 16, 33);
+        Update(new FieldSnapshot(cars, 7, 15, 30, 0, 5000) { FastestLap = new ReferenceLap(8, "ALO", 91_447, 0, 0) });
     }
 
-    public override void Reset()
-    {
-        Show(TowerBoard.Empty);
-        GapHeader = "GAP";
-        HasLegendLeft = false;
-        HasFastestLap = false;
-        LegendRight = "";
-    }
+    public override void Reset() => Show(TowerBoard.Empty);
 }

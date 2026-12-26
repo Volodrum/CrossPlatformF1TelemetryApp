@@ -22,8 +22,8 @@ public sealed class CarDamageControl : Control
     private const double DesignWidth = 328;
     private const double DesignHeight = 340;
 
-    private static readonly Typeface DataFace = new(new FontFamily("avares://F1Telemetry/Assets/Fonts#JetBrains Mono"), FontStyle.Normal, FontWeight.ExtraBold);
-    private static readonly Typeface LabelFace = new(new FontFamily("avares://F1Telemetry/Assets/Fonts#Chakra Petch, avares://F1Telemetry/Assets/Fonts#IBM Plex Sans"), FontStyle.Normal, FontWeight.Bold);
+    private static readonly Typeface DataFace = new(new FontFamily("avares://F1Telemetry/Assets/Fonts#JetBrains Mono"), FontStyle.Normal, FontWeight.Medium);
+    private static readonly Typeface LabelFace = new(new FontFamily("avares://F1Telemetry/Assets/Fonts#Oswald, avares://F1Telemetry/Assets/Fonts#IBM Plex Sans"), FontStyle.Normal, FontWeight.SemiBold);
     private static readonly IPen StructurePen = new Pen(Palette.LineStrong, 2);
     private static readonly IPen SuspensionPen = new Pen(Palette.LineStrong, 3, lineCap: PenLineCap.Round);
     private static readonly Dictionary<IBrush, (IBrush Fill, IPen Stroke)> Tints = [];
@@ -62,7 +62,7 @@ public sealed class CarDamageControl : Control
 
     private static readonly IPen HaloPen = new Pen(Palette.TextLo, 3, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
     private static readonly IPen StrakePen = new Pen(Palette.LineStrong, 1.5);
-    private static readonly IBrush Rim = new SolidColorBrush(Color.Parse("#07080A"), 0.55);
+    private static readonly IBrush Rim = new SolidColorBrush(Color.Parse(Palette.Bg0Hex), 0.55);
 
     /// <summary>Wishbones on the left: an A-arm and a track rod from each wheel to the car (mirrored for the right).</summary>
     private static readonly (Point From, Point To)[] SuspensionLeft =
@@ -140,13 +140,13 @@ public sealed class CarDamageControl : Control
         context.DrawEllipse(Palette.OnColor, StructurePen, new Point(164, 150), 10, 16);
         context.DrawGeometry(null, HaloPen, Halo);
 
-        Part(context, new Rect(155, 258, 18, 30), d.GearBoxDamage, 3);
+        Part(context, new Rect(155, 258, 18, 30), d.GearBoxDamage);
         context.DrawLine(SuspensionPen, new Point(164, 288), new Point(164, 316)); // the rear wing's pylon
 
         // Rear wing: main plane between two endplates.
         Tinted(context, RearWing, Palette.Damage(d.RearWingDamage));
-        Part(context, new Rect(101, 311, 7, 28), d.RearWingDamage, 2);
-        Part(context, new Rect(220, 311, 7, 28), d.RearWingDamage, 2);
+        Part(context, new Rect(101, 311, 7, 28), d.RearWingDamage);
+        Part(context, new Rect(220, 311, 7, 28), d.RearWingDamage);
         Label(context, "REAR WING", new Point(142, 325));
         Value(context, d.RearWingDamage, new Point(198, 325), 13);
 
@@ -166,10 +166,10 @@ public sealed class CarDamageControl : Control
         return mirrored;
     }
 
-    private static void Part(DrawingContext context, Rect rect, double percent, double radius)
+    private static void Part(DrawingContext context, Rect rect, double percent)
     {
         var (fill, stroke) = Tint(Palette.Damage(percent));
-        context.DrawRectangle(fill, stroke, rect, radius, radius);
+        context.DrawRectangle(fill, stroke, rect);
     }
 
     private static void Tinted(DrawingContext context, Geometry geometry, IBrush colour)
@@ -182,10 +182,10 @@ public sealed class CarDamageControl : Control
     {
         var colour = Palette.TyreWear(wear);
         var (fill, stroke) = Tint(colour);
-        context.DrawRectangle(fill, stroke, rect, 9, 9);
+        context.DrawRectangle(fill, stroke, rect);
         // The wheel rim on the car's side of the tyre, so it reads as a wheel from above.
         var rim = leftSide ? new Rect(rect.Right - 9, rect.Y + 8, 5, rect.Height - 16) : new Rect(rect.X + 4, rect.Y + 8, 5, rect.Height - 16);
-        context.DrawRectangle(Rim, null, rim, 2, 2);
+        context.DrawRectangle(Rim, null, rim);
         Text(context, name, LabelFace, 9.5, Palette.TextMid, rect.Center, align: 0);
 
         var align = leftSide ? 1 : -1;

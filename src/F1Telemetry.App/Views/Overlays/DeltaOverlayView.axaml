@@ -1,35 +1,27 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:F1Telemetry.App.ViewModels"
+             xmlns:controls="using:F1Telemetry.App.Controls"
              x:Class="F1Telemetry.App.Views.Overlays.DeltaOverlayView"
              x:DataType="vm:DeltaOverlayViewModel"
              Width="280">
-  <UserControl.Resources>
-    <ResourceDictionary>
-      <ResourceDictionary.MergedDictionaries>
-        <ResourceInclude Source="avares://F1Telemetry/Theme/HudTokens.axaml" />
-      </ResourceDictionary.MergedDictionaries>
-    </ResourceDictionary>
-  </UserControl.Resources>
-  <UserControl.Styles>
-    <StyleInclude Source="avares://F1Telemetry/Theme/Hud.axaml" />
-  </UserControl.Styles>
-
   <Border Classes="hud" Opacity="{Binding Opacity}">
-    <StackPanel Spacing="10">
-      <TextBlock Classes="label strong" Text="LAP DELTA" FontSize="14" />
-      <StackPanel Orientation="Horizontal" Spacing="10">
-        <Panel Width="30" Height="26" VerticalAlignment="Center">
-          <Path Data="M2,2 L28,2 L15,24 Z" Fill="{Binding LapBrush}" IsVisible="{Binding IsFaster}" />
-          <Path Data="M15,2 L28,24 L2,24 Z" Fill="{Binding LapBrush}" IsVisible="{Binding IsSlower}" />
+    <StackPanel>
+      <controls:HudHeader Plate="DELTA">
+        <Panel Width="16" Height="13" HorizontalAlignment="Right">
+          <Path Data="M0,0 L16,0 L8,13 Z" Fill="{Binding LapBrush}" IsVisible="{Binding IsFaster}" />
+          <Path Data="M8,0 L16,13 L0,13 Z" Fill="{Binding LapBrush}" IsVisible="{Binding IsSlower}" />
         </Panel>
-        <TextBlock Text="{Binding LapDelta}" Foreground="{Binding LapBrush}" FontFamily="{StaticResource DataFont}"
-                   FontSize="58" FontWeight="ExtraBold" LineHeight="60" />
-      </StackPanel>
-      <StackPanel Orientation="Horizontal" Spacing="10">
-        <TextBlock Classes="label strong" Text="{Binding SectorLabel}" FontSize="14" VerticalAlignment="Center" />
-        <ContentControl Content="{Binding SectorChip}" />
-      </StackPanel>
+      </controls:HudHeader>
+      <Panel Height="76">
+        <TextBlock Classes="hudnum" FontSize="56" LetterSpacing="-1.5" Text="{Binding LapDelta}" Foreground="{Binding LapBrush}" HorizontalAlignment="Center" />
+      </Panel>
+      <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,1,0,0" Height="34" Padding="14,0">
+        <Panel>
+          <TextBlock Classes="hudlabel" FontSize="11.5" Text="{Binding SectorLabel}" />
+          <TextBlock Classes="hudnum" FontSize="17" Text="{Binding SectorDelta}" Foreground="{Binding SectorBrush}" HorizontalAlignment="Right" />
+        </Panel>
+      </Border>
     </StackPanel>
   </Border>
 </UserControl>

@@ -3,386 +3,74 @@
              xmlns:vm="using:F1Telemetry.App.ViewModels"
              xmlns:controls="using:F1Telemetry.App.Controls"
              xmlns:views="using:F1Telemetry.App.Views"
-             xmlns:energy="using:F1Telemetry.Core.Energy"
              x:Class="F1Telemetry.App.Views.HubView"
              x:DataType="vm:HubViewModel">
-  <UserControl.Styles>
-    <!-- The caption over the open page's group is bright, the other one dim -->
-    <Style Selector="TextBlock.group">
-      <Setter Property="Foreground" Value="{StaticResource TextLoBrush}" />
-    </Style>
-    <Style Selector="TextBlock.group.active">
-      <Setter Property="Foreground" Value="{StaticResource TextHiBrush}" />
-    </Style>
-  </UserControl.Styles>
-  <!-- The track hub: what each session taught the strategy and energy planners, kept after its recording is deleted -->
-  <DockPanel>
-    <!-- Two groups: the pages of the track picked in front of them, and the setups, which belong to no track -->
-    <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,Auto,*,Auto,Auto" RowDefinitions="Auto,Auto" RowSpacing="6" Margin="0,4,8,0">
-      <TextBlock Grid.ColumnSpan="3" Classes="label strong group" Classes.active="{Binding IsTrackGroup}" Text="TRACK DATA" />
-      <ComboBox Grid.Row="1" ItemsSource="{Binding Tracks}" SelectedItem="{Binding SelectedTrack}" IsEnabled="{Binding IsTrackGroup}"
-                MinWidth="180" Margin="0,0,10,0" VerticalAlignment="Center"
-                ToolTip.Tip="The track these pages show" AutomationProperties.Name="Track" />
-      <Border Grid.Row="1" Grid.Column="1" Classes="segmented" HorizontalAlignment="Left">
-        <StackPanel Orientation="Horizontal">
-          <Button Theme="{StaticResource ModeToggle}" Content="SESSIONS" Classes.selected="{Binding IsSessionsPage}"
-                  Command="{Binding SetPageCommand}" CommandParameter="{x:Static vm:HubPage.Sessions}"
-                  ToolTip.Tip="What is saved at this track, what isn't yet, and the recordings that can go" />
-          <Button Theme="{StaticResource ModeToggle}" Content="STRATEGY" Classes.selected="{Binding IsStrategyPage}"
-                  Command="{Binding SetPageCommand}" CommandParameter="{x:Static vm:HubPage.Strategy}"
-                  ToolTip.Tip="The track's compounds and race plans, by race length" />
-          <Button Theme="{StaticResource ModeToggle}" Content="FUEL" Classes.selected="{Binding IsFuelPage}"
-                  Command="{Binding SetPageCommand}" CommandParameter="{x:Static vm:HubPage.Fuel}"
-                  ToolTip.Tip="Fuel burn by kind of lap (race, race sim, qualifying, quali sim), and the fuel for the race and for a qualifying run" />
-          <Button Theme="{StaticResource ModeToggle}" Content="ENERGY" Classes.selected="{Binding IsEnergyPage}"
-                  Command="{Binding SetPageCommand}" CommandParameter="{x:Static vm:HubPage.Energy}"
-                  ToolTip.Tip="The track's ERS plan: a deploy mode per zone, for the race and for qualifying" />
-          <Button Theme="{StaticResource ModeToggle}" Content="DATA GUIDE" Classes.selected="{Binding IsGuidePage}"
-                  Command="{Binding SetPageCommand}" CommandParameter="{x:Static vm:HubPage.Guide}"
-                  ToolTip.Tip="What the strategy and energy plans know at this track, and every run still to drive to measure the rest" />
-        </StackPanel>
-      </Border>
-
-      <Border Grid.RowSpan="2" Grid.Column="3" Width="1" Margin="16,0" Background="{StaticResource DividerBrush}" />
-      <TextBlock Grid.Column="4" Classes="label strong group" Classes.active="{Binding IsSetupsGroup}" Text="SETUPS" />
-      <Border Grid.Row="1" Grid.Column="4" Classes="segmented">
-        <StackPanel Orientation="Horizontal">
-          <Button Theme="{StaticResource ModeToggle}" Content="TUNE" Classes.selected="{Binding IsTunePage}"
-                  Command="{Binding SetPageCommand}" CommandParameter="{x:Static vm:HubPage.Tune}"
-                  ToolTip.Tip="Change a setup by what the car should do, and test the change on your own laps" />
-          <Button Theme="{StaticResource ModeToggle}" Content="LIBRARY" Classes.selected="{Binding IsLibraryPage}"
-                  Command="{Binding SetPageCommand}" CommandParameter="{x:Static vm:HubPage.Library}"
-                  ToolTip.Tip="Setup library: every setup you drove, at every track" />
-        </StackPanel>
-      </Border>
+  <!-- The track hub: every track on the left with the setups under them, the open track's pages or the setups' on the right -->
+  <Grid ColumnDefinitions="272,*" ColumnSpacing="16">
+    <Grid RowDefinitions="*,Auto" RowSpacing="12">
+      <views:HubTracksPanel />
+      <views:HubSetupsCard Grid.Row="1" />
     </Grid>
 
-    <TextBlock DockPanel.Dock="Bottom" Classes="body" Text="{Binding Status}" Margin="0,10,0,0" TextWrapping="Wrap"
-               IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+    <DockPanel Grid.Column="1">
+      <views:HubTrackHeader DockPanel.Dock="Top" IsVisible="{Binding IsTrackGroup}" />
+      <controls:PageHeader DockPanel.Dock="Top" Classes="large" IsVisible="{Binding IsSetupsGroup}" Eyebrow="SETUPS" Title="{Binding SetupsTitle}" Help="{Binding SetupsHelp}" />
 
-    <Panel>
-      <!-- SESSIONS -->
-      <DockPanel Margin="0,16,0,0" IsVisible="{Binding IsSessionsPage}">
-        <controls:PageHeader DockPanel.Dock="Top" Title="Sessions at this track" Eyebrow="{Binding Header}" Margin="0,0,8,12"
-                             Help="Save a session to keep what it taught the strategy and energy planners: its clean laps, tyre wear and fuel, its pit stops, its part of the ERS car model, its typical and fastest laps, and the setups it ran. A saved session stays in the plans after its recording is deleted, so recordings can be cleared out without losing progress. Saving the same recording again updates it. Each session counts for a race length: the game scales tyre wear and fuel to it, so the plans take those figures from the sessions run at the length planned for." />
+      <Border DockPanel.Dock="Top" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1" Margin="0,6,0,12">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Orientation="Horizontal" IsVisible="{Binding IsTrackGroup}">
+            <Button Classes="tab" Theme="{StaticResource UnderlineTab}" Content="SESSIONS" Classes.selected="{Binding IsSessionsPage}"
+                    Command="{Binding SetPageCommand}" CommandParameter="{x:Static vm:HubPage.Sessions}"
+                    ToolTip.Tip="What is saved at this track, what isn't yet, and the recordings that can go" />
+            <Button Classes="tab" Theme="{StaticResource UnderlineTab}" Content="STRATEGY" Classes.selected="{Binding IsStrategyPage}"
+                    Command="{Binding SetPageCommand}" CommandParameter="{x:Static vm:HubPage.Strategy}"
+                    ToolTip.Tip="The track's compounds and race plans, by race length" />
+            <Button Classes="tab" Theme="{StaticResource UnderlineTab}" Content="FUEL" Classes.selected="{Binding IsFuelPage}"
+                    Command="{Binding SetPageCommand}" CommandParameter="{x:Static vm:HubPage.Fuel}"
+                    ToolTip.Tip="Fuel burn by kind of lap (race, race sim, qualifying, quali sim), and the fuel for the race and for a qualifying run" />
+            <Button Classes="tab" Theme="{StaticResource UnderlineTab}" Content="ENERGY" Classes.selected="{Binding IsEnergyPage}"
+                    Command="{Binding SetPageCommand}" CommandParameter="{x:Static vm:HubPage.Energy}"
+                    ToolTip.Tip="The track's ERS plan: a deploy mode per zone, for the race and for qualifying" />
+            <Button Classes="tab" Theme="{StaticResource UnderlineTab}" Content="DATA GUIDE" Classes.selected="{Binding IsGuidePage}"
+                    Command="{Binding SetPageCommand}" CommandParameter="{x:Static vm:HubPage.Guide}"
+                    ToolTip.Tip="What the strategy and energy plans know at this track, and every run still to drive to measure the rest" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" IsVisible="{Binding IsSetupsGroup}">
+            <Button Classes="tab" Theme="{StaticResource UnderlineTab}" Content="TUNE" Classes.selected="{Binding IsTunePage}"
+                    Command="{Binding SetPageCommand}" CommandParameter="{x:Static vm:HubPage.Tune}"
+                    ToolTip.Tip="Change a setup by what the car should do, and test the change on your own laps" />
+            <Button Classes="tab" Theme="{StaticResource UnderlineTab}" Content="LIBRARY" Classes.selected="{Binding IsLibraryPage}"
+                    Command="{Binding SetPageCommand}" CommandParameter="{x:Static vm:HubPage.Library}"
+                    ToolTip.Tip="Setup library: every setup you drove, at every track" />
+          </StackPanel>
+          <controls:HelpTip Grid.Column="1" Text="{Binding PageHelp}" Width="20" Height="20" Margin="0,0,4,0" VerticalAlignment="Center" />
+        </Grid>
+      </Border>
 
-        <TextBlock DockPanel.Dock="Top" Classes="body" Text="{Binding Summary}" TextWrapping="Wrap" Margin="0,0,8,12" />
+      <TextBlock DockPanel.Dock="Bottom" Classes="body" Text="{Binding Status}" Margin="0,10,0,0" TextWrapping="Wrap"
+                 IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
 
-        <Panel>
-        <!-- What a save changes: shown in place of the list before anything is saved -->
-        <Border Classes="panel" Padding="18" Margin="0,0,8,0" IsVisible="{Binding IsPreviewing}">
-          <DockPanel>
-            <StackPanel DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,12">
-              <TextBlock Classes="label strong" Text="{Binding PreviewTitle}" />
-              <TextBlock Classes="body" FontSize="13" Text="{Binding PreviewNote}" TextWrapping="Wrap" />
-            </StackPanel>
-            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right" Margin="0,12,0,0">
-              <Button Theme="{StaticResource SecondaryButton}" Content="CANCEL" Command="{Binding CancelPreviewCommand}" />
-              <Button Theme="{StaticResource PrimaryButton}" Content="CONFIRM SAVE" Command="{Binding ConfirmSaveCommand}" />
-            </StackPanel>
-            <Grid DockPanel.Dock="Top" ColumnDefinitions="110,*,220,220" ColumnSpacing="12" Margin="0,0,16,6">
-              <TextBlock Grid.Column="2" Classes="label" Text="HUB NOW" HorizontalAlignment="Right" />
-              <TextBlock Grid.Column="3" Classes="label" Text="AFTER SAVING" HorizontalAlignment="Right" />
-            </Grid>
-            <ScrollViewer>
-            <ItemsControl ItemsSource="{Binding Preview}" Margin="0,0,16,0">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:HubCompareRow">
-                  <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,1,0,0" Padding="0,6">
-                    <Grid ColumnDefinitions="110,*,220,220" ColumnSpacing="12">
-                      <TextBlock Classes="label" Text="{Binding Group}" VerticalAlignment="Center" />
-                      <TextBlock Grid.Column="1" Classes="label strong" Text="{Binding Label}" VerticalAlignment="Center" />
-                      <TextBlock Grid.Column="2" Classes="mono" Text="{Binding Before}" Foreground="{StaticResource TextMidBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                      <TextBlock Grid.Column="3" Classes="mono" FontWeight="Bold" Text="{Binding After}" Foreground="{Binding AfterBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                    </Grid>
-                  </Border>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-            </ScrollViewer>
-          </DockPanel>
-        </Border>
-
-        <Border Classes="panel" Padding="8" Margin="0,0,8,0" IsVisible="{Binding !IsPreviewing}">
-          <DockPanel>
-            <!-- Toolbar above the list it acts on: pick on the left, act on what is ticked on the right (save last) -->
-            <Border DockPanel.Dock="Top" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1" Padding="8,6,8,12" Margin="0,0,0,8">
-              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Button Theme="{StaticResource SecondaryButton}" Content="TICK UNSAVED" Command="{Binding TickUnsavedCommand}"
-                          ToolTip.Tip="Tick the recordings not saved yet, and those changed since they were saved" />
-                  <Button Theme="{StaticResource SecondaryButton}" Content="TICK SAVED RECORDINGS" Command="{Binding TickSavedCommand}"
-                          ToolTip.Tip="Tick the recordings that are saved to the hub as they are: the ones that can be deleted" />
-                </StackPanel>
-                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
-                  <Button Theme="{StaticResource SecondaryButton}" Content="{Binding DeleteText}" Command="{Binding DeleteRecordingsCommand}"
-                          ToolTip.Tip="{Binding DeleteTip}" />
-                  <Button Theme="{StaticResource SecondaryButton}" Content="{Binding RemoveText}" Command="{Binding RemoveCommand}"
-                          ToolTip.Tip="{Binding RemoveTip}" />
-                  <Button Theme="{StaticResource PrimaryButton}" Content="{Binding SaveText}" Command="{Binding SaveCommand}"
-                          ToolTip.Tip="Save the ticked recordings to the hub as they are now (a saved one is updated). You see what changes first." />
-                </StackPanel>
-              </Grid>
-            </Border>
-
-            <Grid DockPanel.Dock="Top" ColumnDefinitions="32,*,210,230,200" ColumnSpacing="12" Margin="12,4,12,8">
-              <TextBlock Grid.Column="1" Classes="label" Text="SESSION" />
-              <TextBlock Grid.Column="2" Classes="label" Text="SESSION TYPE" Background="Transparent"
-                         ToolTip.Tip="What kind of session each one was, read from the game. Correct it here if the game sent none or the wrong one." />
-              <TextBlock Grid.Column="3" Classes="label" Text="IN THE HUB" />
-              <TextBlock Grid.Column="4" Classes="label" Text="FOR RACE LENGTH" Background="Transparent"
-                         ToolTip.Tip="The race length each session's tyre wear and fuel count for. A race reads it from the game; practice and qualifying take the race of their weekend." />
-            </Grid>
-
-            <Panel>
-              <TextBlock Classes="body" Margin="12" TextWrapping="Wrap" IsVisible="{Binding !HasSessions}"
-                         Text="No sessions at this track yet. Record one: what it teaches the plans can be saved here, and its recording deleted afterwards." />
-              <ScrollViewer>
-                <ItemsControl ItemsSource="{Binding Sessions}">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:HubSessionRowViewModel">
-                      <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1" Padding="12,8">
-                        <Grid ColumnDefinitions="32,*,210,230,200" ColumnSpacing="12">
-                          <CheckBox IsChecked="{Binding IsChecked}" VerticalAlignment="Center" />
-                          <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                            <TextBlock Classes="row" Text="{Binding When}" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Classes="mono" FontSize="13" Text="{Binding Detail}" Foreground="{StaticResource TextMidBrush}" TextTrimming="CharacterEllipsis" />
-                          </StackPanel>
-                          <ComboBox Grid.Column="2" ItemsSource="{x:Static vm:HubSessionRowViewModel.TypeOptions}" SelectedItem="{Binding Type}"
-                                    IsEnabled="{Binding CanChangeType}" HorizontalAlignment="Stretch" VerticalAlignment="Center"
-                                    ToolTip.Tip="{Binding TypeTip}" />
-                          <ContentControl Grid.Column="3" Content="{Binding Status}" HorizontalAlignment="Left" VerticalAlignment="Center"
-                                          Background="Transparent" ToolTip.Tip="{Binding StatusTip}" />
-                          <ComboBox Grid.Column="4" ItemsSource="{x:Static vm:HubSessionRowViewModel.LengthOptions}" SelectedItem="{Binding Length}"
-                                    HorizontalAlignment="Stretch" VerticalAlignment="Center"
-                                    ToolTip.Tip="{Binding LengthTip}" />
-                        </Grid>
-                      </Border>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-              </ScrollViewer>
-            </Panel>
-          </DockPanel>
-        </Border>
-        </Panel>
-      </DockPanel>
-
-      <!-- STRATEGY -->
-      <ScrollViewer Margin="0,16,0,0" IsVisible="{Binding IsStrategyPage}">
-        <StackPanel Spacing="12" Margin="0,0,8,0">
-          <controls:PageHeader Title="Race plans" Eyebrow="{Binding Header}"
-                               Help="The track's compound library and race plans from the sessions saved to the hub and every recording here not saved to it. Pick the race length to plan for: wear, degradation, cliff and fuel come from the sessions run at it." />
+      <Panel>
+        <views:HubSessionsPanel IsVisible="{Binding IsSessionsPage}" />
+        <ScrollViewer IsVisible="{Binding IsStrategyPage}">
           <views:RacePlansPanel DataContext="{Binding Plans}" />
-        </StackPanel>
-      </ScrollViewer>
-
-      <!-- FUEL -->
-      <ScrollViewer Margin="0,16,0,0" IsVisible="{Binding IsFuelPage}">
-        <StackPanel Spacing="12" Margin="0,0,8,0">
-          <controls:PageHeader Title="Race and qualifying fuel" Eyebrow="{Binding Header}"
-                               Help="What each kind of lap burns at this track, from the sessions saved to the hub and every recording here not saved to it. Each run is read as a race, a qualifying run, or in practice a race simulation or a qualifying simulation, so the race fuel comes from laps at race pace and the qualifying fuel from push laps. Pick the race length: the game scales fuel burn to it." />
+        </ScrollViewer>
+        <ScrollViewer IsVisible="{Binding IsFuelPage}">
           <views:FuelPanel DataContext="{Binding Fuel}" />
-        </StackPanel>
-      </ScrollViewer>
-
-      <!-- ENERGY -->
-      <ScrollViewer Margin="0,16,0,0" IsVisible="{Binding IsEnergyPage}">
-        <StackPanel Spacing="12" Margin="0,0,8,0">
-          <controls:PageHeader Title="ERS plan" Eyebrow="{Binding Header}"
-                               Help="The ERS plan of the track: race plans on the typical laps of every session here (saved and unsaved) averaged, qualifying plans on the fastest of their laps, simulated on the car model learned from all of them." />
-          <TextBlock Classes="body" FontSize="13" Text="{Binding EnergyNote}" TextWrapping="Wrap" />
-          <Border Classes="panel" Padding="18" DataContext="{Binding EnergyPlan}" x:DataType="vm:EnergyPlanViewModel">
-            <StackPanel Spacing="14">
-              <Border Classes="segmented" HorizontalAlignment="Left" IsVisible="{Binding CanPlan}">
-                <StackPanel Orientation="Horizontal">
-                  <Button Theme="{StaticResource ModeToggle}" Content="RACE" Classes.selected="{Binding IsRace}"
-                          Command="{Binding SetKindCommand}" CommandParameter="{x:Static energy:PlanKind.Race}"
-                          ToolTip.Tip="A lap that deploys exactly what it harvests, so every race lap can run it" />
-                  <Button Theme="{StaticResource ModeToggle}" Content="QUALIFYING" Classes.selected="{Binding IsQualifying}"
-                          Command="{Binding SetKindCommand}" CommandParameter="{x:Static energy:PlanKind.Qualifying}"
-                          ToolTip.Tip="One push lap from a full battery" />
-                </StackPanel>
-              </Border>
-              <TextBlock Classes="body" Text="{Binding Note}" TextWrapping="Wrap" Foreground="{StaticResource SlowerBrush}"
-                         IsVisible="{Binding Note, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-              <TextBlock Classes="muted" Text="Planning…" IsVisible="{Binding IsBusy}" />
-              <TextBlock Classes="body" FontSize="13" Text="{Binding Basis}" TextWrapping="Wrap" Foreground="{StaticResource TextHiBrush}"
-                         IsVisible="{Binding Basis, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-
-              <!-- Energy use map (the plan's deploy mode along the racing line, the battery at each switch) beside the plan's figures -->
-              <Grid ColumnDefinitions="*,340" ColumnSpacing="16" MinHeight="420" IsVisible="{Binding HasPlan}">
-                <Border Background="{StaticResource CardBrush}" CornerRadius="{StaticResource ControlRadius}" ClipToBounds="True">
-                  <Panel>
-                    <controls:TrackMapControl Outline="{Binding $parent[views:HubView].((vm:HubViewModel)DataContext).Outline, FallbackValue={x:Null}}"
-                                              ActiveLap="{Binding MapLine}" ColorByInputs="True" Coloring="DeployMode" BatteryAtModeChanges="True"
-                                              IsVisible="{Binding HasMap}" />
-                    <StackPanel Margin="16,14" HorizontalAlignment="Left" VerticalAlignment="Top" Spacing="2" IsHitTestVisible="False">
-                      <TextBlock Classes="label strong" Text="ENERGY USE MAP" />
-                      <TextBlock Classes="label" Text="{Binding MapTitle}" />
-                    </StackPanel>
-                    <TextBlock Classes="body" FontSize="13" Margin="16,0" MaxWidth="420" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
-                               IsVisible="{Binding !HasMap}"
-                               Text="No racing line kept for this track yet. Record a session here, or save one to the hub again, and the plan is drawn on the track." />
-                    <ItemsControl ItemsSource="{Binding $parent[views:HubView].((vm:HubViewModel)DataContext).MapLegend, FallbackValue={x:Null}}"
-                                  Margin="16,14" HorizontalAlignment="Right" VerticalAlignment="Bottom" IsHitTestVisible="False" IsVisible="{Binding HasMap}">
-                      <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                          <StackPanel Spacing="8" />
-                        </ItemsPanelTemplate>
-                      </ItemsControl.ItemsPanel>
-                      <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="vm:LegendEntry">
-                          <StackPanel Orientation="Horizontal" Spacing="8">
-                            <Border Width="24" Height="{Binding Thickness}" CornerRadius="{StaticResource MarkRadius}" Background="{Binding Swatch}" VerticalAlignment="Center" />
-                            <TextBlock Classes="label strong" Text="{Binding Label}" VerticalAlignment="Center" />
-                          </StackPanel>
-                        </DataTemplate>
-                      </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                  </Panel>
-                </Border>
-
-                <StackPanel Grid.Column="1" Spacing="14">
-                  <StackPanel Spacing="2">
-                    <TextBlock Classes="section" Text="Predicted lap" />
-                    <StackPanel Orientation="Horizontal" Spacing="10">
-                      <TextBlock Classes="data-l" Text="{Binding Predicted}" />
-                      <TextBlock Classes="data-s" Text="{Binding Gain}" Foreground="{StaticResource FasterBrush}" VerticalAlignment="Bottom" Margin="0,0,0,6" />
-                    </StackPanel>
-                  </StackPanel>
-                  <StackPanel Spacing="2">
-                    <TextBlock Classes="label" Text="{Binding UnitLabel, StringFormat='BATTERY AT THE LINE · {0}'}" />
-                    <TextBlock Classes="data-m" Text="{Binding Battery}" />
-                    <TextBlock Classes="body" FontSize="13" Text="{Binding BatteryNote}" TextWrapping="Wrap" />
-                  </StackPanel>
-                  <StackPanel Spacing="2">
-                    <TextBlock Classes="label" Text="{Binding UnitLabel, StringFormat='HARVEST / DEPLOY PER LAP · {0}'}" />
-                    <TextBlock Classes="data-m" Text="{Binding Energy}" />
-                    <TextBlock Classes="body" FontSize="13" Text="{Binding EnergyNote}" TextWrapping="Wrap" />
-                  </StackPanel>
-                  <StackPanel Spacing="4">
-                    <TextBlock Classes="label" Text="CONFIDENCE" />
-                    <ContentControl Content="{Binding Confidence}" HorizontalAlignment="Left" />
-                    <TextBlock Classes="body" FontSize="13" Text="{Binding ConfidenceNote}" TextWrapping="Wrap" />
-                  </StackPanel>
-                </StackPanel>
-              </Grid>
-
-              <StackPanel Spacing="4" IsVisible="{Binding HasPlan}">
-                <StackPanel Spacing="2" Margin="0,6,0,8">
-                  <TextBlock Classes="section" Text="Deploy mode per zone" />
-                  <TextBlock Classes="body" FontSize="13" Text="Simulated on the car model." />
-                </StackPanel>
-                <Grid ColumnDefinitions="52,120,*,140,80" ColumnSpacing="12" Margin="10,0">
-                  <TextBlock Classes="label" Text="ZONE" />
-                  <TextBlock Grid.Column="1" Classes="label" Text="LAP DISTANCE" />
-                  <TextBlock Grid.Column="2" Classes="label" Text="PLAN" />
-                  <TextBlock Grid.Column="3" Classes="label" Text="{Binding UnitLabel, StringFormat='BATTERY · {0}'}" HorizontalAlignment="Right" />
-                  <TextBlock Grid.Column="4" Classes="label" Text="Δ TIME · S" HorizontalAlignment="Right" />
-                </Grid>
-                <ItemsControl ItemsSource="{Binding Zones}">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:ZoneRowViewModel">
-                      <Border Background="{StaticResource CardBrush}" CornerRadius="{StaticResource ControlRadius}" Padding="0,8" Margin="0,0,0,4">
-                        <Grid ColumnDefinitions="52,120,*,140,80" ColumnSpacing="12" Margin="10,0">
-                          <TextBlock Classes="h2" FontSize="15" Text="{Binding Number}" VerticalAlignment="Center" />
-                          <TextBlock Grid.Column="1" Classes="mono" Text="{Binding Range}" VerticalAlignment="Center" />
-                          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                            <ItemsControl ItemsSource="{Binding Plan}" VerticalAlignment="Center">
-                              <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                  <StackPanel Orientation="Horizontal" Spacing="4" />
-                                </ItemsPanelTemplate>
-                              </ItemsControl.ItemsPanel>
-                              <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:ModeShare">
-                                  <Border Width="24" Height="22" CornerRadius="{StaticResource ControlRadius}" Background="{Binding Fill}" ToolTip.Tip="{Binding Name}">
-                                    <TextBlock Text="{Binding Letter}" FontFamily="{StaticResource DataFont}" FontSize="13" FontWeight="ExtraBold"
-                                               Foreground="{Binding Foreground}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                  </Border>
-                                </DataTemplate>
-                              </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                            <TextBlock Classes="body" FontSize="13" Text="{Binding Description}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                          </StackPanel>
-                          <TextBlock Grid.Column="3" Classes="mono" Text="{Binding Battery}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                          <TextBlock Grid.Column="4" Classes="data-s" FontSize="16" Text="{Binding Gain}" Foreground="{Binding GainBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                        </Grid>
-                      </Border>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-              </StackPanel>
-            </StackPanel>
-          </Border>
-        </StackPanel>
-      </ScrollViewer>
-
-      <!-- DATA GUIDE: both guides of the track, one score over them, and a checklist of what is left by session -->
-      <ScrollViewer Margin="0,16,0,0" IsVisible="{Binding IsGuidePage}">
-        <StackPanel Spacing="16" Margin="0,0,8,0">
-          <controls:PageHeader Title="What the plans still need" Eyebrow="{Binding Header}"
-                               Help="Everything the race plans and the ERS plans rest on at this track, measured from the sessions saved to the hub and every recording here not saved to it, and the runs still to drive to measure the rest. Save the sessions that filled it in: what they measured stays after their recordings are deleted." />
-
-          <TextBlock Classes="body" Text="Reading every session at this track…" IsVisible="{Binding GuideLoading}" />
-
-          <Border Classes="panel" Padding="16" IsVisible="{Binding !GuideLoading}">
-            <StackPanel Spacing="12">
-              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
-                <TextBlock Classes="label strong" FontSize="14" Text="{Binding GuideScore}" VerticalAlignment="Center" />
-                <ProgressBar Grid.Column="1" Classes="bar" Minimum="0" Maximum="1" Value="{Binding GuideProgress}" Foreground="{StaticResource FasterBrush}"
-                             MaxWidth="420" HorizontalAlignment="Left" MinWidth="240" VerticalAlignment="Center" />
-              </Grid>
-              <TextBlock Classes="body" Text="{Binding GuideSummary}" TextWrapping="Wrap" />
-
-              <!-- What is left: one line per item, by the session to drive it in -->
-              <ItemsControl ItemsSource="{Binding Todo}" IsVisible="{Binding HasTodo}">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:HubTodoRow">
-                    <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,1,0,0" Padding="0,10" Background="Transparent" ToolTip.Tip="{Binding Tip}">
-                      <Grid ColumnDefinitions="120,140,240,*,Auto" ColumnSpacing="14">
-                        <Border Classes="pill" BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="1" HorizontalAlignment="Left" VerticalAlignment="Top">
-                          <TextBlock Text="{Binding Session}" FontFamily="{StaticResource DataFont}" FontSize="11" FontWeight="Bold" LetterSpacing="0.6"
-                                     Foreground="{StaticResource TextMidBrush}" />
-                        </Border>
-                        <TextBlock Grid.Column="1" Classes="label" Text="{Binding Guide}" VerticalAlignment="Top" Margin="0,3,0,0" />
-                        <TextBlock Grid.Column="2" Classes="h2" FontSize="14" Text="{Binding Row.Title}" TextWrapping="Wrap" VerticalAlignment="Top" />
-                        <TextBlock Grid.Column="3" Classes="body" FontSize="13" Text="{Binding Item.Do}" TextWrapping="Wrap" VerticalAlignment="Top" />
-                        <Border Grid.Column="4" Height="24" CornerRadius="{StaticResource ControlRadius}" BorderThickness="1" Padding="8,0" VerticalAlignment="Top"
-                                Background="{Binding Row.StateBackground}" BorderBrush="{Binding Row.StateBorder}">
-                          <TextBlock Text="{Binding Row.State}" FontFamily="{StaticResource DataFont}" FontSize="11" FontWeight="Bold" LetterSpacing="0.6"
-                                     Foreground="{Binding Row.StateForeground}" VerticalAlignment="Center" />
-                        </Border>
-                      </Grid>
-                    </Border>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-            </StackPanel>
-          </Border>
-
-          <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
-            <TextBlock Classes="section" Text="Race strategy data guide" VerticalAlignment="Center" />
-            <controls:HelpTip Width="18" Height="18"
-                              Text="What the race plans rest on at this track: each compound's pace and degradation, the fuel effect, the tyre cliff and the pit stop. Each card's tooltip says what is recorded, what to do and why it matters." />
-          </StackPanel>
-          <views:DataGuidePanel DataContext="{Binding StrategyGuide}" />
-
-          <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
-            <TextBlock Classes="section" Text="Energy data guide" VerticalAlignment="Center" />
-            <controls:HelpTip Width="18" Height="18"
-                              Text="What the car model and the ERS plans rest on at this track, measured from every session here, and what to drive in practice and qualifying to measure the rest. Each card's tooltip says what is recorded, what to do and why it matters." />
-          </StackPanel>
-          <views:DataGuidePanel DataContext="{Binding EnergyGuide}" />
-        </StackPanel>
-      </ScrollViewer>
-
-      <!-- TUNE -->
-      <views:TuneView DataContext="{Binding Tune}" IsVisible="{Binding $parent[views:HubView].((vm:HubViewModel)DataContext).IsTunePage, FallbackValue=False}" />
-
-      <!-- LIBRARY -->
-      <views:SetupsView DataContext="{Binding Setups}" IsVisible="{Binding $parent[views:HubView].((vm:HubViewModel)DataContext).IsLibraryPage, FallbackValue=False}" />
-    </Panel>
-  </DockPanel>
+        </ScrollViewer>
+        <ScrollViewer IsVisible="{Binding IsEnergyPage}">
+          <views:HubEnergyPanel />
+        </ScrollViewer>
+        <ScrollViewer IsVisible="{Binding IsGuidePage}">
+          <views:HubGuidePanel />
+        </ScrollViewer>
+        <Panel IsVisible="{Binding IsTunePage}">
+          <views:TuneView DataContext="{Binding Tune}" />
+        </Panel>
+        <Panel IsVisible="{Binding IsLibraryPage}">
+          <views:SetupsView DataContext="{Binding Setups}" />
+        </Panel>
+      </Panel>
+    </DockPanel>
+  </Grid>
 </UserControl>

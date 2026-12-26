@@ -78,8 +78,8 @@ if (args.Contains("--frames"))
         pictures.Add(picture);
         grid.Children.Add(new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#101216")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#22262E")),
+            Background = new SolidColorBrush(Color.Parse(Palette.PanelHex)),
+            BorderBrush = new SolidColorBrush(Color.Parse(Palette.DividerHex)),
             BorderThickness = new Thickness(1),
             Padding = new Thickness(14),
             Margin = new Thickness(8),
@@ -95,7 +95,7 @@ if (args.Contains("--frames"))
         });
     }
 
-    var frameWindow = new Window { Width = 1240, Height = 470, Background = new SolidColorBrush(Color.Parse("#07080A")), Content = grid };
+    var frameWindow = new Window { Width = 1240, Height = 470, Background = new SolidColorBrush(Color.Parse(Palette.Bg0Hex)), Content = grid };
     frameWindow.Show();
     Pump(minMs: 300);
     const int frames = 54; // one 4.5 s loop at 12 frames a second
@@ -197,9 +197,151 @@ void Check(bool ok, string what)
     }
 }
 
+// The shades: Tokens.axaml and its copy for code agree, and are the series' (docs/superpowers/specs/2026-12-26-series-look-design.md).
+void CheckPalette()
+{
+    foreach (var (name, want) in new[]
+             {
+                 ("Bg0", "#07090C"), ("Chrome", "#0C0D10"), ("Panel", "#131316"), ("Card", "#131316"), ("Raised", "#1A1A1E"), ("Selected", "#222228"), ("Divider", "#26262B"),
+                 ("Line", "#32323A"), ("LineStrong", "#4A4A53"), ("TextHi", "#F2F5F7"), ("TextMid", "#C9C9CF"), ("TextLo", "#9A9AA3"), ("Danger", "#FF5A6A"),
+                 ("OnColor", "#07090C"),
+             })
+    {
+        var token = Application.Current!.TryGetResource(name + "Brush", null, out var value) && value is ISolidColorBrush brush
+            ? $"#{brush.Color.R:X2}{brush.Color.G:X2}{brush.Color.B:X2}" : "none";
+        var code = typeof(Palette).GetField(name + "Hex")?.GetValue(null) as string;
+        Check(token == want && (code ?? want) == want && (code is not null || name is "Card" or "OnColor"), $"shade {name}: {token} in the tokens, {code ?? "none"} in code, {want} wanted");
+    }
+}
+
+// The timing tower: as long as it is set, its gaps as coloured text, and its settings on its own line of OVERLAYS only.
+void CheckTower()
+{
+    var tower = overlays.TimingTower;
+    var row = vm.Settings.Overlays.Single(o => o.Kind == OverlayKind.TimingTower);
+    overlays.EditMode = true;
+    var view = new TimingTowerOverlayView { DataContext = tower };
+    var window = new Window { Width = 400, Height = 900, Content = new StackPanel { Children = { view } } };
+    window.Show();
+    (int Ahead, int Behind) before = (row.CarsAhead, row.CarsBehind);
+    Check(before == (3, 2) && !row.WholeField && tower.Rows.Count == 6, $"tower starts with three ahead and two behind: {before}, {tower.Rows.Count} rows");
+
+    row.CarsAhead = 5;
+    row.CarsBehind = 4;
+    Pump(minMs: 100);
+    Check(tower.Rows.Count == 10 && Math.Abs(view.Bounds.Width - 300) < 1 && Math.Abs(view.Bounds.Height - 334) <= 2, $"tower with 5 ahead and 4 behind: {tower.Rows.Count} rows, {view.Bounds.Width:0} x {view.Bounds.Height:0}");
+    Check(overlays.SizeOf(OverlayKind.TimingTower) == new Size(300, 334), $"tower size for the presets: {overlays.SizeOf(OverlayKind.TimingTower)}");
+    var texts = view.GetVisualDescendants().OfType<TextBlock>().ToList();
+    var gaps = tower.Rows.Select(r => texts.SingleOrDefault(t => t.DataContext == r && t.Name == "Gap")).ToList();
+    Check(gaps.All(g => g is { FontWeight: FontWeight.Medium, FontSize: 19 } && g.FindAncestorOfType<Border>() is { Name: "Row" }), "tower gaps are medium weight with nothing filled behind them");
+    Check(gaps.All(g => g is not null && g.DesiredSize.Width <= g.FindAncestorOfType<Grid>()!.ColumnDefinitions[4].ActualWidth), "tower gaps fit their column");
+    TextBlock Gap(string code) => gaps[tower.Rows.IndexOf(tower.Rows.Single(r => r.Code == code))]!;
+    Check(Gap("RUS").Text == "−0.644" && Gap("RUS").Foreground == Palette.Faster, $"car ahead within a second is green text: {Gap("RUS").Text}");
+    Check(Gap("ALO").Text == "+0.812" && Gap("ALO").Foreground == Palette.Slower, $"car behind within a second is amber text: {Gap("ALO").Text}");
+    Check(Gap("GAS").Foreground == Palette.Info, $"a car in the pits is blue text: {Gap("GAS").Text}");
+    Check(texts.Any(t => t.Text == "ALO" && t.Foreground == Palette.SessionBest), "the fastest lap's driver is purple");
+
+    row.WholeField = true;
+    Pump(minMs: 100);
+    Check(tower.Rows.Count == 22 && Math.Abs(view.Bounds.Height - 694) <= 2, $"tower with the whole field: {tower.Rows.Count} rows, {view.Bounds.Height:0} high");
+    var area = new PixelRect(0, 0, 1920, 1040);
+    var size = overlays.SizeOf(OverlayKind.TimingTower);
+    var corner = OverlayManager.PresetPosition(area, 1, 1, size, OverlayPreset.BottomRight);
+    Check(corner.Y >= 0 && corner.Y + size.Height <= area.Bottom && corner.X + size.Width <= area.Right, $"the whole field at the bottom right stays on the screen: {corner}");
+    row.WholeField = false;
+    Check(tower.Rows.Count == 10 && row is { CarsAhead: 5, CarsBehind: 4 }, "the whole field off goes back to 5 and 4");
+
+    settings.Current.TowerAhead = 99;
+    settings.Current.TowerBehind = -4;
+    settings.Save();
+    Check(tower is { CarsAhead: 21, CarsBehind: 0 }, $"numbers out of range in the settings are brought back: {tower.CarsAhead}, {tower.CarsBehind}");
+    (settings.Current.TowerAhead, settings.Current.TowerBehind) = (5, 4);
+    (row.CarsAhead, row.CarsBehind) = before;
+    settings.Save();
+    window.Close();
+
+    var page = new Window { Width = 1300, Height = 1000, Content = new OverlaysView { DataContext = vm.Settings } };
+    page.Show();
+    Pump(minMs: 200);
+    foreach (var label in new[] { "CARS AHEAD", "CARS BEHIND", "WHOLE FIELD" })
+    {
+        var shown = page.GetVisualDescendants().OfType<TextBlock>().Where(t => t.Text == F1Telemetry.Core.Localization.Loc.T(label) && t.IsEffectivelyVisible).ToList();
+        Check(shown is [{ DataContext: OverlaySettingsViewModel { Kind: OverlayKind.TimingTower } }], $"{label} is on the tower's line only");
+    }
+
+    page.Close();
+    vm.Settings.PreviewToggleArea = null; // the closed page can no longer say where its switch is
+    overlays.EditMode = false;
+}
+
+// Every overlay: its width, the size its presets count on, and no text cut off or outside it, with sample data and without any.
+void CheckOverlays()
+{
+    overlays.EditMode = true;
+    var damage = new TrackConditionsOverlayViewModel();
+    damage.LoadPreview();
+    damage.TogglePage();
+    foreach (var (name, view, kind, width) in new (string, Control, OverlayKind?, double)[]
+             {
+                 ("lap timing", new LapTimingOverlayView { DataContext = overlays.LapTiming }, OverlayKind.LapTiming, 500),
+                 ("delta", new DeltaOverlayView { DataContext = overlays.Delta }, OverlayKind.Delta, 280),
+                 ("input trace", new InputTraceOverlayView { DataContext = overlays.Inputs }, OverlayKind.Inputs, 552),
+                 ("radar", new RadarOverlayView { DataContext = overlays.Radar, Width = 240, Height = 240 }, OverlayKind.Radar, 240),
+                 ("conditions", new TrackConditionsOverlayView { DataContext = overlays.TrackConditions }, OverlayKind.TrackConditions, 330),
+                 ("damage page", new TrackConditionsOverlayView { DataContext = damage }, null, 330),
+                 ("sector box", new SectorBoxOverlayView { DataContext = overlays.SectorBox }, OverlayKind.SectorBox, 400),
+                 ("ERS plan", new ErsPlanOverlayView { DataContext = overlays.ErsPlan }, OverlayKind.ErsPlan, 280),
+                 ("timing tower", new TimingTowerOverlayView { DataContext = overlays.TimingTower }, OverlayKind.TimingTower, 300),
+             })
+    {
+        var window = new Window { SizeToContent = SizeToContent.WidthAndHeight, Content = view };
+        window.Show();
+        Pump(minMs: 60);
+        var size = view.Bounds.Size;
+        var preset = kind is { } k ? overlays.SizeOf(k) : new Size(width, size.Height);
+        Check(Math.Abs(size.Width - width) < 1 && Math.Abs(preset.Width - size.Width) < 1 && Math.Abs(preset.Height - size.Height) <= 4,
+            $"{name} is {size.Width:0} x {size.Height:0} ({width} wide wanted, presets count on {preset.Width:0} x {preset.Height:0})");
+        CheckTexts(view, name);
+        if (view.DataContext is TrackConditionsOverlayViewModel { ShowDamage: true } page)
+        {
+            page.Update(page.Damage!.Value with { DrsFault = true, ErsFault = true, EngineBlown = true });
+            Pump(minMs: 40);
+            CheckTexts(view, name + " with three faults");
+        }
+        else if (view.DataContext is TrackConditionsOverlayViewModel strategy)
+        {
+            strategy.Update(new StrategySnapshot("Medium", 9, new WheelValues(18, 38, 15, 16), "FR", 38, 14.2, 18.45, 9.6, 9.8, 1.9,
+                F1Telemetry.Protocol.Packets.PitStatus.None, F1Telemetry.Protocol.Packets.DriverStatus.FlyingLap, true, true));
+            Pump(minMs: 40);
+            CheckTexts(view, name + " with an invalid lap");
+        }
+
+        var vmBase = (OverlayViewModelBase)view.DataContext!;
+        vmBase.Reset();
+        Pump(minMs: 40);
+        CheckTexts(view, name + " without data");
+        vmBase.LoadPreview();
+        window.Close();
+    }
+
+    overlays.EditMode = false;
+}
+
+void CheckTexts(Control view, string name)
+{
+    var cut = view.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible && !string.IsNullOrEmpty(t.Text)).Where(t =>
+    {
+        var left = t.TranslatePoint(default, view)!.Value.X;
+        return (t.TextWrapping == TextWrapping.NoWrap ? t.TextLayout.WidthIncludingTrailingWhitespace : t.TextLayout.Width) > t.Bounds.Width + 1 || left < 0 || left + t.Bounds.Width > view.Bounds.Width;
+    }).Select(t => t.Text).ToList();
+    Check(cut.Count == 0, $"{name}: every text fits{(cut.Count > 0 ? ", but not " + string.Join(", ", cut) : "")}");
+}
+
 // Nothing recorded, one setup from a file: the setups pages must still open.
 void CaptureEmptyHub()
 {
+    Pump(vm.Hub.Tune.LoadAsync());
+    CheckCard("without a setup", "Setups arrive with your first recording.", "", null);
     var setup = new F1Telemetry.Protocol.Packets.CarSetup(24, 18, 100, 25, -3.4f, -1.9f, 0.03f, 0.13f, 32, 10, 5, 15, 22, 49, 99, 56, 50,
         new F1Telemetry.Protocol.Tyres<float>(24.1f, 24.1f, 28.2f, 28.2f), 6, 10);
     Pump(runtime.Store.ImportSetupsAsync([new F1Telemetry.Core.Setups.NewSetup(GameFormat.F1_26, 11, "Monza", "From a friend", "", setup)]));
@@ -208,6 +350,8 @@ void CaptureEmptyHub()
     Pump(vm.InitializeAsync(), 300);
     vm.SelectedTab = MainTab.Setups;
     Pump(vm.Hub.LoadAsync(), 300);
+    Check(vm.Hub.Tracks.Count == 0 && vm.Hub.TrackTitle == "Track hub" && !vm.Hub.HasOpenTrack, "without a recording the list is empty and no track is open");
+    Capture(window, "30-hub-nothing-yet");
     vm.Hub.Page = HubPage.Library;
     Pump(minMs: 500);
     Capture(window, "31-hub-no-recordings");
@@ -417,6 +561,7 @@ vm.Energy.Page = EnergyPage.Session;
 
 void CaptureHub(Window window)
 {
+    SeedOtherTrack();
 // Track hub: Monza's sessions, none saved yet; the preview of saving them; then saved, with the strategy and ERS plans
 // the hub gives.
 vm.SelectedTab = MainTab.Setups;
@@ -471,7 +616,28 @@ foreach (var row in vm.Setups.Rows.Take(2))
 
 vm.Setups.Rows[0].Favourite = true;
 Capture(window, "14-setups");
-CheckHubHeader(window);
+CheckHub(window);
+}
+
+// A race at another track two days before: the hub's list has a second row, with figures of its own.
+void SeedOtherTrack()
+{
+    var start = DateTimeOffset.UtcNow.AddDays(-2);
+    var id = runtime.Store.BeginRecording(new NewRecording($"spa{start.Ticks}", "Race", 10, "Spa", 15, GameFormat.F1_26));
+    runtime.Store.UpdateRecording(id, startTime: start);
+    for (var lap = 1; lap <= 8; lap++)
+    {
+        for (var i = 0; i < 40; i++)
+        {
+            runtime.Store.AppendSample(new TelemetrySample { RecordingId = id, LapNumber = lap, SessionTime = lap * 106 + i * 2.5, LapDistance = i * 175, Speed = 250, FuelInTank = 30 - lap * 2.1f - i * 0.05f });
+        }
+
+        var ms = (uint)(106_000 + lap * 60);
+        runtime.Store.UpsertLap(id, new LapRecord { LapNumber = lap, LapTimeMs = ms, Sector1Ms = ms / 3, Sector2Ms = ms / 3, Sector3Ms = ms - ms / 3 * 2, Compound = lap <= 4 ? "Medium" : "Hard", ActualCompound = lap <= 4 ? "C3" : "C2", StintIndex = lap <= 4 ? 0 : 1 });
+    }
+
+    runtime.Store.EndRecording(id);
+    runtime.Store.UpdateRecording(id, endTime: start.AddMinutes(20));
 }
 
 // Ten time trial laps on a setup, around a lap time: enough for the tuner to judge it.
@@ -516,7 +682,7 @@ void CaptureTune(Window window)
     {
         var scrolls = window.GetVisualDescendants().OfType<TuneView>().First().GetVisualDescendants().OfType<ScrollViewer>()
             .Where(s => s.IsEffectivelyVisible && s.FindAncestorOfType<ComboBox>() is null && s.TemplatedParent is null).ToList();
-        Check(scrolls.Count == 2 && scrolls.All(s => s.Extent.Height <= s.Viewport.Height + 0.5),
+        Check(scrolls.Count == 3 && scrolls.All(s => s.Extent.Height <= s.Viewport.Height + 0.5),
             $"{what} needs no scrolling ({string.Join(", ", scrolls.Select(s => $"{s.Extent.Height:0} of {s.Viewport.Height:0} px"))})");
     }
 
@@ -542,6 +708,7 @@ void CaptureTune(Window window)
     tune.SelectedStart = tune.StartOptions.Single(o => o.Name == "Monza · v1");
     Settle();
     Check(!tune.StartTestCommand.CanExecute(null), "nothing to test while every slider is in the middle");
+    CheckCard("without a test", "Change how the car feels, then test it on your own laps.", "", null);
 
     var slider = window.GetVisualDescendants().OfType<Slider>().First(s => s.IsEffectivelyVisible && s.DataContext == tune.Sliders[0]);
     slider.Focus();
@@ -562,10 +729,12 @@ void CaptureTune(Window window)
     Pump(tune.StartTestCommand.ExecuteAsync(null));
     Settle();
     Check(tune.HasTest && tune.VerdictDetail == $"Drive 8 more on {next}.", $"a new test asks for laps ({tune.VerdictDetail})");
+    CheckCard("at the start of a test", $"Testing {next}", "0 / 8 laps", 0);
     SeedTimeTrial(tune.SelectedTest!.Tested.Setup, 82.1, DateTimeOffset.UtcNow.AddHours(-1));
     Pump(tune.LoadAsync());
     Settle();
     Check(tune.Verdict == "KEEP IT" && tune.Notes.Count == 1, $"half a second is kept, with a word about learning the track ({tune.Verdict}, {tune.Notes.Count} note)");
+    CheckCard("with a verdict", next, "KEEP IT", null);
     Capture(window, "33-tune-result");
     Fits("a result");
     Small("33s-tune-result-small");
@@ -590,6 +759,9 @@ void CaptureTune(Window window)
     Check(tune.Verdict == "NOTHING TO COMPARE YET" && tune.VerdictDetail == "Your laps on the two setups were on different tyres."
           && tune.Notes.Contains("Drive them on Softs in time trial, so they can be compared.") && tune.Notes.Any(n => n.StartsWith("Drive 8 more on ")),
         $"laps on other tyres: why, and what to drive ({tune.VerdictDetail} {string.Join(" ", tune.Notes)})");
+    CheckCard("with the starting setup to drive again or more laps on the tested one", $"Testing {other.Name}", "0 / 8 laps", 0);
+    Pump(vm.Setups.LoadAsync());
+    Check(vm.Hub.Tune.SetupCount == vm.Setups.Rows.Count, $"the card counts the library's setups ({vm.Hub.Tune.SetupCount} of {vm.Setups.Rows.Count})");
     Capture(window, "35-tune-other-tyres");
     Fits("a result with nothing to compare");
     tune.SelectedTest = tune.TestOptions.Single(t => t.Test.Id == kept!.Test.Id);
@@ -626,34 +798,200 @@ void CaptureTune(Window window)
     Settle();
     Check(tune.SeveralMoved, "several sliders at once are pointed out");
     Capture(window, "34-tune-everything");
+    // A setup renamed in the library: the card follows once the typing has stopped, not at every key.
+    tune.SelectedStart = tune.StartOptions.Single(o => o.Entry.Id == kept!.Test.StartSetupId);
+    Settle();
+    var loads = 0;
+    tune.StartOptions.CollectionChanged += (_, e) => loads += e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Reset ? 1 : 0;
+    Pump(vm.Setups.LoadAsync());
+    vm.Setups.SelectedSetup = vm.Setups.Rows.First(r => r.Entry.Id == tune.SelectedTest!.Tested.Id);
+    foreach (var typed in new[] { "Q", "Qu", "Qui", "Quick" })
+    {
+        vm.Setups.EditName = typed;
+        Pump(minMs: 50);
+    }
+
+    Pump(minMs: 1200);
+    Settle();
+    Check(tune.CardTitle.Contains("Quick") && loads == 1, $"a renamed setup reaches the card after {loads} reading ({tune.CardTitle})");
     Check(vm.Setups.Status == "" && tune.Status == "", "no errors on the way");
 }
 
-// The two groups of the hub's top row: one page selected over both, the track picker off on the setups pages, and
-// everything inside a small window.
-void CheckHubHeader(Window window)
+// The hub's frame at the usual and the smallest window: the track list, the tabs, the key facts and the setups card, and no
+// text cut off on any page.
+void CheckHub(Window window)
 {
+    var hub = vm.Hub;
     var view = window.GetVisualDescendants().OfType<HubView>().First();
-    var picker = view.GetVisualDescendants().OfType<ComboBox>().First(c => ReferenceEquals(c.ItemsSource, vm.Hub.Tracks));
-    List<Button> Pages() => [.. view.GetVisualDescendants().OfType<Button>().Where(b => ReferenceEquals(b.Command, vm.Hub.SetPageCommand))];
-    double Right(Visual v) => v.TranslatePoint(new Point(v.Bounds.Width, 0), window)!.Value.X;
-    double Left(Visual v) => v.TranslatePoint(default, window)!.Value.X;
-    (window.Width, window.Height) = (1100, 700);
-    foreach (var page in Enum.GetValues<HubPage>().Where(p => Pages().Any(b => Equals(b.CommandParameter, p))))
+    List<Button> Tabs() => [.. view.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("tab") && b.IsEffectivelyVisible)];
+    List<Button> Rows() => [.. view.GetVisualDescendants().OfType<Button>().Where(b => ReferenceEquals(b.Command, hub.OpenTrackCommand))];
+    foreach (var (width, height) in new[] { (1440, 900), (1100, 700) })
     {
-        vm.Hub.Page = page;
-        Pump(minMs: 200);
-        Check(Pages().Count(b => b.Classes.Contains("selected")) == 1, $"one page is selected on {page}");
-        Check(picker.IsEffectivelyVisible && picker.IsEffectivelyEnabled == (page < HubPage.Tune), $"the track picker is {(page < HubPage.Tune ? "on" : "off")} on {page}");
+        (window.Width, window.Height) = (width, height);
+        foreach (var page in Enum.GetValues<HubPage>())
+        {
+            hub.Page = page;
+            Settle();
+            var where = $"{page} at {width} px";
+            var setups = page is HubPage.Tune or HubPage.Library;
+            Check(hub.Tracks.Count > 1 && Rows().Count == hub.Tracks.Count && hub.Tracks.Count(t => t.IsOpen) == (setups ? 0 : 1),
+                $"{where}: a row per track, {(setups ? "none" : "one")} open");
+            Check(Tabs().Count == (setups ? 2 : 5) && Tabs().Count(t => t.Classes.Contains("selected")) == 1, $"{where}: {Tabs().Count} tabs, one selected");
+            CheckNothingCut(view, where);
+        }
+
+        foreach (var row in Rows())
+        {
+            var thumb = row.GetVisualDescendants().OfType<TrackThumb>().First();
+            var text = row.GetVisualDescendants().OfType<TextBlock>().Max(t => t.TranslatePoint(new Point(t.TextLayout.Width, 0), row)!.Value.X);
+            Check(thumb.Outline is not null && text <= thumb.TranslatePoint(default, row)!.Value.X, $"{((HubTrackRowViewModel)row.DataContext!).Name}'s texts end before its outline at {width} px");
+        }
+
+        var list = view.GetVisualDescendants().OfType<HubTracksPanel>().First().GetVisualDescendants().OfType<ScrollViewer>().First();
+        Check(list.Viewport.Height >= 3 * 66, $"three tracks stay visible at {height} px ({list.Viewport.Height:0} px)");
+        var picture = view.GetVisualDescendants().OfType<HubSetupsCard>().First().GetVisualDescendants().OfType<MiddleLine>().Count(m => m.IsEffectivelyVisible);
+        Check(picture == (height < 760 ? 0 : 4), $"the card shows {picture} sliders at {height} px");
+        hub.Page = HubPage.Sessions;
+        Settle();
+        var table = view.GetVisualDescendants().OfType<HubSessionsPanel>().First().GetVisualDescendants().OfType<ScrollViewer>()
+            .First(v => v.IsEffectivelyVisible && v.TemplatedParent is null);
+        Check(table.Viewport.Height >= 120, $"two sessions stay visible at {height} px ({table.Viewport.Height:0} px)");
     }
 
-    var pages = Pages();
-    var gaps = pages.Zip(pages.Skip(1)).Min(p => Left(p.Second) - Right(p.First));
-    Check(Right(pages[^1]) <= window.Width - 20 && gaps >= 0 && Right(picker) <= Left(pages[0]),
-        $"the top row fits 1100 px (ends at {Right(pages[^1]):0}, picker {picker.Bounds.Width:0} px)");
+    hub.Page = HubPage.Sessions;
+    Settle();
     Capture(window, "30-hub-small");
     (window.Width, window.Height) = (1440, 900);
-    Pump(minMs: 200);
+    CheckFacts(view);
+
+    // Coming back to the hub: the figures stay while they are read again.
+    var known = Facts();
+    var again = hub.LoadAsync();
+    Pump(again);
+    Check(hub.IsFilling && known.SequenceEqual(Facts()), $"the figures stay on show while the hub reads them again ({string.Join(" | ", Facts())})");
+    Settle();
+    Check(known.SequenceEqual(Facts()), "and are the same afterwards");
+
+    // From the library back to the track page last open, at the track clicked.
+    var other = hub.Tracks.First(t => !t.IsOpen);
+    var first = hub.Tracks.First(t => t.IsOpen);
+    hub.Page = HubPage.Fuel;
+    hub.Page = HubPage.Library;
+    hub.OpenTrackCommand.Execute(other);
+    Settle();
+    Check(hub.Page == HubPage.Fuel && other.IsOpen && !first.IsOpen, "a track clicked on LIBRARY opens on the page last open");
+    foreach (var track in hub.Tracks.ToList())
+    {
+        hub.OpenTrackCommand.Execute(track);
+        Settle();
+        Check(track.Info.Sessions == hub.Sessions.Count, $"{track.Name}: {track.Info.Sessions} sessions in its row, {hub.Sessions.Count} on its page");
+    }
+
+    // Two tracks opened at once: only the second one's figures are left.
+    hub.OpenTrackCommand.Execute(other);
+    hub.OpenTrackCommand.Execute(first);
+    hub.OpenTrackCommand.Execute(other);
+    Settle();
+    var quick = Facts();
+    hub.OpenTrackCommand.Execute(first);
+    Settle();
+    var firstFacts = Facts();
+    hub.OpenTrackCommand.Execute(other);
+    Settle();
+    Check(quick.SequenceEqual(Facts()) && !quick.SequenceEqual(firstFacts), $"tracks opened quickly leave no other track's figures ({string.Join(" | ", quick)})");
+    hub.OpenTrackCommand.Execute(first);
+    hub.Page = HubPage.Sessions;
+    Settle();
+
+    List<string> Facts() => [.. hub.Facts.All.Select(f => f.Value + " " + f.Note)];
+
+    void Settle()
+    {
+        Pump(minMs: 150);
+        for (var i = 0; (hub.Facts.All.Any(f => f.Value == "…") || hub.IsFilling) && i < 200; i++)
+        {
+            Pump(minMs: 50);
+        }
+
+        Pump(minMs: 100);
+    }
+
+    // Each key fact is what its page says, also after an input there was changed.
+    void CheckFacts(HubView shown)
+    {
+        void Same(string when)
+        {
+            var (plans, fuel, ers, facts) = (hub.Plans, hub.Fuel, hub.EnergyPlan, hub.Facts);
+            Check(facts.Plan.Value == plans.Plans[0].Time, $"best race plan {when}: {facts.Plan.Value}, {facts.Plan.Note}");
+            Check(facts.Fuel.Value == fuel.RaceStart && facts.Fuel.Note == $"{fuel.RaceLaps} laps", $"race fuel {when}: {facts.Fuel.Value}, {facts.Fuel.Note}");
+            Check(facts.Ers.Value == ers.Gain && facts.Ers.Value != "—", $"ERS plan {when}: {facts.Ers.Value}, {facts.Ers.Note}");
+            Check(facts.Measured.Note.StartsWith(hub.Todo.Count.ToString()) && hub.GuideScore.StartsWith(facts.Measured.Value.Replace(" / ", " OF ")),
+                $"measured {when}: {facts.Measured.Value}, {facts.Measured.Note}");
+            Check(hub.Tracks.First(t => t.IsOpen).Detail.EndsWith(facts.Measured.Value.Replace(" ", "")), $"and its row says the same: {hub.Tracks.First(t => t.IsOpen).Detail}");
+        }
+
+        hub.Page = HubPage.Guide;
+        Settle();
+        Same("as opened");
+        var (length, laps, before) = (hub.Plans.SelectedRaceLength, hub.Fuel.RaceLaps, hub.Facts.Fuel.Value);
+        hub.Plans.SelectedRaceLength = hub.Plans.RaceLengthOptions.FirstOrDefault(o => o != length) ?? length;
+        hub.Plans.RaceLaps += 4;
+        hub.Fuel.RaceLaps += 5;
+        Pump(minMs: 1500);
+        Same("after a change");
+        Check(before != hub.Facts.Fuel.Value, "and the fuel did change");
+        hub.Plans.SelectedRaceLength = length;
+        hub.Plans.RaceLaps -= 4;
+        hub.Fuel.RaceLaps = laps;
+        Pump(minMs: 1000);
+        var pages = shown.GetVisualDescendants().OfType<Button>().Where(b => b.DataContext is HubFact && b.IsEffectivelyVisible).ToList();
+        Check(pages.Count == 4 && pages.All(b => ReferenceEquals(b.Command, hub.SetPageCommand) && Equals(b.CommandParameter, ((HubFact)b.DataContext!).Page)), "each fact opens its page");
+    }
+}
+
+// The setups card beside the tuner it sums up.
+void CheckCard(string when, string title, string count, int? segments)
+{
+    var tune = vm.Hub.Tune;
+    Check(tune.CardTitle == title && tune.CardCount == count && tune.HasCardProgress == segments is not null && tune.CardSegments == (segments ?? 0),
+        $"the setups card {when}: {tune.CardTitle} | {tune.CardCount} | {(tune.HasCardProgress ? tune.CardSegments : "no bar")}");
+}
+
+// Nothing leaves the view or is cut by what holds it, sideways: down, the pages scroll.
+void CheckNothingCut(Control view, string where)
+{
+    var cut = new List<string>();
+    foreach (var text in view.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible && t.TextTrimming == TextTrimming.None
+                 && !string.IsNullOrWhiteSpace(t.Text ?? t.Inlines?.Text)))
+    {
+        var needed = text.TextWrapping == TextWrapping.NoWrap ? text.TextLayout.WidthIncludingTrailingWhitespace : text.TextLayout.Width;
+        var bad = needed > text.Bounds.Width + 1.5;
+        for (var holder = text.GetVisualParent(); holder is not null && holder != view.GetVisualParent() && !bad; holder = holder.GetVisualParent())
+        {
+            if ((holder.ClipToBounds || holder == view) && holder.Bounds.Width > 0)
+            {
+                var left = text.TranslatePoint(default, holder)!.Value.X;
+                bad = left < -1.5 || left + Math.Min(needed, text.Bounds.Width) > holder.Bounds.Width + 1.5;
+            }
+        }
+
+        if (bad)
+        {
+            cut.Add((text.Text ?? text.Inlines?.Text)!.Trim());
+        }
+    }
+
+    foreach (var box in view.GetVisualDescendants().OfType<TextBox>().Where(b => b.IsEffectivelyVisible && !b.AcceptsReturn && !string.IsNullOrEmpty(b.Text)))
+    {
+        if (box.GetVisualDescendants().OfType<Avalonia.Controls.Presenters.TextPresenter>().FirstOrDefault() is { } typed
+            && box.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault() is { } room
+            && typed.TextLayout.WidthIncludingTrailingWhitespace > room.Bounds.Width + 0.5)
+        {
+            cut.Add($"[{box.Text}]");
+        }
+    }
+
+    Check(cut.Count == 0, $"{where}: every text fits{(cut.Count > 0 ? ", but not " + string.Join(" | ", cut.Distinct().Take(12)) : "")}");
 }
 
 // The lap page beyond its first screen: zoomed, scrolled, on another tab and in a small window; stepping from lap to lap
@@ -800,6 +1138,10 @@ if (lapOnly)
     return;
 }
 
+CheckPalette();
+CheckTower();
+CheckOverlays();
+
 // Overlays in preview state, on the worst-case bright background used in the design's overlay board.
 overlays.LapTiming.LoadPreview();
 overlays.Delta.LoadPreview();
@@ -905,7 +1247,7 @@ foreach (var (kind, compound) in new[]
     {
         row.Children.Add(new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#101216")),
+            Background = new SolidColorBrush(Color.Parse(Palette.PanelHex)),
             Padding = new Thickness(8),
             Child = new GuideIllustration { Kind = kind, Compound = compound, Phase = phase, Width = 240 },
         });
@@ -914,7 +1256,7 @@ foreach (var (kind, compound) in new[]
     film.Children.Add(row);
 }
 
-var filmBoard = new Window { Width = 1080, Height = 780, Background = new SolidColorBrush(Color.Parse("#07080A")), Content = film };
+var filmBoard = new Window { Width = 1080, Height = 780, Background = new SolidColorBrush(Color.Parse(Palette.Bg0Hex)), Content = film };
 filmBoard.Show();
 Capture(filmBoard, "23-guide-animations");
 
@@ -933,7 +1275,7 @@ foreach (var (kind, mode) in new[]
     {
         row.Children.Add(new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#101216")),
+            Background = new SolidColorBrush(Color.Parse(Palette.PanelHex)),
             Padding = new Thickness(8),
             Child = new GuideIllustration { Kind = kind, Mode = mode, Phase = phase, Width = 240 },
         });
@@ -942,7 +1284,7 @@ foreach (var (kind, mode) in new[]
     energyFilm.Children.Add(row);
 }
 
-var energyFilmBoard = new Window { Width = 1080, Height = 1040, Background = new SolidColorBrush(Color.Parse("#07080A")), Content = energyFilm };
+var energyFilmBoard = new Window { Width = 1080, Height = 1040, Background = new SolidColorBrush(Color.Parse(Palette.Bg0Hex)), Content = energyFilm };
 energyFilmBoard.Show();
 Capture(energyFilmBoard, "31-energy-guide-animations");
 
@@ -951,7 +1293,7 @@ overlays.ErsPlan.LoadPreview();
 var ersBoard = new Window
 {
     Width = 360,
-    Height = 160,
+    Height = 166,
     Background = new SolidColorBrush(Color.Parse("#8A929C")),
     Content = new ErsPlanOverlayView { DataContext = overlays.ErsPlan, Margin = new Thickness(24), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top },
 };
@@ -1004,7 +1346,7 @@ var radarBoard = new Window
 {
     Width = 1568,
     Height = 476,
-    Background = new SolidColorBrush(Color.Parse("#101216")),
+    Background = new SolidColorBrush(Color.Parse(Palette.PanelHex)),
     Content = new StackPanel
     {
         Orientation = Avalonia.Layout.Orientation.Horizontal,

@@ -651,7 +651,7 @@ public sealed partial class EnergyViewModel : ObservableObject
         var unit = EnergyText.Unit(Unit);
         var typical = _typical!;
         var series = new List<ChartSeries>();
-        series.Add(new ChartSeries(_pool.Count == 1 ? "Session average" : "Average of the sessions", "#F4F6F9", [.. Enumerable.Range(0, typical.Level.Length).Select(i => i * typical.Step)],
+        series.Add(new ChartSeries(_pool.Count == 1 ? "Session average" : "Average of the sessions", Palette.TextHiHex, [.. Enumerable.Range(0, typical.Level.Length).Select(i => i * typical.Step)],
             [.. typical.Level.Select(j => j * scale)]));
 
         var limits = PooledLaps().Where(e => e.LimitReachedAt is not null).Select(e => e.LimitReachedAt!.Value).ToList();
@@ -660,18 +660,18 @@ public sealed partial class EnergyViewModel : ObservableObject
         if (plan is null)
         {
             return new ChartModel($"Battery ({unit}) over the lap · average of the typical laps · deploy modes under the trace", series,
-                Markers: markers, Timeline: driven.Count > 0 ? [new ChartTimelineRow("YOU", "#C3CAD5", driven, [])] : null);
+                Markers: markers, Timeline: driven.Count > 0 ? [new ChartTimelineRow("YOU", Palette.TextMidHex, driven, [])] : null);
         }
 
         series.Add(new ChartSeries($"{(plan.Kind == PlanKind.Race ? "Race" : "Qualifying")} plan", "#4DB5FF",
             [.. Enumerable.Range(0, plan.Stores.Length).Select(i => (i + 1) * LapProfile.Step)], [.. plan.Stores.Select(j => j * scale)], Line: ChartLine.Dashed));
         return new ChartModel($"Battery ({unit}) over the lap · the session and the plan · your deploy modes and the plan's under the trace", series,
-            Markers: markers, Timeline: [new ChartTimelineRow("YOU", "#C3CAD5", driven, []), new ChartTimelineRow("PLAN", "#4DB5FF", Row(PlanRuns(plan)), [])]);
+            Markers: markers, Timeline: [new ChartTimelineRow("YOU", Palette.TextMidHex, driven, []), new ChartTimelineRow("PLAN", "#4DB5FF", Row(PlanRuns(plan)), [])]);
 
         static List<ChartTimelineSegment> Row(IEnumerable<ModeRun> runs) =>
         [
             .. runs.Select(m => new ChartTimelineSegment(m.From, m.To, DeployModes.Letter(m.Mode), "", "",
-                m.Mode == DeployModes.None ? "#8D97A6" : Palette.DeployModeHex[Math.Clamp(m.Mode, 0, 3)],
+                m.Mode == DeployModes.None ? Palette.TextLoHex : Palette.DeployModeHex[Math.Clamp(m.Mode, 0, 3)],
                 Palette.DeployModeHex[Math.Clamp(m.Mode, 0, 3)])),
         ];
     }

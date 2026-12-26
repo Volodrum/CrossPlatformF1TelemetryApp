@@ -186,6 +186,45 @@ public sealed partial class TuneViewModel : ObservableObject
     [ObservableProperty] public partial string VerdictDetail { get; set; } = "";
     [ObservableProperty] public partial IBrush VerdictBrush { get; set; } = Palette.TextHi;
 
+    /// <summary>What the laps said about the test on show; null until they are read.</summary>
+    private SetupComparison? _comparison;
+
+    // The setups card on the hub: the test that is running, in a line.
+
+    public int SetupCount => StartOptions.Count;
+
+    public string CardTitle => !IsLoaded ? ""
+        : !HasSetups ? "Setups arrive with your first recording."
+        : SelectedTest is not { } test ? "Change how the car feels, then test it on your own laps."
+        : _comparison is { Progress: null } ? test.Name
+        : _comparison is { Progress.OnTested: false } ? $"Drive {SelectedStart?.Name} again"
+        : $"Testing {test.Name}";
+
+    /// <summary>"5 / 8 laps", or the verdict once there is one.</summary>
+    public string CardCount => _comparison switch
+    {
+        null => "",
+        { Progress: { } p } => $"{p.Done} / {p.Needed} laps",
+        _ => Verdict,
+    };
+
+    public IBrush CardCountBrush => HasCardProgress ? Palette.TextHi : VerdictBrush;
+
+    public bool HasCardProgress => _comparison?.Progress is not null;
+
+    /// <summary>Of eight: how far the test is.</summary>
+    public int CardSegments => _comparison?.Progress is { Needed: > 0 } p ? Math.Min(8, p.Done * 8 / p.Needed) : 0;
+
+    private void RaiseCard()
+    {
+        OnPropertyChanged(nameof(SetupCount));
+        OnPropertyChanged(nameof(CardTitle));
+        OnPropertyChanged(nameof(CardCount));
+        OnPropertyChanged(nameof(CardCountBrush));
+        OnPropertyChanged(nameof(HasCardProgress));
+        OnPropertyChanged(nameof(CardSegments));
+    }
+
     public bool HasSetups => StartOptions.Count > 0;
     public bool IsEmpty => IsLoaded && !HasSetups;
     public bool HasValues => Values.Count > 0;
@@ -210,6 +249,7 @@ public sealed partial class TuneViewModel : ObservableObject
     partial void OnSelectedTestChanged(TuneTestOption? value)
     {
         OnPropertyChanged(nameof(HasTest));
+        RaiseCard();
         if (!_filling)
         {
             if (value is not null)
@@ -258,6 +298,7 @@ public sealed partial class TuneViewModel : ObservableObject
             IsLoaded = true;
             OnPropertyChanged(nameof(IsEmpty));
 
+            RaiseCard();
             RefreshGame();
             ShowStart(SelectedStart is not null && SelectedStart.Entry.Id == kept ? (positions, test) : null);
         }
@@ -551,8 +592,10 @@ public sealed partial class TuneViewModel : ObservableObject
     {
         Result.Clear();
         Notes.Clear();
+        _comparison = null;
         (Verdict, VerdictDetail) = ("", "");
         OnPropertyChanged(nameof(HasResult));
+        RaiseCard();
     }
 
     private void ShowResult(SetupComparison c, string before, string after, int topBefore, int topAfter)
@@ -615,7 +658,9 @@ public sealed partial class TuneViewModel : ObservableObject
             Notes.Add($"The track was {Number(Math.Abs(gap), 0)} °C hotter on {(gap > 0 ? after : before)}.");
         }
 
+        _comparison = c;
         OnPropertyChanged(nameof(HasResult));
+        RaiseCard();
     }
 
     private static string Missing(SetupComparison c, string before, string after) => (c.MoreBefore, c.MoreAfter) switch

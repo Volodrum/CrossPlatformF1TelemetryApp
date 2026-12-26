@@ -138,6 +138,9 @@ public sealed partial class SetupsViewModel(TelemetryRuntime runtime, ILogger<Se
     /// <summary>Set by the view: an open dialog for a setup file; null when cancelled.</summary>
     public Func<Task<string?>>? PickImportFile { get; set; }
 
+    /// <summary>A setup was added, removed or renamed here: whoever else shows the library reads it again.</summary>
+    public event Action? LibraryChanged;
+
     public bool HasSetups => _all.Count > 0;
     public bool HasSelection => SelectedSetup is not null;
     public bool IsComparing => CompareWith?.Row is not null;
@@ -202,6 +205,7 @@ public sealed partial class SetupsViewModel(TelemetryRuntime runtime, ILogger<Se
 
         runtime.Store.UpdateSetup(row.Entry.Id, name: value);
         row.Rename(value);
+        LibraryChanged?.Invoke();
     }
 
     partial void OnEditNotesChanged(string value)
@@ -388,6 +392,7 @@ public sealed partial class SetupsViewModel(TelemetryRuntime runtime, ILogger<Se
             var setups = SetupFile.Read(await File.ReadAllTextAsync(path));
             var result = await runtime.Store.ImportSetupsAsync(setups);
             await LoadAsync();
+            LibraryChanged?.Invoke();
             Status = (result.Added, result.AlreadyThere) switch
             {
                 (0, 0) => $"{Path.GetFileName(path)} has no setups.",
@@ -420,6 +425,7 @@ public sealed partial class SetupsViewModel(TelemetryRuntime runtime, ILogger<Se
         runtime.Store.UpdateSetup(row.Entry.Id, removed: true);
         Status = $"Removed {row.Name}. Importing a file that has it brings it back.";
         await LoadAsync();
+        LibraryChanged?.Invoke();
     }
 
     private static string Count(int setups) => setups == 1 ? "1 setup" : $"{setups} setups";

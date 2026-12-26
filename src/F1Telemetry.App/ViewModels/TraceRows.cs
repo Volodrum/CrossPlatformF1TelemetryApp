@@ -112,7 +112,7 @@ public sealed partial class TraceRow : ObservableObject
 /// <summary>The rows of the lap page's chart tabs.</summary>
 public static class TraceCatalog
 {
-    private const string White = "#F4F6F9", Green = "#2EE88F", Red = "#FF5A4F", Blue = "#4DB5FF", Amber = "#FFC23D", Purple = "#C77DFF";
+    private const string White = Palette.TextHiHex, Green = "#2EE88F", Red = Palette.DangerHex, Blue = "#4DB5FF", Amber = "#FFC23D", Purple = "#C77DFF";
     private const double GroupHeight = 110;
 
     /// <summary>The x range of every row: lap A's own start and end.</summary>
@@ -202,7 +202,7 @@ public static class TraceCatalog
             var trace = new LapTrace(lap);
             double At(double metres) => mode == XAxisMode.LapTime ? trace.TimeAt(metres) : metres;
             _corners = [.. marks.Corners.Select(c => (At(c.Start), At(c.End)))];
-            _sectorEnds = [.. marks.Sectors.Where(s => s.Number < 3).Select(s => new ChartMarker(At(s.End), "#3A404C"))];
+            _sectorEnds = [.. marks.Sectors.Where(s => s.Number < 3).Select(s => new ChartMarker(At(s.End), Palette.LineStrongHex))];
         }
 
         public TraceRow Lap(string name, string unit, double height, string color, Func<TelemetrySample, double> value, string format,

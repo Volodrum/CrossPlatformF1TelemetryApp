@@ -224,7 +224,7 @@ public sealed partial class RacePlansViewModel(TelemetryRuntime runtime, Setting
     public ObservableCollection<GuideRowViewModel> Guide { get; } = [];
 
     /// <summary>The data guide last built (for the hub's guide page); null before one is.</summary>
-    public DataGuide? GuideData { get; private set; }
+    [ObservableProperty] public partial DataGuide? GuideData { get; private set; }
 
     /// <summary>The next run to do, shown large and moving; null when everything is measured.</summary>
     [ObservableProperty] public partial GuideRowViewModel? NextGuide { get; set; }
@@ -460,6 +460,7 @@ public sealed partial class RacePlansViewModel(TelemetryRuntime runtime, Setting
         {
             Problem = $"Could not build the compound library: {ex.Message}";
             HasPlans = false;
+            GuideData = null;
         }
         finally
         {
@@ -504,8 +505,7 @@ public sealed partial class RacePlansViewModel(TelemetryRuntime runtime, Setting
             return own.RaceLength;
         }
 
-        return sessions.Where(s => RaceLengths.IsKnown(s.RaceLength)).GroupBy(s => s.RaceLength)
-            .OrderByDescending(g => g.Count()).ThenByDescending(g => g.Key).Select(g => g.Key).FirstOrDefault();
+        return TrackHub.MostCommonLength(sessions);
     }
 
     private void LoadRaceLengths(CompoundLibrary library, int length)
@@ -701,5 +701,5 @@ public sealed partial class RacePlansViewModel(TelemetryRuntime runtime, Setting
         return new ChartTimelineRow($"#{index + 1}", PlanHex[index], segments, [.. plan.Stops.Select(p => p.InLap + 0.5)]);
     }
 
-    private static string Hex(IBrush brush) => brush is ISolidColorBrush solid ? $"#{solid.Color.R:X2}{solid.Color.G:X2}{solid.Color.B:X2}" : "#F4F6F9";
+    private static string Hex(IBrush brush) => brush is ISolidColorBrush solid ? $"#{solid.Color.R:X2}{solid.Color.G:X2}{solid.Color.B:X2}" : Palette.TextHiHex;
 }

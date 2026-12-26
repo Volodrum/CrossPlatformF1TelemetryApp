@@ -110,6 +110,14 @@ public sealed class AppSettings
     /// <summary>Race gap column of the timing tower.</summary>
     public TowerGapMode TowerGap { get; set; } = TowerGapMode.GapToMe;
 
+    /// <summary>How many cars the timing tower shows ahead of the player and behind (0–21 each).</summary>
+    public int TowerAhead { get; set; } = TimingTower.Ahead;
+
+    public int TowerBehind { get; set; } = TimingTower.Behind;
+
+    /// <summary>Every car on the tower instead; the two numbers are kept for when it is turned off.</summary>
+    public bool TowerWholeField { get; set; }
+
     /// <summary>Jump to the damage page when the car takes new damage (tyre wear is ignored).</summary>
     public bool DamagePopup { get; set; } = true;
 

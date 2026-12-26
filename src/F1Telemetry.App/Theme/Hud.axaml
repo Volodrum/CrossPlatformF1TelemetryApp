@@ -1,55 +1,57 @@
-<!-- Text roles and frames of the overlays over the game, where they differ from the app's pages (see HudTokens.axaml). -->
+<!--
+  The overlays over the game: the app's own colours, fonts and square corners in a compact frame. A 32 px header with a red
+  plate, 1 px lines, numbers in medium weight, status as coloured text.
+-->
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:c="using:F1Telemetry.App.Controls">
-  <Styles.Resources>
-    <ResourceDictionary>
-      <ResourceDictionary.MergedDictionaries>
-        <ResourceInclude Source="avares://F1Telemetry/Theme/HudTokens.axaml" />
-      </ResourceDictionary.MergedDictionaries>
-    </ResourceDictionary>
-  </Styles.Resources>
+  <Style Selector="Border.hud">
+    <Setter Property="Background" Value="{StaticResource ChromeBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
 
-  <Style Selector=":is(UserControl)">
-    <Setter Property="FontFamily" Value="{StaticResource BodyFont}" />
-    <Setter Property="FontSize" Value="15" />
+  <Style Selector="c|HudHeader">
+    <Setter Property="Height" Value="32" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1">
+          <Grid ColumnDefinitions="Auto,*">
+            <c:HudPlate Background="{TemplateBinding PlateBrush}">
+              <TextBlock Text="{TemplateBinding Plate}" Foreground="{TemplateBinding PlateForeground}" c:Caps.On="True"
+                         FontFamily="{StaticResource DisplayFont}" FontSize="17" FontWeight="Bold" LetterSpacing="0.6"
+                         Margin="11,-4,18,-4" VerticalAlignment="Center" />
+            </c:HudPlate>
+            <ContentPresenter Grid.Column="1" Margin="6,0,10,0" Content="{TemplateBinding Content}" VerticalContentAlignment="Center" />
+          </Grid>
+        </Border>
+      </ControlTemplate>
+    </Setter>
   </Style>
-  <Style Selector="TextBlock.label">
-    <Setter Property="c:Caps.On" Value="False" />
-    <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
-    <Setter Property="FontSize" Value="13" />
-    <Setter Property="FontWeight" Value="Bold" />
-    <Setter Property="LetterSpacing" Value="1.8" />
+
+  <!-- The number an overlay is there for. -->
+  <Style Selector="TextBlock.hudnum">
+    <Setter Property="FontFamily" Value="{StaticResource DataFont}" />
+    <Setter Property="FontSize" Value="19" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="LetterSpacing" Value="-0.3" />
+    <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
-  <Style Selector="TextBlock.h2">
-    <Setter Property="c:Caps.On" Value="False" />
+  <!-- Names beside the numbers: a driver, a lap, the weather. -->
+  <Style Selector="TextBlock.hudname">
     <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
     <Setter Property="FontSize" Value="17" />
-    <Setter Property="FontWeight" Value="Bold" />
-    <Setter Property="LetterSpacing" Value="0" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LetterSpacing" Value="0.5" />
+    <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
-  <Style Selector="TextBlock.body">
-    <Setter Property="FontFamily" Value="{StaticResource BodyFont}" />
-    <Setter Property="FontSize" Value="15" />
-  </Style>
-  <Style Selector="TextBlock.unit">
-    <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
-  </Style>
-  <Style Selector="c|CompoundBadge">
-    <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
-  </Style>
-  <Style Selector="Border.hud">
-    <Setter Property="BorderThickness" Value="2" />
-    <Setter Property="CornerRadius" Value="{StaticResource PanelRadius}" />
-  </Style>
-  <Style Selector="Border.divider">
-    <Setter Property="Height" Value="2" />
-  </Style>
-  <Style Selector="Border.pill">
-    <Setter Property="CornerRadius" Value="{StaticResource MarkRadius}" />
-  </Style>
-  <Style Selector="Border.chip">
-    <Setter Property="BorderThickness" Value="2" />
-    <Setter Property="CornerRadius" Value="{StaticResource ChipRadius}" />
+  <Style Selector="TextBlock.hudlabel">
+    <Setter Property="c:Caps.On" Value="True" />
+    <Setter Property="FontFamily" Value="{StaticResource DataFont}" />
+    <Setter Property="FontSize" Value="10.5" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="LetterSpacing" Value="1" />
+    <Setter Property="Foreground" Value="{StaticResource TextLoBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
 </Styles>

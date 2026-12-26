@@ -16,7 +16,7 @@ public sealed class CompoundBadge : Control
     /// <summary>The letter's font: the theme sets the pages' title font, and the overlays their own.</summary>
     public static readonly StyledProperty<FontFamily> FontFamilyProperty = TextElement.FontFamilyProperty.AddOwner<CompoundBadge>();
 
-    private static readonly IBrush Fill = new SolidColorBrush(Color.Parse("#07080A"));
+    private static readonly IBrush Fill = new SolidColorBrush(Color.Parse(Palette.Bg0Hex));
 
     static CompoundBadge()
     {

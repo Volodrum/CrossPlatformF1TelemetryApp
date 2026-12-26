@@ -65,6 +65,10 @@ public enum SetupVerdict
 /// <param name="SpreadSeconds">How far a lap usually lies from its group's median (1.4826 × the median distance).</param>
 public sealed record SetupSide(int Laps, int OtherLaps, int SlowLaps, int InvalidLaps, double? TypicalSeconds, double? SpreadSeconds, WheelValues? WearPerLap);
 
+/// <summary>How far a setup test is: laps that count on the setup driven next, and how many it needs.</summary>
+/// <param name="OnTested">The laps are to be driven on the tested setup, not on the starting one.</param>
+public sealed record SetupTestProgress(bool OnTested, int Done, int Needed);
+
 /// <param name="Difference">Tested minus starting setup, s: negative is faster. Null without laps to compare.</param>
 /// <param name="Margin">How far off <paramref name="Difference"/> may be, s (two standard errors).</param>
 /// <param name="MoreBefore">Laps still to drive on the starting setup, <paramref name="MoreAfter"/> on the tested one.</param>
@@ -83,7 +87,14 @@ public sealed record SetupComparison(
     LapGroup? Where,
     LapGroup? Apart,
     bool LearnedTheTrack,
-    double? TemperatureGap);
+    double? TemperatureGap)
+{
+    /// <summary>The laps still to drive, on the tested setup first; null once there is a verdict.</summary>
+    public SetupTestProgress? Progress =>
+        MoreAfter > 0 ? new SetupTestProgress(true, After.Laps, After.Laps + MoreAfter)
+        : MoreBefore > 0 ? new SetupTestProgress(false, Before.Laps, Before.Laps + MoreBefore)
+        : null;
+}
 
 /// <summary>
 /// Which of two setups the driver is quicker or steadier on, from their own laps. Laps are only compared on the same

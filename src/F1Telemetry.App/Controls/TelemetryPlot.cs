@@ -45,13 +45,13 @@ public sealed class TelemetryPlot : ContentControl
     private const string DataFont = "JetBrains Mono";
     /// <summary>The letters in compound rings and plates; every other label in the plot is in the data font.</summary>
     private const string DisplayFont = "Oswald";
-    private static readonly Color Bg0 = Color.FromHex("#07080A");
-    private static readonly Color Panel = Color.FromHex("#101216");
-    private static readonly Color Divider = Color.FromHex("#22262E");
-    private static readonly Color Line = Color.FromHex("#2C313B");
-    private static readonly Color TextHi = Color.FromHex("#F4F6F9");
-    private static readonly Color TextMid = Color.FromHex("#C3CAD5");
-    private static readonly Color TextLo = Color.FromHex("#8D97A6");
+    private static readonly Color Bg0 = Color.FromHex(ViewModels.Palette.Bg0Hex);
+    private static readonly Color Panel = Color.FromHex(ViewModels.Palette.PanelHex);
+    private static readonly Color Divider = Color.FromHex(ViewModels.Palette.DividerHex);
+    private static readonly Color Line = Color.FromHex(ViewModels.Palette.LineHex);
+    private static readonly Color TextHi = Color.FromHex(ViewModels.Palette.TextHiHex);
+    private static readonly Color TextMid = Color.FromHex(ViewModels.Palette.TextMidHex);
+    private static readonly Color TextLo = Color.FromHex(ViewModels.Palette.TextLoHex);
 
     // The room around the data of a chart that isn't compact: the same for all, so charts above each other line up.
     private const double AxisWidth = 64, RightRoom = 16, AxisHeight = 48, TopRoom = 8;

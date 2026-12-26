@@ -1,0 +1,145 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:F1Telemetry.App.ViewModels"
+             xmlns:controls="using:F1Telemetry.App.Controls"
+             x:Class="F1Telemetry.App.Views.HubSessionsPanel"
+             x:DataType="vm:HubViewModel">
+  <!-- The open track's sessions: what is saved to the hub, what isn't yet, and the recordings that can go -->
+  <UserControl.Styles>
+    <!-- In a small window the two TICK buttons go over the table: the bar under it is full -->
+    <Style Selector="StackPanel.ticks-over">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="DockPanel.narrow StackPanel.ticks-over">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="DockPanel.narrow StackPanel.ticks-in-bar">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="StackPanel.ticks-over > Button">
+      <Setter Property="MinHeight" Value="32" />
+      <Setter Property="Height" Value="32" />
+    </Style>
+    <!-- The state of a session is a word in a row, not the row's headline -->
+    <Style Selector="Border.chip">
+      <Setter Property="Height" Value="24" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
+    </Style>
+    <Style Selector="Border.chip > TextBlock">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="LetterSpacing" Value="0.4" />
+    </Style>
+  </UserControl.Styles>
+  <DockPanel controls:Narrow.Below="960">
+    <TextBlock DockPanel.Dock="Top" Classes="body" FontSize="13" Text="{Binding Summary}" TextWrapping="Wrap" Margin="0,0,0,10" />
+
+    <Panel>
+      <!-- What a save changes: shown in place of the list before anything is saved -->
+      <Border Classes="panel" Padding="18" IsVisible="{Binding IsPreviewing}">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,12">
+            <TextBlock Classes="label strong" Text="{Binding PreviewTitle}" />
+            <TextBlock Classes="body" FontSize="13" Text="{Binding PreviewNote}" TextWrapping="Wrap" />
+          </StackPanel>
+          <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button Theme="{StaticResource SecondaryButton}" Content="CANCEL" Command="{Binding CancelPreviewCommand}" />
+            <Button Theme="{StaticResource PrimaryButton}" Content="CONFIRM SAVE" Command="{Binding ConfirmSaveCommand}" />
+          </StackPanel>
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="90,*,176,176" ColumnSpacing="12" Margin="0,0,16,6">
+            <TextBlock Grid.Column="2" Classes="label" Text="HUB NOW" HorizontalAlignment="Right" />
+            <TextBlock Grid.Column="3" Classes="label" Text="AFTER SAVING" HorizontalAlignment="Right" />
+          </Grid>
+          <ScrollViewer>
+          <ItemsControl ItemsSource="{Binding Preview}" Margin="0,0,16,0">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:HubCompareRow">
+                <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,1,0,0" Padding="0,6">
+                  <Grid ColumnDefinitions="90,*,176,176" ColumnSpacing="12">
+                    <TextBlock Classes="label" Text="{Binding Group}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Classes="label strong" Text="{Binding Label}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="2" Classes="mono" Text="{Binding Before}" Foreground="{StaticResource TextMidBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="3" Classes="mono" FontWeight="Bold" Text="{Binding After}" Foreground="{Binding AfterBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          </ScrollViewer>
+        </DockPanel>
+      </Border>
+
+      <DockPanel IsVisible="{Binding !IsPreviewing}">
+        <!-- What to do with the ticked sessions: pick on the left, act on the right (save last) -->
+        <Border DockPanel.Dock="Bottom" Classes="panel" Padding="14,9" Margin="0,8,0,0" IsVisible="{Binding HasSessions}">
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+            <StackPanel Classes="ticks-in-bar" Orientation="Horizontal" Spacing="8">
+            <Button Theme="{StaticResource SecondaryButton}" Content="TICK UNSAVED" Command="{Binding TickUnsavedCommand}"
+                    ToolTip.Tip="Tick the recordings not saved yet, and those changed since they were saved" />
+            <Button Theme="{StaticResource SecondaryButton}" Content="TICK SAVED" Command="{Binding TickSavedCommand}"
+                    ToolTip.Tip="Tick the recordings that are saved to the hub as they are: the ones that can be deleted" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+              <Button Theme="{StaticResource SecondaryButton}" Content="{Binding DeleteText}" Command="{Binding DeleteRecordingsCommand}"
+                      ToolTip.Tip="{Binding DeleteTip}" />
+              <Button Theme="{StaticResource SecondaryButton}" Content="{Binding RemoveText}" Command="{Binding RemoveCommand}"
+                      ToolTip.Tip="{Binding RemoveTip}" />
+              <Button Theme="{StaticResource PrimaryButton}" Content="{Binding SaveText}" Command="{Binding SaveCommand}"
+                      ToolTip.Tip="Save the ticked recordings to the hub as they are now (a saved one is updated). You see what changes first." />
+            </StackPanel>
+          </Grid>
+        </Border>
+
+        <Border Classes="panel" Padding="0">
+          <DockPanel>
+            <StackPanel DockPanel.Dock="Top" Classes="ticks-over" Orientation="Horizontal" Spacing="8" Margin="14,10,14,0">
+            <Button Theme="{StaticResource SecondaryButton}" Content="TICK UNSAVED" Command="{Binding TickUnsavedCommand}"
+                    ToolTip.Tip="Tick the recordings not saved yet, and those changed since they were saved" />
+            <Button Theme="{StaticResource SecondaryButton}" Content="TICK SAVED" Command="{Binding TickSavedCommand}"
+                    ToolTip.Tip="Tick the recordings that are saved to the hub as they are: the ones that can be deleted" />
+            </StackPanel>
+            <Border DockPanel.Dock="Top" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1" Padding="16,10">
+              <Grid ColumnDefinitions="28,*,200,124,180" ColumnSpacing="12" controls:Narrow.Below="800" controls:Narrow.Columns="28,*,150,112,148">
+                <TextBlock Grid.Column="1" Classes="label" Text="SESSION" />
+                <TextBlock Grid.Column="2" Classes="label" Text="TYPE" Background="Transparent"
+                           ToolTip.Tip="What kind of session each one was, read from the game. Correct it here if the game sent none or the wrong one." />
+                <TextBlock Grid.Column="3" Classes="label" Text="IN THE HUB" />
+                <TextBlock Grid.Column="4" Classes="label" Text="RACE LENGTH" Background="Transparent"
+                           ToolTip.Tip="The race length each session's tyre wear and fuel count for. A race reads it from the game; practice and qualifying take the race of their weekend." />
+              </Grid>
+            </Border>
+
+            <Panel>
+              <TextBlock Classes="body" Margin="12" TextWrapping="Wrap" IsVisible="{Binding !HasSessions}"
+                         Text="No sessions at this track yet. Record one: what it teaches the plans can be saved here, and its recording deleted afterwards." />
+              <ScrollViewer>
+                <ItemsControl ItemsSource="{Binding Sessions}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:HubSessionRowViewModel">
+                      <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1" Padding="16,8">
+                        <Grid ColumnDefinitions="28,*,200,124,180" ColumnSpacing="12" controls:Narrow.Below="800" controls:Narrow.Columns="28,*,150,112,148">
+                          <CheckBox IsChecked="{Binding IsChecked}" VerticalAlignment="Center" />
+                          <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Classes="row" Text="{Binding When}" TextWrapping="Wrap" />
+                            <TextBlock Classes="mono" FontSize="13" Text="{Binding Detail}" Foreground="{StaticResource TextMidBrush}" TextWrapping="Wrap" />
+                          </StackPanel>
+                          <ComboBox Grid.Column="2" ItemsSource="{x:Static vm:HubSessionRowViewModel.TypeOptions}" SelectedItem="{Binding Type}"
+                                    IsEnabled="{Binding CanChangeType}" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                                    ToolTip.Tip="{Binding TypeTip}" />
+                          <ContentControl Grid.Column="3" Content="{Binding Status}" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                          Background="Transparent" ToolTip.Tip="{Binding StatusTip}" />
+                          <ComboBox Grid.Column="4" ItemsSource="{x:Static vm:HubSessionRowViewModel.LengthOptions}" SelectedItem="{Binding Length}"
+                                    HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                                    ToolTip.Tip="{Binding LengthTip}" />
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            </Panel>
+          </DockPanel>
+        </Border>
+      </DockPanel>
+    </Panel>
+  </DockPanel>
+</UserControl>

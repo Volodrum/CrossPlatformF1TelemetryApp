@@ -1,34 +1,34 @@
 <!--
   Design tokens: the building blocks of the GSL F1 26 design system in this app's own black, white and red.
   Red is for bars and fills. As small text on the panel it is only about 4:1, so the words beside it are white.
-  Contrast on Panel: TextHi 17.3:1, TextMid 11.4:1, TextLo 6.3:1 (labels only), status colours >= 6:1.
+  Contrast on Panel: TextHi 16.9:1, TextMid 11.2:1, TextLo 6.6:1 (labels only), status colours >= 6:1.
   Keep in sync with ViewModels/Palette.cs, which exposes the same values to code.
 -->
 <ResourceDictionary xmlns="https://github.com/avaloniaui"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <!-- Surfaces -->
-  <Color x:Key="Bg0Color">#07080A</Color>
+  <Color x:Key="Bg0Color">#07090C</Color>
   <Color x:Key="ChromeColor">#0C0D10</Color>
-  <Color x:Key="PanelColor">#101216</Color>
-  <Color x:Key="CardColor">#121418</Color>
-  <Color x:Key="RaisedColor">#181B21</Color>
-  <Color x:Key="SelectedColor">#1E2129</Color>
-  <Color x:Key="DividerColor">#22262E</Color>
-  <Color x:Key="LineColor">#2C313B</Color>
-  <Color x:Key="LineStrongColor">#3A404C</Color>
+  <Color x:Key="PanelColor">#131316</Color>
+  <Color x:Key="CardColor">#131316</Color>
+  <Color x:Key="RaisedColor">#1A1A1E</Color>
+  <Color x:Key="SelectedColor">#222228</Color>
+  <Color x:Key="DividerColor">#26262B</Color>
+  <Color x:Key="LineColor">#32323A</Color>
+  <Color x:Key="LineStrongColor">#4A4A53</Color>
 
   <!-- Text -->
-  <Color x:Key="TextHiColor">#F4F6F9</Color>
-  <Color x:Key="TextMidColor">#C3CAD5</Color>
-  <Color x:Key="TextLoColor">#8D97A6</Color>
-  <Color x:Key="OnColorColor">#07080A</Color>
+  <Color x:Key="TextHiColor">#F2F5F7</Color>
+  <Color x:Key="TextMidColor">#C9C9CF</Color>
+  <Color x:Key="TextLoColor">#9A9AA3</Color>
+  <Color x:Key="OnColorColor">#07090C</Color>
 
   <!-- Status -->
   <Color x:Key="BrandColor">#E10600</Color>
   <Color x:Key="SessionBestColor">#C77DFF</Color>
   <Color x:Key="FasterColor">#2EE88F</Color>
   <Color x:Key="SlowerColor">#FFC23D</Color>
-  <Color x:Key="DangerColor">#FF5A4F</Color>
+  <Color x:Key="DangerColor">#FF5A6A</Color>
   <!-- Third damage step on the car damage page (between amber and red). -->
   <Color x:Key="OrangeColor">#FF8A3D</Color>
   <Color x:Key="InfoColor">#4DB5FF</Color>
@@ -71,8 +71,8 @@
   <SolidColorBrush x:Key="ErsOvertakeBrush" Color="{StaticResource ErsOvertakeColor}" />
 
   <!-- Type, as on the GSL website: Oswald for the names of things (titles, main buttons), JetBrains Mono for every number and
-       label, Manrope for sentences. IBM Plex Sans backs them up for a glyph they lack. The overlays over the game keep
-       their own fonts and corners: HudTokens.axaml. -->
+       label, Manrope for sentences. IBM Plex Sans backs them up for a glyph they lack. The overlays
+       over the game use the same. -->
   <FontFamily x:Key="DisplayFont">avares://F1Telemetry/Assets/Fonts#Oswald, avares://F1Telemetry/Assets/Fonts#IBM Plex Sans</FontFamily>
   <FontFamily x:Key="DataFont">avares://F1Telemetry/Assets/Fonts#JetBrains Mono</FontFamily>
   <FontFamily x:Key="BodyFont">avares://F1Telemetry/Assets/Fonts#Manrope, avares://F1Telemetry/Assets/Fonts#IBM Plex Sans</FontFamily>

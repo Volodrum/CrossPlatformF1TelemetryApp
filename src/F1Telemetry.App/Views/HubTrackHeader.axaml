@@ -1,0 +1,88 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:F1Telemetry.App.ViewModels"
+             xmlns:controls="using:F1Telemetry.App.Controls"
+             x:Class="F1Telemetry.App.Views.HubTrackHeader"
+             x:DataType="vm:HubViewModel">
+  <!-- The open track: its game, name and shape over faint stripes, and four figures, each opening the page it is from -->
+  <UserControl.Styles>
+    <Style Selector="Button.fact">
+      <Setter Property="Background" Value="{StaticResource PanelBrush}" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="VerticalAlignment" Value="Stretch" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="FocusAdorner" Value="{x:Null}" />
+      <Setter Property="Template">
+        <ControlTemplate TargetType="Button">
+          <Border Name="PART_Root" Background="{TemplateBinding Background}" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,1,1,1" Padding="14,9,8,9">
+            <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="Button.fact:pointerover, Button.fact:focus-visible">
+      <Setter Property="Background" Value="{StaticResource SelectedBrush}" />
+    </Style>
+    <Style Selector="Panel.head">
+      <Setter Property="Height" Value="104" />
+    </Style>
+    <Style Selector="Panel.head TextBlock.h1">
+      <Setter Property="FontSize" Value="56" />
+    </Style>
+    <!-- In a low window the name is enough: the room goes to the page -->
+    <Style Selector="Panel.head.low">
+      <Setter Property="Height" Value="56" />
+    </Style>
+    <Style Selector="Panel.head.low TextBlock.h1">
+      <Setter Property="FontSize" Value="40" />
+    </Style>
+    <Style Selector="Panel.head.low StackPanel.when">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="Panel.head controls|TrackThumb">
+      <Setter Property="Height" Value="72" />
+    </Style>
+    <Style Selector="Panel.head.low controls|TrackThumb">
+      <Setter Property="Height" Value="46" />
+    </Style>
+  </UserControl.Styles>
+  <StackPanel>
+    <Panel Classes="head" ClipToBounds="True" controls:Narrow.LowUnder="760">
+      <controls:Hatch />
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+        <StackPanel Spacing="2">
+          <StackPanel Classes="when" Orientation="Horizontal" Spacing="14" Height="30">
+            <Border Classes="plate" Height="28" IsVisible="{Binding HasOpenTrack}"><TextBlock Text="{Binding Current.Track.Game, FallbackValue=''}" VerticalAlignment="Center" /></Border>
+            <TextBlock Classes="mono" FontSize="13" Foreground="{StaticResource TextMidBrush}" Text="{Binding LastDriven}" VerticalAlignment="Center" />
+          </StackPanel>
+          <TextBlock Classes="h1 lean" Margin="8,-12,16,-12" Text="{Binding TrackTitle}" />
+        </StackPanel>
+        <controls:TrackThumb Grid.Column="1" Width="150" Margin="0,0,14,0" VerticalAlignment="Center" Flat="True" Thickness="2.2"
+                             Stroke="{StaticResource TextHiBrush}" Outline="{Binding Current.Outline, FallbackValue={x:Null}}" />
+      </Grid>
+    </Panel>
+    <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="1,0,0,0" IsVisible="{Binding HasOpenTrack}">
+      <ItemsControl ItemsSource="{Binding Facts.All}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <UniformGrid Rows="1" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:HubFact">
+            <Button Classes="fact" Command="{Binding $parent[UserControl].((vm:HubViewModel)DataContext).SetPageCommand}" CommandParameter="{Binding Page}"
+                    ToolTip.Tip="{Binding Tip}">
+              <StackPanel Spacing="1">
+                <TextBlock Classes="label" Text="{Binding Label}" TextWrapping="Wrap" />
+                <WrapPanel ItemSpacing="10">
+                  <TextBlock FontFamily="{StaticResource DisplayFont}" FontSize="25" FontWeight="SemiBold" Text="{Binding Value}" Margin="0,-5" />
+                  <TextBlock Classes="mono" FontSize="12.5" Foreground="{StaticResource TextMidBrush}" Text="{Binding Note}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,4,0,0" />
+                </WrapPanel>
+              </StackPanel>
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </Border>
+  </StackPanel>
+</UserControl>

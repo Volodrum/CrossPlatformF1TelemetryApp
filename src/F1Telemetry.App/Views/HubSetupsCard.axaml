@@ -1,0 +1,58 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:F1Telemetry.App.ViewModels"
+             xmlns:controls="using:F1Telemetry.App.Controls"
+             x:Class="F1Telemetry.App.Views.HubSetupsCard"
+             x:DataType="vm:HubViewModel">
+  <!-- The setups, which belong to no track: where the tuner's sliders stand, the test that is running, and the two pages -->
+  <UserControl.Styles>
+    <!-- In a low window the slider picture goes, so the track list above keeps at least three rows -->
+    <Style Selector="StackPanel.low">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+  </UserControl.Styles>
+  <Border BorderBrush="{StaticResource BrandBrush}" BorderThickness="1" Background="{StaticResource PanelBrush}">
+    <StackPanel>
+      <Panel Background="{StaticResource BrandBrush}" Height="76" ClipToBounds="True">
+        <controls:Hatch Stroke="#38000000" LineWidth="3" Step="22" Fades="False" />
+        <StackPanel Margin="14,8,0,0">
+          <TextBlock Classes="mono" FontSize="12" FontWeight="Bold" Foreground="White" Text="For every track" />
+          <TextBlock Classes="h1 lean" Margin="5,-6,14,-6" Foreground="White" Text="SETUPS" />
+        </StackPanel>
+      </Panel>
+      <StackPanel DataContext="{Binding Tune}" x:DataType="vm:TuneViewModel" Margin="14,12,14,0" Spacing="10">
+        <StackPanel Spacing="10" controls:Narrow.LowUnder="760">
+          <ItemsControl ItemsSource="{Binding Sliders}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:TuneSliderViewModel">
+                <Grid ColumnDefinitions="*,102" ColumnSpacing="8" Height="24">
+                  <TextBlock Classes="body" FontSize="13" Text="{Binding Name}" TextWrapping="NoWrap" VerticalAlignment="Center" />
+                  <controls:MiddleLine Grid.Column="1" Value="{Binding Position}" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Border Classes="divider" />
+        </StackPanel>
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+          <TextBlock Classes="body" FontSize="13" Foreground="{StaticResource TextHiBrush}" Text="{Binding CardTitle}" />
+          <TextBlock Grid.Column="1" Classes="mono" FontSize="13" FontWeight="Bold" Text="{Binding CardCount}" Foreground="{Binding CardCountBrush}" VerticalAlignment="Center" />
+        </Grid>
+        <controls:SegmentBar Height="7" Margin="1,-2,1,0" Filled="{Binding CardSegments}" IsVisible="{Binding HasCardProgress}" />
+      </StackPanel>
+      <Grid ColumnDefinitions="*,*" ColumnSpacing="8" Margin="14,12,14,14">
+        <Button Theme="{StaticResource ActionButton}" Content="TUNE" Padding="8,0" HorizontalAlignment="Stretch"
+                Command="{Binding SetPageCommand}" CommandParameter="{x:Static vm:HubPage.Tune}"
+                ToolTip.Tip="Change a setup by what the car should do, and test the change on your own laps" />
+        <Button Grid.Column="1" Theme="{StaticResource SecondaryButton}" Padding="6,0" HorizontalAlignment="Stretch" AutomationProperties.Name="Library"
+                Command="{Binding SetPageCommand}" CommandParameter="{x:Static vm:HubPage.Library}"
+                ToolTip.Tip="Setup library: every setup you drove, at every track">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <TextBlock Text="LIBRARY" VerticalAlignment="Center" />
+            <TextBlock Classes="mono" FontSize="12" Text="{Binding Tune.SetupCount}" Foreground="{StaticResource TextMidBrush}" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </Grid>
+    </StackPanel>
+  </Border>
+</UserControl>

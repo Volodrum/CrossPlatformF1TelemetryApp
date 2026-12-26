@@ -1,3 +1,4 @@
+using F1Telemetry.Core.Analytics;
 using F1Telemetry.Core.Energy;
 using F1Telemetry.Core.Models;
 using F1Telemetry.Core.Setups;
@@ -87,11 +88,31 @@ public sealed record TrackSession(RecordingInfo? Recording, HubSession? Saved, i
     public RecordingInfo Info => Saved?.AsRecording() ?? Recording!;
 }
 
+/// <summary>A track with a session saved to the hub or a recording.</summary>
+/// <param name="Sessions">How many sessions it has: a recording and its hub copy are one.</param>
+/// <param name="LastDriven">When the latest of them started.</param>
+public sealed record HubTrack(GameFormat Format, int TrackId, string Name, int Sessions, DateTimeOffset LastDriven);
+
+/// <summary>What is measured at a track and what is left to drive: the race strategy's guide and the energy plan's.</summary>
+public sealed record TrackGuides(DataGuide Strategy, DataGuide Energy)
+{
+    public int Done => Strategy.Done + Energy.Done;
+
+    public int Total => Strategy.Total + Energy.Total;
+
+    public int Left => Total - Done;
+}
+
 /// <summary>Rules the track hub shares between its views.</summary>
 public static class TrackHub
 {
     /// <summary>A practice or qualifying session counts for a race at the track recorded within this long of it.</summary>
     public static readonly TimeSpan WeekendWindow = TimeSpan.FromHours(12);
+
+    /// <summary>The race length most of these sessions count for, the longer of two as common; 0 when none is known.</summary>
+    public static int MostCommonLength(IEnumerable<TrackSession> sessions) =>
+        sessions.Where(s => RaceLengths.IsKnown(s.RaceLength)).GroupBy(s => s.RaceLength)
+            .OrderByDescending(g => g.Count()).ThenByDescending(g => g.Key).Select(g => g.Key).FirstOrDefault();
 
     /// <summary>
     /// The race length a recording counts for: a race's own; for practice and qualifying (which the game sends no race

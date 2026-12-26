@@ -69,7 +69,7 @@
                   </Button>
                 </Grid>
 
-                <!-- Overlay-specific option (at most one per overlay): a label and its control; what it does is in its tooltip. -->
+                <!-- Overlay-specific option (a line or two per overlay): a label and its control; what it does is in its tooltip. -->
                 <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding HasHistory}"
                             ToolTip.Tip="Seconds of throttle and brake shown (1–30)">
                   <TextBlock Classes="label" Text="HISTORY · S" VerticalAlignment="Center" />
@@ -106,6 +106,16 @@
                               Command="{Binding SetGapModeCommand}" CommandParameter="{x:Static engine:TowerGapMode.Interval}" />
                     </StackPanel>
                   </Border>
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding HasGapMode}"
+                            ToolTip.Tip="How long the tower is. Near the front or back of the field it shifts, so it keeps its length.">
+                  <TextBlock Classes="label" Text="CARS AHEAD" VerticalAlignment="Center" />
+                  <NumericUpDown Value="{Binding CarsAhead}" Minimum="0" Maximum="21" Increment="1" FormatString="0" Width="120" IsEnabled="{Binding !WholeField}" />
+                  <TextBlock Classes="label" Text="CARS BEHIND" VerticalAlignment="Center" Margin="8,0,0,0" />
+                  <NumericUpDown Value="{Binding CarsBehind}" Minimum="0" Maximum="21" Increment="1" FormatString="0" Width="120" IsEnabled="{Binding !WholeField}" />
+                  <TextBlock Classes="label" Text="WHOLE FIELD" VerticalAlignment="Center" Margin="8,0,0,0" />
+                  <ToggleSwitch IsChecked="{Binding WholeField}" OnContent="" OffContent="" VerticalAlignment="Center" />
                 </StackPanel>
 
                 <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding HasDamagePage}"

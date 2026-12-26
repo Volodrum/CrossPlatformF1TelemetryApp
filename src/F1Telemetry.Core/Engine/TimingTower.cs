@@ -65,36 +65,39 @@ public sealed record TowerRow(
     bool CutoffBelow,
     bool HasFastestLap = false);
 
-/// <summary>Holder and time of the session's fastest lap, for the race footer.</summary>
-public sealed record TowerFastestLap(string Code, string Time);
-
-/// <param name="Title">Session label, e.g. "RACE · LAP" or "QUALIFYING · Q2".</param>
+/// <param name="Title">Short session label for the header's plate: "LAP" in races, "Q2" or the like otherwise.</param>
 /// <param name="Counter">The big number next to it: current lap in races, time left otherwise.</param>
 /// <param name="CounterTotal">"/ 30" after the lap in races, empty otherwise.</param>
-/// <param name="IsRace">Race gaps (the footer legend differs from qualifying).</param>
-/// <param name="FastestLap">Races only: the fastest lap so far, null until someone sets one.</param>
+/// <param name="Mode">What the gaps are: "GAP TO ME", "INTERVAL", "CUT-OFF P15" or "BEST Δ".</param>
 public sealed record TowerBoard(
     string Title,
     string Counter,
     string CounterTotal,
     string Mode,
-    bool IsRace,
-    IReadOnlyList<TowerRow> Rows,
-    TowerFastestLap? FastestLap = null)
+    IReadOnlyList<TowerRow> Rows)
 {
-    public static TowerBoard Empty { get; } = new("WAITING FOR DATA", "", "", "", true, []);
+    public static TowerBoard Empty { get; } = new("WAITING FOR DATA", "", "", "", []);
 }
 
-/// <summary>Builds the compact timing tower: the player plus the cars immediately ahead and behind.</summary>
+/// <summary>Builds the compact timing tower: the player plus as many cars ahead and behind as asked for.</summary>
 public static class TimingTower
 {
+    /// <summary>Cars shown ahead of the player and behind unless set otherwise.</summary>
     public const int Ahead = 3;
+
     public const int Behind = 2;
+
+    /// <summary>The most cars there can be on one side of the player: a 22-car grid without them.</summary>
+    public const int MaxEachWay = 21;
 
     private const int CloseRaceMs = 1000;
     private const int CloseQualifyingMs = 100;
 
-    public static TowerBoard Build(FieldSnapshot field, TowerGapMode mode)
+    /// <summary>
+    /// The tower with <paramref name="ahead"/> cars before the player and <paramref name="behind"/> after. Near the front or
+    /// back of the field it shifts, so it stays as long as asked.
+    /// </summary>
+    public static TowerBoard Build(FieldSnapshot field, TowerGapMode mode, int ahead = Ahead, int behind = Behind)
     {
         var cars = field.Cars;
         var playerIndex = IndexOfPlayer(cars);
@@ -107,8 +110,9 @@ public static class TimingTower
         var isRace = SessionTypes.IsRace(field.SessionType);
         var cutoff = Cutoff(field.SessionType, cars.Count);
         var fastestCar = isRace ? field.FastestLap?.CarIndex : null;
-        var size = Ahead + 1 + Behind;
-        var start = Math.Clamp(playerIndex - Ahead, 0, Math.Max(0, cars.Count - size));
+        ahead = Math.Max(0, ahead);
+        var size = ahead + 1 + Math.Max(0, behind);
+        var start = Math.Clamp(playerIndex - ahead, 0, Math.Max(0, cars.Count - size));
         var rows = new List<TowerRow>(size);
         for (var i = start; i < Math.Min(cars.Count, start + size); i++)
         {
@@ -124,13 +128,10 @@ public static class TimingTower
         }
 
         var (title, counter, total) = isRace
-            ? ("RACE · LAP", Math.Max(1, me.CurrentLap).ToString(), $"/ {field.TotalLaps}")
+            ? ("LAP", Math.Max(1, me.CurrentLap).ToString(), $"/ {field.TotalLaps}")
             : (SessionTitle(field.SessionType), TimeFormat.Clock(field.SessionTimeLeftSeconds), "");
         var modeLabel = isRace ? mode == TowerGapMode.Interval ? "INTERVAL" : "GAP TO ME" : cutoff > 0 ? $"CUT-OFF P{cutoff}" : "BEST Δ";
-        var fastest = isRace && field.FastestLap is { } fl
-            ? new TowerFastestLap(cars.FirstOrDefault(c => c.CarIndex == fl.CarIndex)?.Code ?? fl.Code, TimeFormat.Lap(fl.LapMs))
-            : null;
-        return new TowerBoard(title, counter, total, modeLabel, isRace, rows, fastest);
+        return new TowerBoard(title, counter, total, modeLabel, rows);
     }
 
     /// <summary>
@@ -246,14 +247,12 @@ public static class TimingTower
 
     private static string SessionTitle(int sessionType) => sessionType switch
     {
-        1 or 2 or 3 => $"PRACTICE {sessionType}",
-        4 => "SHORT PRACTICE",
-        5 or 6 or 7 => $"QUALIFYING · Q{sessionType - 4}",
-        8 => "SHORT QUALIFYING",
-        9 => "ONE-SHOT QUALIFYING",
-        10 or 11 or 12 => $"SPRINT SHOOTOUT · SQ{sessionType - 9}",
-        13 => "SHORT SHOOTOUT",
-        14 => "ONE-SHOT SHOOTOUT",
+        1 or 2 or 3 => $"FP{sessionType}",
+        4 => "PRACTICE",
+        5 or 6 or 7 => $"Q{sessionType - 4}",
+        8 or 9 => "QUALI",
+        10 or 11 or 12 => $"SQ{sessionType - 9}",
+        13 or 14 => "SQ",
         SessionTypes.TimeTrial => "TIME TRIAL",
         _ => SessionTypes.Name(sessionType).ToUpperInvariant(),
     };

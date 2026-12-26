@@ -18,6 +18,7 @@ public sealed partial class OverlaySettingsViewModel : ObservableObject
 {
     private readonly SettingsService _settings;
     private readonly OverlayManager _overlays;
+    private readonly bool _loaded;
 
     public OverlaySettingsViewModel(OverlayKind kind, string name, string description, SettingsService settings, OverlayManager overlays)
     {
@@ -32,9 +33,13 @@ public sealed partial class OverlaySettingsViewModel : ObservableObject
         HistorySeconds = Math.Clamp(settings.Current.InputTraceSeconds, 1, F1Telemetry.Core.Engine.InputHistory.MaxWindowSeconds);
         Reference = settings.Current.SectorBoxReference;
         GapMode = settings.Current.TowerGap;
+        CarsAhead = Math.Clamp(settings.Current.TowerAhead, 0, TimingTower.MaxEachWay);
+        CarsBehind = Math.Clamp(settings.Current.TowerBehind, 0, TimingTower.MaxEachWay);
+        WholeField = settings.Current.TowerWholeField;
         DamagePopup = settings.Current.DamagePopup;
         DamagePopupSeconds = Math.Clamp(settings.Current.DamagePopupSeconds, 1, 60);
         SideShade = settings.Current.RadarSideShade;
+        _loaded = true;
         overlays.StateChanged += UpdatePosition;
         UpdatePosition();
     }
@@ -121,7 +126,7 @@ public sealed partial class OverlaySettingsViewModel : ObservableObject
     [RelayCommand]
     private void SetReference(SectorReference reference) => Reference = reference;
 
-    /// <summary>Only the timing tower has a gap mode.</summary>
+    /// <summary>Only the timing tower has a gap mode and a length.</summary>
     public bool HasGapMode => Kind == OverlayKind.TimingTower;
 
     [ObservableProperty] public partial TowerGapMode GapMode { get; set; }
@@ -141,6 +146,30 @@ public sealed partial class OverlaySettingsViewModel : ObservableObject
 
     [RelayCommand]
     private void SetGapMode(TowerGapMode mode) => GapMode = mode;
+
+    /// <summary>Cars on the tower ahead of the player and behind.</summary>
+    [ObservableProperty] public partial int CarsAhead { get; set; } = TimingTower.Ahead;
+
+    [ObservableProperty] public partial int CarsBehind { get; set; } = TimingTower.Behind;
+
+    /// <summary>The whole field on the tower; the two numbers wait until it is turned off.</summary>
+    [ObservableProperty] public partial bool WholeField { get; set; }
+
+    partial void OnCarsAheadChanged(int value) => SaveTower(s => s.TowerAhead = value);
+
+    partial void OnCarsBehindChanged(int value) => SaveTower(s => s.TowerBehind = value);
+
+    partial void OnWholeFieldChanged(bool value) => SaveTower(s => s.TowerWholeField = value);
+
+    /// <summary>Saved at once: the preview follows every change.</summary>
+    private void SaveTower(Action<AppSettings> set)
+    {
+        if (HasGapMode && _loaded)
+        {
+            set(_settings.Current);
+            _settings.Save();
+        }
+    }
 
     /// <summary>Only the radar has the side shade.</summary>
     public bool HasSideShade => Kind == OverlayKind.Radar;
@@ -249,7 +278,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             new(OverlayKind.TrackConditions, "Conditions & strategy", "Weather forecast, safety car, tyre life and fuel range. Second page (hotkey): car damage from above.", settings, overlays),
             new(OverlayKind.Inputs, "Input trace", "Throttle (green) and brake (red) over the last seconds, with a live bar for each pedal; updated every frame.", settings, overlays),
             new(OverlayKind.SectorBox, "Sector box", "TV-style qualifying box: sector colours, lap time, and each sector's time and gap to the reference lap.", settings, overlays),
-            new(OverlayKind.TimingTower, "Timing tower", "The six cars around you: gap, tyre and age, battery charge, penalties and warnings.", settings, overlays),
+            new(OverlayKind.TimingTower, "Timing tower", "The cars around you: gap, tyre and age, battery charge, penalties and warnings.", settings, overlays),
             new(OverlayKind.ErsPlan, "ERS plan", "The deploy mode the plan wants now, the next one, and how long until the switch. Re-plans at every line; the hotkey steps through race (normal, attack, recover) and qualifying.", settings, overlays),
         ];
     }

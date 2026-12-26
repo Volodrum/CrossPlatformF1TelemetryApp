@@ -1,0 +1,70 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:F1Telemetry.App.ViewModels"
+             xmlns:controls="using:F1Telemetry.App.Controls"
+             x:Class="F1Telemetry.App.Views.HubTracksPanel"
+             x:DataType="vm:HubViewModel">
+  <!-- Every track with a session: a click opens its pages -->
+  <UserControl.Styles>
+    <Style Selector="Button.track">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Height" Value="66" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="FocusAdorner" Value="{x:Null}" />
+      <Setter Property="Template">
+        <ControlTemplate TargetType="Button">
+          <Border Name="PART_Root" Background="{TemplateBinding Background}" BorderBrush="Transparent" BorderThickness="3,0,0,0">
+            <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" VerticalAlignment="Center" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="Button.track:pointerover">
+      <Setter Property="Background" Value="{StaticResource RaisedBrush}" />
+    </Style>
+    <Style Selector="Button.track:focus-visible">
+      <Setter Property="Background" Value="{StaticResource RaisedBrush}" />
+    </Style>
+    <Style Selector="Button.track.selected">
+      <Setter Property="Background" Value="{StaticResource SelectedBrush}" />
+    </Style>
+    <Style Selector="Button.track.selected /template/ Border#PART_Root">
+      <Setter Property="BorderBrush" Value="{StaticResource BrandBrush}" />
+    </Style>
+    <Style Selector="Button.track:focus-visible /template/ Border#PART_Root">
+      <Setter Property="BorderBrush" Value="{StaticResource TextHiBrush}" />
+    </Style>
+    <Style Selector="Button.track controls|TrackThumb">
+      <Setter Property="Stroke" Value="{StaticResource TextLoBrush}" />
+    </Style>
+    <Style Selector="Button.track.selected controls|TrackThumb">
+      <Setter Property="Stroke" Value="{StaticResource TextHiBrush}" />
+    </Style>
+  </UserControl.Styles>
+  <Border Classes="panel" Padding="0">
+    <DockPanel>
+      <TextBlock DockPanel.Dock="Top" Classes="label" Text="TRACKS" Margin="14,12,14,10" />
+      <TextBlock DockPanel.Dock="Top" Classes="body" FontSize="13" Margin="14,2" IsVisible="{Binding !HasTracks}"
+                 Text="Record a session and its track appears here." />
+      <ScrollViewer>
+        <ItemsControl ItemsSource="{Binding Tracks}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:HubTrackRowViewModel">
+              <Button Classes="track" Classes.selected="{Binding IsOpen}" AutomationProperties.Name="{Binding Name}"
+                      Command="{Binding $parent[UserControl].((vm:HubViewModel)DataContext).OpenTrackCommand}" CommandParameter="{Binding}">
+                <Grid ColumnDefinitions="*,48" ColumnSpacing="10" Margin="11,0,14,0">
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Classes="h2" Text="{Binding Name}" TextTrimming="CharacterEllipsis" Margin="0,-3,0,0" />
+                    <TextBlock Classes="mono" FontSize="12" Text="{Binding Detail}" Foreground="{StaticResource TextLoBrush}" />
+                  </StackPanel>
+                  <controls:TrackThumb Grid.Column="1" Outline="{Binding Outline}" Height="48" />
+                </Grid>
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+    </DockPanel>
+  </Border>
+</UserControl>

@@ -25,12 +25,33 @@ public sealed class TrackHubService(ITelemetryStore store, SessionAnalysisServic
 
     public Task<IReadOnlyList<TrackSession>> SessionsAsync(GameFormat format, int trackId) => analysis.LoadTrackSessionsAsync(format, trackId);
 
-    /// <summary>Tracks with a session saved to the hub or a recording: (format, track id, name), by name.</summary>
-    public async Task<IReadOnlyList<(GameFormat Format, int TrackId, string Name)>> TracksAsync()
+    /// <summary>Tracks with a session saved to the hub or a recording, by name.</summary>
+    public async Task<IReadOnlyList<HubTrack>> TracksAsync()
     {
-        var recorded = (await store.GetRecordingsAsync()).Where(r => r.TrackId >= 0).Select(r => (r.Format, r.TrackId, Name: r.TrackName));
-        var saved = (await store.GetHubSessionsAsync()).Select(h => (h.Format, h.TrackId, Name: h.TrackName));
-        return [.. recorded.Concat(saved).DistinctBy(t => (t.Format, t.TrackId)).OrderBy(t => t.Name).ThenBy(t => t.Format)];
+        var recordings = (await store.GetRecordingsAsync()).Where(r => r.TrackId >= 0).ToList();
+        var ofRecording = recordings.ToLookup(r => (r.Id, r.SessionUid));
+        var saved = (await store.GetHubSessionsAsync()).Where(h => !ofRecording[(h.RecordingId, h.SessionUid)].Any(h.IsOf));
+        return
+        [
+            .. recordings.Select(r => (r.Format, r.TrackId, Name: r.TrackName, r.StartTime))
+                .Concat(saved.Select(h => (h.Format, h.TrackId, Name: h.TrackName, h.StartTime)))
+                .GroupBy(s => (s.Format, s.TrackId))
+                .Select(g => new HubTrack(g.Key.Format, g.Key.TrackId, g.First().Name, g.Count(), g.Max(s => s.StartTime)))
+                .OrderBy(t => t.Name).ThenBy(t => t.Format),
+        ];
+    }
+
+    /// <summary>
+    /// What is measured at a track and what is left to drive, over the hub's sessions and every recording not saved to it:
+    /// for the race length most of them count for.
+    /// </summary>
+    public async Task<TrackGuides> GuidesAsync(GameFormat format, int trackId)
+    {
+        var sessions = await SessionsAsync(format, trackId);
+        var strategy = (await analysis.BuildTrackKnowledgeAsync(format, trackId, null, TrackHub.MostCommonLength(sessions))).Guide;
+        var model = await BuildErsModelAsync(format, trackId, sessions);
+        var (laps, _) = await PlanLapsAsync(model, sessions);
+        return new TrackGuides(strategy, await Task.Run(() => EnergyGuideBuilder.Build(model, laps?.Race, laps?.Qualifying)));
     }
 
     /// <summary>

@@ -37,3 +37,8 @@ Race Telemetry took on the GSL website's look. This app should read as the same 
   only get the thinner lines.
 - Stints lean like the titles and are tinted in their compound's colour, in the ranked plans and under the charts.
 - The guide's animations use leaning tiles, bars and plates with sharp corners. What they show and their timing are the same.
+
+## Changed later: the overlays and the hub
+
+The overlays were left as they were here. Since 2026-12-26 they share the pages' look, and the hub has a new layout: see
+[2026-12-26-series-look-design.md](2026-12-26-series-look-design.md).

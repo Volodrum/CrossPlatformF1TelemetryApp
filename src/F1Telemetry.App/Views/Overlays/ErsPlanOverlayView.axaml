@@ -1,49 +1,41 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:F1Telemetry.App.ViewModels"
+             xmlns:controls="using:F1Telemetry.App.Controls"
              x:Class="F1Telemetry.App.Views.Overlays.ErsPlanOverlayView"
              x:DataType="vm:ErsPlanOverlayViewModel"
-             Width="300">
-  <UserControl.Resources>
-    <ResourceDictionary>
-      <ResourceDictionary.MergedDictionaries>
-        <ResourceInclude Source="avares://F1Telemetry/Theme/HudTokens.axaml" />
-      </ResourceDictionary.MergedDictionaries>
-    </ResourceDictionary>
-  </UserControl.Resources>
-  <UserControl.Styles>
-    <StyleInclude Source="avares://F1Telemetry/Theme/Hud.axaml" />
-  </UserControl.Styles>
-
+             Width="280">
   <Border Classes="hud">
-    <Panel>
-      <TextBlock Classes="body" FontSize="14" Text="{Binding Status}" TextWrapping="Wrap" IsVisible="{Binding !HasPlan}" />
+    <StackPanel>
+      <!-- Which plan runs (the hotkey steps through them) -->
+      <controls:HudHeader Plate="ERS">
+        <TextBlock Classes="hudlabel" FontSize="12" Text="{Binding PlanTag}" Foreground="{Binding PlanTagBrush}" HorizontalAlignment="Right" />
+      </controls:HudHeader>
+      <Panel Height="84">
+        <TextBlock Classes="body" Text="{Binding Status}" Margin="14,0" VerticalAlignment="Center" IsVisible="{Binding !HasPlan}" />
 
-      <Grid ColumnDefinitions="Auto,Auto,Auto,*" ColumnSpacing="12" IsVisible="{Binding HasPlan}">
-        <!-- Now: the mode the plan wants here, ringed amber when the car runs another -->
-        <Border Width="80" Height="80" CornerRadius="{StaticResource ControlRadius}" Background="{Binding NowFill}" BorderBrush="{Binding NowBorder}" BorderThickness="3">
-          <TextBlock Text="{Binding NowLetter}" Foreground="{Binding NowForeground}" FontFamily="{StaticResource DataFont}" FontSize="60"
-                     FontWeight="ExtraBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </Border>
+        <Grid ColumnDefinitions="Auto,Auto,Auto,*" IsVisible="{Binding HasPlan}">
+          <!-- Now: the mode the plan wants here, ringed amber when the car runs another -->
+          <Border Width="84" Height="84" Background="{Binding NowFill}" BorderBrush="{Binding NowBorder}" BorderThickness="3">
+            <TextBlock Text="{Binding NowLetter}" Foreground="{Binding NowForeground}" FontFamily="{StaticResource DisplayFont}" FontSize="52"
+                       FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-10" />
+          </Border>
 
-        <Path Grid.Column="1" Data="M0,0 L10,9 L0,18" Stroke="{StaticResource TextMidBrush}" StrokeThickness="3" VerticalAlignment="Center" />
+          <Path Grid.Column="1" Data="M0,0 L8,8 L0,16" Stroke="{StaticResource TextMidBrush}" StrokeThickness="3" VerticalAlignment="Center" Margin="10,0,9,0" />
 
-        <!-- Next: the mode after the switch -->
-        <Border Grid.Column="2" Width="46" Height="46" CornerRadius="{StaticResource ControlRadius}" Background="{Binding NextFill}" VerticalAlignment="Center">
-          <TextBlock Text="{Binding NextLetter}" Foreground="{Binding NextForeground}" FontFamily="{StaticResource DataFont}" FontSize="30"
-                     FontWeight="ExtraBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </Border>
+          <!-- Next: the mode after the switch -->
+          <Border Grid.Column="2" Width="42" Height="42" Background="{Binding NextFill}" VerticalAlignment="Center">
+            <TextBlock Text="{Binding NextLetter}" Foreground="{Binding NextForeground}" FontFamily="{StaticResource DisplayFont}" FontSize="25"
+                       FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-6" />
+          </Border>
 
-        <!-- Which plan runs (the hotkey steps through them), then the time until the switch -->
-        <Panel Grid.Column="3">
-          <TextBlock Classes="label strong" FontSize="11" Text="{Binding PlanTag}" Foreground="{Binding PlanTagBrush}"
-                     HorizontalAlignment="Right" VerticalAlignment="Top" />
-          <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Bottom">
-            <TextBlock Classes="data-m" FontSize="34" Text="{Binding Countdown}" />
-            <TextBlock Classes="unit" FontSize="15" Text="{Binding CountdownUnit}" VerticalAlignment="Bottom" Margin="0,0,0,6" />
+          <!-- The time until the switch -->
+          <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="3" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0">
+            <TextBlock Classes="hudnum" FontSize="34" LetterSpacing="-1" Text="{Binding Countdown}" />
+            <TextBlock Classes="hudnum" FontSize="13" Text="{Binding CountdownUnit}" Foreground="{StaticResource TextMidBrush}" VerticalAlignment="Bottom" Margin="0,0,0,8" />
           </StackPanel>
-        </Panel>
-      </Grid>
-    </Panel>
+        </Grid>
+      </Panel>
+    </StackPanel>
   </Border>
 </UserControl>

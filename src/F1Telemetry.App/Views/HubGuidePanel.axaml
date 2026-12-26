@@ -1,0 +1,65 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:F1Telemetry.App.ViewModels"
+             xmlns:controls="using:F1Telemetry.App.Controls"
+             xmlns:views="using:F1Telemetry.App.Views"
+             x:Class="F1Telemetry.App.Views.HubGuidePanel"
+             x:DataType="vm:HubViewModel">
+  <!-- Both data guides of the open track, one score over them, and a checklist of what is left by session -->
+  <StackPanel Spacing="16">
+    <TextBlock Classes="body" Text="Reading every session at this track…" IsVisible="{Binding GuideLoading}" />
+
+    <Border Classes="panel" Padding="16" IsVisible="{Binding !GuideLoading}">
+      <StackPanel Spacing="12">
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+          <TextBlock Classes="label strong" FontSize="14" Text="{Binding GuideScore}" VerticalAlignment="Center" />
+          <ProgressBar Grid.Column="1" Classes="bar" Minimum="0" Maximum="1" Value="{Binding GuideProgress}" Foreground="{StaticResource FasterBrush}"
+                       MaxWidth="420" HorizontalAlignment="Left" MinWidth="240" VerticalAlignment="Center" />
+        </Grid>
+        <TextBlock Classes="body" Text="{Binding GuideSummary}" TextWrapping="Wrap" />
+
+        <!-- What is left: one line per item, by the session to drive it in -->
+        <ItemsControl ItemsSource="{Binding Todo}" IsVisible="{Binding HasTodo}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:HubTodoRow">
+              <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,1,0,0" Padding="0,10" Background="Transparent" ToolTip.Tip="{Binding Tip}">
+                <Grid ColumnDefinitions="128,*,Auto" ColumnSpacing="14">
+                  <StackPanel Spacing="6">
+                    <Border Classes="pill" BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="1" HorizontalAlignment="Left">
+                      <TextBlock Text="{Binding Session}" FontFamily="{StaticResource DataFont}" FontSize="11" FontWeight="Bold" LetterSpacing="0.6"
+                                 Foreground="{StaticResource TextMidBrush}" />
+                    </Border>
+                    <TextBlock Classes="label" Text="{Binding Guide}" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Spacing="2">
+                    <TextBlock Classes="h2" FontSize="14" Text="{Binding Row.Title}" TextWrapping="Wrap" />
+                    <TextBlock Classes="body" FontSize="13" Text="{Binding Item.Do}" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <Border Grid.Column="2" Height="24" CornerRadius="{StaticResource ControlRadius}" BorderThickness="1" Padding="8,0" VerticalAlignment="Top"
+                          Background="{Binding Row.StateBackground}" BorderBrush="{Binding Row.StateBorder}">
+                    <TextBlock Text="{Binding Row.State}" FontFamily="{StaticResource DataFont}" FontSize="11" FontWeight="Bold" LetterSpacing="0.6"
+                               Foreground="{Binding Row.StateForeground}" VerticalAlignment="Center" />
+                  </Border>
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </Border>
+
+    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
+      <TextBlock Classes="section" Text="Race strategy data guide" VerticalAlignment="Center" />
+      <controls:HelpTip Width="18" Height="18"
+                        Text="What the race plans rest on at this track: each compound's pace and degradation, the fuel effect, the tyre cliff and the pit stop. Each card's tooltip says what is recorded, what to do and why it matters." />
+    </StackPanel>
+    <views:DataGuidePanel DataContext="{Binding StrategyGuide}" />
+
+    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
+      <TextBlock Classes="section" Text="Energy data guide" VerticalAlignment="Center" />
+      <controls:HelpTip Width="18" Height="18"
+                        Text="What the car model and the ERS plans rest on at this track, measured from every session here, and what to drive in practice and qualifying to measure the rest. Each card's tooltip says what is recorded, what to do and why it matters." />
+    </StackPanel>
+    <views:DataGuidePanel DataContext="{Binding EnergyGuide}" />
+  </StackPanel>
+</UserControl>

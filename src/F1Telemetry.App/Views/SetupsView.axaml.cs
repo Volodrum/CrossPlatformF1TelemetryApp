@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Platform.Storage;
 using F1Telemetry.App.ViewModels;
 using F1Telemetry.Core.Setups;
@@ -12,6 +13,7 @@ public partial class SetupsView : UserControl
     public SetupsView()
     {
         InitializeComponent();
+        Halves.SizeChanged += (_, _) => Page.VerticalScrollBarVisibility = Halves.Classes.Contains("narrow") ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
         DataContextChanged += (_, _) =>
         {
             if (DataContext is SetupsViewModel vm)

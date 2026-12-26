@@ -77,16 +77,18 @@ public sealed class OverlayManager
     public TimingTowerOverlayViewModel TimingTower { get; } = new();
     public ErsPlanOverlayViewModel ErsPlan { get; } = new();
 
-    public static IReadOnlyDictionary<OverlayKind, Size> Sizes { get; } = new Dictionary<OverlayKind, Size>
+    /// <summary>An overlay's size at 100 %, as placed by a preset: the timing tower's follows its length.</summary>
+    public Size SizeOf(OverlayKind kind) => kind == OverlayKind.TimingTower ? new Size(300, TimingTower.Height) : Sizes[kind];
+
+    private static IReadOnlyDictionary<OverlayKind, Size> Sizes { get; } = new Dictionary<OverlayKind, Size>
     {
-        [OverlayKind.LapTiming] = new(560, 292),
-        [OverlayKind.Delta] = new(280, 172),
+        [OverlayKind.LapTiming] = new(500, 190),
+        [OverlayKind.Delta] = new(280, 144),
         [OverlayKind.Radar] = new(240, 240),
-        [OverlayKind.TrackConditions] = new(360, 340),
+        [OverlayKind.TrackConditions] = new(330, 263),
         [OverlayKind.Inputs] = new(552, 174),
-        [OverlayKind.SectorBox] = new(400, 116),
-        [OverlayKind.TimingTower] = new(420, 290),
-        [OverlayKind.ErsPlan] = new(300, 112),
+        [OverlayKind.SectorBox] = new(400, 114),
+        [OverlayKind.ErsPlan] = new(280, 118),
     };
 
 
@@ -271,7 +273,7 @@ public sealed class OverlayManager
 
         if (_hub.SectorBox is { } box)
         {
-            SectorBox.Update(box, field?.Player?.TeamColour, SessionTypes.IsQualifying(_hub.Session?.SessionType ?? 0));
+            SectorBox.Update(box, SessionTypes.IsQualifying(_hub.Session?.SessionType ?? 0));
         }
 
         ErsPlan.Update(_ersPlan, _hub.LastSample);
@@ -286,6 +288,9 @@ public sealed class OverlayManager
         var s = _settings.Current;
         SectorBox.Reference = s.SectorBoxReference;
         TimingTower.GapMode = s.TowerGap;
+        TimingTower.CarsAhead = Math.Clamp(s.TowerAhead, 0, Core.Engine.TimingTower.MaxEachWay);
+        TimingTower.CarsBehind = Math.Clamp(s.TowerBehind, 0, Core.Engine.TimingTower.MaxEachWay);
+        TimingTower.WholeField = s.TowerWholeField;
         if (_editMode)
         {
             SectorBox.LoadPreview();
@@ -414,7 +419,7 @@ public sealed class OverlayManager
             return;
         }
 
-        var position = PresetPosition(window, Sizes[kind], preset);
+        var position = PresetPosition(window, SizeOf(kind), preset);
         window.Position = position;
         Store(kind, position);
     }
@@ -490,7 +495,7 @@ public sealed class OverlayManager
         saved.Scale = Math.Clamp(saved.Scale, OverlaySettings.MinScale, OverlaySettings.MaxScale);
         saved.Opacity = Math.Clamp(saved.Opacity, OverlaySettings.MinOpacity, 1);
         var window = new OverlayWindow(kind, view, saved.Scale, saved.Opacity);
-        window.Position = saved is { X: { } x, Y: { } y } ? new PixelPoint(x, y) : PresetPosition(window, Sizes[kind], DefaultPreset(kind));
+        window.Position = saved is { X: { } x, Y: { } y } ? new PixelPoint(x, y) : PresetPosition(window, SizeOf(kind), DefaultPreset(kind));
         window.PositionChanged += (_, e) =>
         {
             if (_editMode)
@@ -530,10 +535,14 @@ public sealed class OverlayManager
     private static PixelPoint PresetPosition(OverlayWindow window, Size size, OverlayPreset preset)
     {
         var screen = window.Screens.Primary;
-        var area = screen?.WorkingArea ?? new PixelRect(0, 0, 1920, 1080);
-        var scaling = screen?.Scaling ?? 1.0;
-        var w = (int)(size.Width * window.Scale * scaling);
-        var h = (int)(size.Height * window.Scale * scaling);
+        return PresetPosition(screen?.WorkingArea ?? new PixelRect(0, 0, 1920, 1080), screen?.Scaling ?? 1.0, window.Scale, size, preset);
+    }
+
+    /// <summary>Where a preset puts an overlay of <paramref name="size"/> on a screen's working area, in physical pixels.</summary>
+    public static PixelPoint PresetPosition(PixelRect area, double scaling, double scale, Size size, OverlayPreset preset)
+    {
+        var w = (int)(size.Width * scale * scaling);
+        var h = (int)(size.Height * scale * scaling);
         var margin = (int)(20 * scaling);
         return preset switch
         {

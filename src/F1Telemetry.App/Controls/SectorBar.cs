@@ -8,7 +8,8 @@ namespace F1Telemetry.App.Controls;
 
 /// <summary>
 /// One sector of the sector box: colour only, like the TV graphic. Purple = fastest of anyone, green = personal
-/// best, yellow = slower, grey = invalid lap. The live sector fills with white as the car drives through it.
+/// best, yellow = slower, grey = invalid lap. The live sector fills with light grey as the car drives through it. Its ends lean
+/// like the race plans' stints.
 /// </summary>
 public sealed class SectorBar : Control
 {
@@ -18,14 +19,10 @@ public sealed class SectorBar : Control
     public static readonly StyledProperty<double> ProgressProperty =
         AvaloniaProperty.Register<SectorBar, double>(nameof(Progress));
 
-    private const double Radius = 1;
-    private static readonly IPen LiveOutline = new Pen(Palette.LineStrong, 2);
-    private static readonly IBrush LiveFill = new SolidColorBrush(Color.Parse("#F4F6F9"), 0.55);
-
     static SectorBar()
     {
         AffectsRender<SectorBar>(MarkProperty, ProgressProperty);
-        HeightProperty.OverrideDefaultValue<SectorBar>(12);
+        HeightProperty.OverrideDefaultValue<SectorBar>(10);
     }
 
     public SectorMark Mark
@@ -49,23 +46,13 @@ public sealed class SectorBar : Control
             return;
         }
 
-        if (Mark != SectorMark.Live)
-        {
-            context.DrawRectangle(Fill(Mark), null, rect, Radius, Radius);
-            return;
-        }
-
-        context.DrawRectangle(Palette.Selected, null, rect, Radius, Radius);
-        var progress = Math.Clamp(Progress, 0, 1);
+        var box = rect.Deflate(new Thickness(rect.Height * SlantBorder.Lean / 2, 0));
+        context.DrawGeometry(Mark == SectorMark.Live ? Palette.Divider : Fill(Mark), null, SlantBorder.Shape(box));
+        var progress = Mark == SectorMark.Live ? Math.Clamp(Progress, 0, 1) : 0;
         if (progress > 0)
         {
-            using (context.PushClip(new RoundedRect(rect, Radius)))
-            {
-                context.DrawRectangle(LiveFill, null, new Rect(0, 0, rect.Width * progress, rect.Height));
-            }
+            context.DrawGeometry(Palette.TextMid, null, SlantBorder.Shape(box.WithWidth(box.Width * progress)));
         }
-
-        context.DrawRectangle(null, LiveOutline, rect.Deflate(1), Radius, Radius);
     }
 
     private static IBrush Fill(SectorMark mark) => mark switch

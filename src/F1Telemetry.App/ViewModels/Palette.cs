@@ -7,22 +7,37 @@ namespace F1Telemetry.App.ViewModels;
 /// <summary>Code-side copy of the design tokens in Theme/Tokens.axaml (status colours used by view models).</summary>
 public static class Palette
 {
+    // The shades, for controls and charts that need the colour itself.
+    public const string Bg0Hex = "#07090C";
+    public const string ChromeHex = "#0C0D10";
+    public const string PanelHex = "#131316";
+    public const string RaisedHex = "#1A1A1E";
+    public const string SelectedHex = "#222228";
+    public const string DividerHex = "#26262B";
+    public const string LineHex = "#32323A";
+    public const string LineStrongHex = "#4A4A53";
+    public const string TextHiHex = "#F2F5F7";
+    public const string TextMidHex = "#C9C9CF";
+    public const string TextLoHex = "#9A9AA3";
+    public const string DangerHex = "#FF5A6A";
+
     public static readonly IBrush Transparent = Brushes.Transparent;
-    public static readonly IBrush Panel = Brush("#101216");
-    public static readonly IBrush Raised = Brush("#181B21");
-    public static readonly IBrush LineStrong = Brush("#3A404C");
-    public static readonly IBrush TextHi = Brush("#F4F6F9");
-    public static readonly IBrush TextMid = Brush("#C3CAD5");
-    public static readonly IBrush TextLo = Brush("#8D97A6");
-    public static readonly IBrush OnColor = Brush("#07080A");
+    public static readonly IBrush Panel = Brush(PanelHex);
+    public static readonly IBrush Raised = Brush(RaisedHex);
+    public static readonly IBrush Divider = Brush(DividerHex);
+    public static readonly IBrush LineStrong = Brush(LineStrongHex);
+    public static readonly IBrush TextHi = Brush(TextHiHex);
+    public static readonly IBrush TextMid = Brush(TextMidHex);
+    public static readonly IBrush TextLo = Brush(TextLoHex);
+    public static readonly IBrush OnColor = Brush(Bg0Hex);
     public static readonly IBrush Brand = Brush("#E10600");
     public static readonly IBrush SessionBest = Brush("#C77DFF");
     public static readonly IBrush Faster = Brush("#2EE88F");
     public static readonly IBrush Slower = Brush("#FFC23D");
-    public static readonly IBrush Danger = Brush("#FF5A4F");
+    public static readonly IBrush Danger = Brush(DangerHex);
     public static readonly IBrush Info = Brush("#4DB5FF");
     public static readonly IBrush InfoTint = Brush("#0E2236");
-    public static readonly IBrush Selected = Brush("#1E2129");
+    public static readonly IBrush Selected = Brush(SelectedHex);
     public static readonly IBrush Orange = Brush("#FF8A3D");
 
     /// <summary>ERS deploy modes None, Medium, Hotlap, Overtake: one blue ramp, lighter = more power.</summary>
@@ -101,14 +116,6 @@ public static class Palette
         "Inter" => "I",
         "Wet" => "W",
         _ => "?",
-    };
-
-    public static Chip For(DeltaColor color, string text) => color switch
-    {
-        DeltaColor.SessionBest => Chip.Filled(text, SessionBest),
-        DeltaColor.PersonalBest => Chip.Filled(text, Faster),
-        DeltaColor.Slower => Chip.Outlined(text, Slower),
-        _ => Chip.Plain(text, TextHi),
     };
 
     public static IBrush TextFor(DeltaColor color) => color switch

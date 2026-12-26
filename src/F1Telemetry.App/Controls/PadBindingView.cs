@@ -248,10 +248,10 @@ public sealed class PadBindingView : Control
                 var xbox = Family == PadFamily.Xbox;
                 var (letter, color) = button switch
                 {
-                    PadButton.South => (xbox ? "A" : "B", xbox ? "#6CC24A" : "#F4F6F9"),
-                    PadButton.East => (xbox ? "B" : "A", xbox ? "#E8413C" : "#F4F6F9"),
-                    PadButton.West => (xbox ? "X" : "Y", xbox ? "#3A8FE8" : "#F4F6F9"),
-                    _ => (xbox ? "Y" : "X", xbox ? "#F5C518" : "#F4F6F9"),
+                    PadButton.South => (xbox ? "A" : "B", xbox ? "#6CC24A" : Palette.TextHiHex),
+                    PadButton.East => (xbox ? "B" : "A", xbox ? "#E8413C" : Palette.TextHiHex),
+                    PadButton.West => (xbox ? "X" : "Y", xbox ? "#3A8FE8" : Palette.TextHiHex),
+                    _ => (xbox ? "Y" : "X", xbox ? "#F5C518" : Palette.TextHiHex),
                 };
                 DrawText(g, letter, c, s * 0.55, new SolidColorBrush(Color.Parse(color)));
                 break;

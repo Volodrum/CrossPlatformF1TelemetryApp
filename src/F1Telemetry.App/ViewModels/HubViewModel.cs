@@ -28,9 +28,7 @@ public enum HubPage
 /// <summary>A track (in one game format) with sessions recorded or saved there.</summary>
 public sealed record HubTrackOption(GameFormat Format, int TrackId, string Name)
 {
-    public string Label => $"{Name.ToUpperInvariant()} · {Core.Games.GameCatalog.FormatName(Format)}";
-
-    public override string ToString() => Label;
+    public string Game => Core.Games.GameCatalog.FormatName(Format);
 }
 
 /// <summary>A game session type (see <see cref="SessionTypes"/>), for the hub's session column.</summary>
@@ -143,7 +141,7 @@ public sealed partial class HubSessionRowViewModel : ObservableObject
     public Chip Status => Session switch
     {
         { IsSaved: true, HasRecording: false } => Chip.Outlined("HUB ONLY", Palette.Faster),
-        { IsSaved: true } when Changed => Chip.Outlined("CHANGED SINCE SAVED", Palette.Slower),
+        { IsSaved: true } when Changed => Chip.Outlined("CHANGED", Palette.Slower),
         { IsSaved: true } => Chip.Filled("SAVED", Palette.Faster),
         _ when IsLive => Chip.Outlined("RECORDING", Palette.Info),
         _ => Chip.Outlined("NOT SAVED", Palette.Slower),
@@ -194,7 +192,23 @@ public sealed partial class HubViewModel : ObservableObject
     private readonly ILogger _log;
     private readonly List<TrackSession> _pending = [];
     private int _version;
-    private bool _loadingTracks;
+    private int _listVersion;
+    private int _libraryVersion;
+
+    /// <summary>The hub was opened or its recordings changed: the setups card needs reading again too.</summary>
+    private bool _setupsDue;
+
+    /// <summary>What was asked for at the open track: each page's data is loaded once, until that changes.</summary>
+    private readonly Dictionary<HubPage, Task> _loaded = [];
+
+    /// <summary>The open track's car model and planner laps, which the energy page and the data guide share.</summary>
+    private Task<(ErsCarModel Model, PlanInputs? Inputs, string Unavailable)>? _energy;
+
+    /// <summary>The energy half of the data guide; null until it is built for the open track.</summary>
+    private DataGuide? _energyGuide;
+
+    /// <summary>Where a click on a track leads from the setups pages.</summary>
+    private HubPage _trackPage = HubPage.Sessions;
 
     public HubViewModel(TelemetryRuntime runtime, SettingsService settings, SetupsViewModel setups, TuneViewModel tune, ILogger<HubViewModel> log, ILogger<EnergyPlanViewModel> planLog)
     {
@@ -205,20 +219,39 @@ public sealed partial class HubViewModel : ObservableObject
         Plans = new RacePlansViewModel(runtime, settings);
         Fuel = new FuelViewModel(runtime);
         EnergyPlan = new EnergyPlanViewModel(planLog);
+        Facts = new HubFactsViewModel(Plans, Fuel, EnergyPlan);
+        Plans.PropertyChanged += (_, e) =>
+        {
+            // Another race length has its own guide.
+            if (e.PropertyName == nameof(RacePlansViewModel.GuideData) && _energyGuide is not null)
+            {
+                ShowGuides();
+            }
+        };
+        setups.LibraryChanged += async () =>
+        {
+            // A name is saved at every key: read the setups again once the typing has stopped.
+            var version = ++_libraryVersion;
+            await Task.Delay(400);
+            if (version == _libraryVersion)
+            {
+                await Tune.LoadAsync();
+            }
+        };
         runtime.Hub.Changed += (format, trackId) =>
         {
-            if (SelectedTrack is { } track && track.Format == format && track.TrackId == trackId && !_saving)
+            if (Current is { Track: var track } && track.Format == format && track.TrackId == trackId && !_saving)
             {
-                Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = LoadTrackAsync());
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = LoadAsync());
             }
         };
 
-        // A recording that ends brings a setup test its laps.
+        // A finished recording is a new session for the list, and brings a setup test its laps.
         runtime.Recorder.StateChanged += state => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
-            if (Page == HubPage.Tune)
+            if (state.Change == Core.Recording.RecordingChange.Stopped && IsShown)
             {
-                _ = Tune.LoadAsync();
+                _ = LoadAsync();
             }
         });
     }
@@ -243,8 +276,25 @@ public sealed partial class HubViewModel : ObservableObject
     public event Action? RecordingsDeleted;
 
     [ObservableProperty] public partial HubPage Page { get; set; } = HubPage.Sessions;
-    [ObservableProperty] public partial HubTrackOption? SelectedTrack { get; set; }
-    [ObservableProperty] public partial string Header { get; set; } = "Track hub";
+
+    /// <summary>The track its pages show; it stays open behind the setups pages.</summary>
+    [ObservableProperty] public partial HubTrackRowViewModel? Current { get; private set; }
+
+    /// <summary>The hub is the page on screen (set by the window): the list's scores are filled in only then.</summary>
+    public bool IsShown { get; set; }
+
+    /// <summary>The key facts or the list's scores are still being worked out.</summary>
+    [ObservableProperty] public partial bool IsFilling { get; private set; }
+
+    /// <summary>"Last driven 26 Dec · 15:28".</summary>
+    public string LastDriven => Current is { } track
+        ? $"Last driven {track.Info.LastDriven.LocalDateTime.ToString("d MMM · HH:mm", CultureInfo.InvariantCulture)}"
+        : "";
+
+    public string TrackTitle => Current?.Name ?? "Track hub";
+
+    /// <summary>The figures over the open track's pages.</summary>
+    public HubFactsViewModel Facts { get; }
     [ObservableProperty] public partial string Summary { get; set; } = "";
     [ObservableProperty] public partial string Status { get; set; } = "";
     [ObservableProperty] public partial bool IsBusy { get; set; }
@@ -258,9 +308,6 @@ public sealed partial class HubViewModel : ObservableObject
     [ObservableProperty] public partial string PreviewTitle { get; set; } = "";
     [ObservableProperty] public partial string PreviewNote { get; set; } = "";
     [ObservableProperty] public partial string EnergyNote { get; set; } = "";
-
-    /// <summary>The selected track's outline, under the ERS plan on the energy page.</summary>
-    [ObservableProperty] public partial F1Telemetry.Core.Tracks.TrackOutline? Outline { get; set; }
 
     /// <summary>The energy data guide of the selected track, on the guide page.</summary>
     public DataGuideViewModel EnergyGuide { get; } = new();
@@ -281,7 +328,7 @@ public sealed partial class HubViewModel : ObservableObject
     /// <summary>The key to the energy page's map: the deploy modes, and the battery labels at each switch.</summary>
     public IReadOnlyList<LegendEntry> MapLegend { get; } = EnergyViewModel.ModeLegend();
 
-    public ObservableCollection<HubTrackOption> Tracks { get; } = [];
+    public ObservableCollection<HubTrackRowViewModel> Tracks { get; } = [];
     public ObservableCollection<HubSessionRowViewModel> Sessions { get; } = [];
     public ObservableCollection<HubCompareRow> Preview { get; } = [];
 
@@ -295,21 +342,38 @@ public sealed partial class HubViewModel : ObservableObject
     public bool IsTunePage => Page == HubPage.Tune;
     public bool IsLibraryPage => Page == HubPage.Library;
 
-    /// <summary>The pages in the top row's right group: setups, at every track.</summary>
+    /// <summary>The setups pages, which belong to no track.</summary>
     public bool IsSetupsGroup => Page is HubPage.Tune or HubPage.Library;
 
-    /// <summary>The pages in the left group: the data of the track picked in front of them.</summary>
+    /// <summary>The pages of the open track.</summary>
     public bool IsTrackGroup => !IsSetupsGroup;
+
+    public bool HasOpenTrack => Current is not null;
+
+    public string SetupsTitle => IsLibraryPage ? "Setup library" : "Tune a setup";
+
+    /// <summary>What a track page is, in its ⓘ.</summary>
+    public string PageHelp => Page switch
+    {
+        HubPage.Sessions => "Save a session to keep what it taught the strategy and energy planners: its clean laps, tyre wear and fuel, its pit stops, its part of the ERS car model, its typical and fastest laps, and the setups it ran. A saved session stays in the plans after its recording is deleted, so recordings can be cleared out without losing progress. Saving the same recording again updates it. Each session counts for a race length: the game scales tyre wear and fuel to it, so the plans take those figures from the sessions run at the length planned for.",
+        HubPage.Strategy => "The track's compound library and race plans from the sessions saved to the hub and every recording here not saved to it. Pick the race length to plan for: wear, degradation, cliff and fuel come from the sessions run at it.",
+        HubPage.Fuel => "What each kind of lap burns at this track, from the sessions saved to the hub and every recording here not saved to it. Each run is read as a race, a qualifying run, or in practice a race simulation or a qualifying simulation, so the race fuel comes from laps at race pace and the qualifying fuel from push laps. Pick the race length: the game scales fuel burn to it.",
+        HubPage.Energy => "The ERS plan of the track: race plans on the typical laps of every session here (saved and unsaved) averaged, qualifying plans on the fastest of their laps, simulated on the car model learned from all of them.",
+        HubPage.Guide => "Everything the race plans and the ERS plans rest on at this track, measured from the sessions saved to the hub and every recording here not saved to it, and the runs still to drive to measure the rest. Save the sessions that filled it in: what they measured stays after their recordings are deleted.",
+        _ => "",
+    };
+
+    public string SetupsHelp => IsLibraryPage
+        ? "Every setup you drive in a recorded session lands here with its track, weather and lap times. Star favourites, tick setups to export them as a .f1setups file, or import one. Select a setup to rename it, add notes and compare it with another."
+        : "Say what the car should do differently and get the setup values for it, then drive both setups and see which one suits you. The rules behind the sliders come from general setup guides, not from measurements of this game, and the limits are the values found in published setups. That is why the change is judged on your own laps. Time trial is the best place to test: the conditions are the same on every lap.";
 
     public string SaveText => Sessions.Where(s => s.IsChecked && s.CanSave).ToList() is { Count: > 0 } save
         ? save.All(s => s.Session.IsSaved) ? $"UPDATE {save.Count} IN THE HUB…" : $"SAVE {save.Count} TO THE HUB…"
         : "SAVE TO THE HUB…";
 
-    public string RemoveText => RemoveArmed ? $"CLICK AGAIN TO REMOVE {ToRemove.Count}" : "REMOVE FROM THE HUB";
+    public string RemoveText => RemoveArmed ? $"CLICK AGAIN TO REMOVE {ToRemove.Count}" : "REMOVE";
 
-    public string DeleteText => DeleteArmed
-        ? $"CLICK AGAIN TO DELETE {ToDelete.Count} {(ToDelete.Count == 1 ? "RECORDING" : "RECORDINGS")}"
-        : "DELETE SAVED RECORDINGS";
+    public string DeleteText => DeleteArmed ? $"CLICK AGAIN TO DELETE {ToDelete.Count}" : "DELETE RECORDINGS";
 
     public string RemoveTip => ToRemove.Count(r => !r.Session.HasRecording) is > 0 and var gone
         ? $"Take the ticked sessions out of the hub. {gone} of them {(gone == 1 ? "has" : "have")} no recording left: what the hub kept of {(gone == 1 ? "it" : "them")} is gone for good."
@@ -336,16 +400,38 @@ public sealed partial class HubViewModel : ObservableObject
         OnPropertyChanged(nameof(IsLibraryPage));
         OnPropertyChanged(nameof(IsSetupsGroup));
         OnPropertyChanged(nameof(IsTrackGroup));
+        OnPropertyChanged(nameof(PageHelp));
+        OnPropertyChanged(nameof(SetupsTitle));
+        OnPropertyChanged(nameof(SetupsHelp));
+        if (IsTrackGroup)
+        {
+            _trackPage = value;
+        }
+
+        MarkOpen();
         _ = ShowPageAsync();
     }
 
-    partial void OnSelectedTrackChanged(HubTrackOption? value)
+    partial void OnCurrentChanged(HubTrackRowViewModel? value)
     {
-        if (!_loadingTracks)
+        OnPropertyChanged(nameof(HasOpenTrack));
+        MarkOpen();
+        RaiseTrack();
+    }
+
+    /// <summary>The row of the track on show; none while the setups are.</summary>
+    private void MarkOpen()
+    {
+        foreach (var row in Tracks)
         {
-            CancelPreview();
-            _ = LoadTrackAsync();
+            row.IsOpen = IsTrackGroup && row == Current;
         }
+    }
+
+    private void RaiseTrack()
+    {
+        OnPropertyChanged(nameof(TrackTitle));
+        OnPropertyChanged(nameof(LastDriven));
     }
 
     partial void OnRemoveArmedChanged(bool value)
@@ -359,53 +445,195 @@ public sealed partial class HubViewModel : ObservableObject
     [RelayCommand]
     private void SetPage(HubPage page) => Page = page;
 
-    /// <summary>Reads the tracks and shows the selected one (the newest track recorded at, on the first visit).</summary>
+    /// <summary>Shows a track on the track page last open.</summary>
+    [RelayCommand]
+    private void OpenTrack(HubTrackRowViewModel row)
+    {
+        if (row != Current)
+        {
+            CancelPreview();
+            Status = "";
+            Current = row;
+            _ = LoadTrackAsync();
+        }
+
+        if (IsSetupsGroup)
+        {
+            Page = _trackPage;
+        }
+    }
+
+    /// <summary>Reads the tracks and shows the open one again (the newest track recorded at, on the first visit), and the setups card.</summary>
     public async Task LoadAsync()
     {
+        var version = ++_listVersion;
         try
         {
             var tracks = await _runtime.Hub.TracksAsync();
-            var keep = SelectedTrack;
-            _loadingTracks = true;
-            Tracks.Clear();
-            foreach (var (format, trackId, name) in tracks)
+            var newest = (await _runtime.Store.GetRecordingsAsync()).FirstOrDefault(r => r.TrackId >= 0);
+            var outlines = await Task.Run(() => tracks.Select(t => t.TrackId).Distinct().ToDictionary(id => id, _runtime.Tracks.ForTrackId));
+            if (version != _listVersion)
             {
-                Tracks.Add(new HubTrackOption(format, trackId, name));
+                return;
             }
 
-            var newest = (await _runtime.Store.GetRecordingsAsync()).FirstOrDefault(r => r.TrackId >= 0);
-            SelectedTrack = Tracks.FirstOrDefault(t => t == keep)
-                            ?? Tracks.FirstOrDefault(t => newest is not null && t.Format == newest.Format && t.TrackId == newest.TrackId)
-                            ?? Tracks.FirstOrDefault();
-            _loadingTracks = false;
+            var rows = tracks.Select(track =>
+            {
+                var option = new HubTrackOption(track.Format, track.TrackId, track.Name);
+                var row = Tracks.FirstOrDefault(r => r.Track == option) ?? new HubTrackRowViewModel(option, track, outlines[track.TrackId]);
+                row.Update(track);
+                row.ShowsGame = tracks.Any(t => t.Format != tracks[0].Format);
+                return row;
+            }).ToList();
+            if (!rows.SequenceEqual(Tracks))
+            {
+                Tracks.Clear();
+                foreach (var row in rows)
+                {
+                    Tracks.Add(row);
+                }
+            }
+
             OnPropertyChanged(nameof(HasTracks));
-            await LoadTrackAsync();
+            var before = Current;
+            Current = rows.FirstOrDefault(r => r == Current)
+                        ?? rows.FirstOrDefault(r => newest is not null && r.Track.Format == newest.Format && r.Track.TrackId == newest.TrackId)
+                        ?? rows.FirstOrDefault();
+            RaiseTrack();
+            _setupsDue = true;
+            await LoadTrackAsync(again: Current == before);
         }
         catch (Exception ex)
         {
             _log.LogError(ex, "Hub load failed");
             Status = $"Could not read the hub: {ex.Message}";
         }
-        finally
+    }
+
+    /// <summary>Reads the open track again: its sessions, then the page on show, and the rest of the hub behind them.</summary>
+    private async Task LoadTrackAsync(bool again = false)
+    {
+        var version = ++_version;
+        _loaded.Clear();
+        _energy = null;
+        _energyGuide = null;
+        if (again)
         {
-            _loadingTracks = false;
+            Facts.Hold();
+        }
+        else
+        {
+            Facts.Clear();
+        }
+
+        IsFilling = true;
+        if (Current is null)
+        {
+            Sessions.Clear();
+            Summary = "Record a session to start: what it teaches the plans can be saved here.";
+            OnPropertyChanged(nameof(HasSessions));
+        }
+        else
+        {
+            try
+            {
+                await EnsureAsync(HubPage.Sessions);
+            }
+            catch (Exception ex)
+            {
+                _log.LogError(ex, "Reading the track's sessions failed");
+                Status = $"Could not read the hub: {ex.Message}";
+            }
+        }
+
+        if (version == _version)
+        {
+            await ShowPageAsync();
+            _ = FillAsync(version);
         }
     }
 
-    /// <summary>Reads the selected track's sessions, then fills the page on show.</summary>
-    private async Task LoadTrackAsync()
+    /// <summary>The setups card, the key facts (the slowest last), then the other tracks' scores, one after the other.</summary>
+    private async Task FillAsync(int version)
     {
-        var version = ++_version;
-        if (SelectedTrack is not { } track)
+        try
         {
-            Sessions.Clear();
-            Header = "Track hub";
-            Summary = "Record a session to start: what it teaches the plans can be saved here.";
-            OnPropertyChanged(nameof(HasSessions));
-            await ShowPageAsync(); // the setups pages need no track
-            return;
+            if (_setupsDue && Page != HubPage.Tune)
+            {
+                await Tune.LoadAsync();
+            }
+
+            _setupsDue = false;
+
+            foreach (var fact in Current is null ? [] : new[] { Facts.Plan, Facts.Fuel, Facts.Measured, Facts.Ers })
+            {
+                if (version != _version)
+                {
+                    return;
+                }
+
+                try
+                {
+                    await EnsureAsync(fact.Page);
+                    if (version == _version)
+                    {
+                        Facts.Ready(fact);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _log.LogError(ex, "The hub's {Page} figure failed", fact.Page);
+                    if (version == _version)
+                    {
+                        Facts.Fail(fact, ex.Message);
+                    }
+                }
+            }
+
+            foreach (var row in Tracks.Where(r => r != Current).ToList())
+            {
+                if (version != _version || !IsShown || _runtime.Recorder.IsRecording)
+                {
+                    return;
+                }
+
+                row.SetScore(await _runtime.Hub.GuidesAsync(row.Track.Format, row.Track.TrackId));
+            }
+        }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "Filling the hub failed");
+        }
+        finally
+        {
+            if (version == _version)
+            {
+                IsFilling = false;
+            }
+        }
+    }
+
+    /// <summary>Loads what a track page shows, once for the open track as it is.</summary>
+    private Task EnsureAsync(HubPage page)
+    {
+        if (_loaded.TryGetValue(page, out var loaded) && !loaded.IsFaulted)
+        {
+            return loaded;
         }
 
+        return _loaded[page] = Current is not { Track: var track } ? Task.CompletedTask : page switch
+        {
+            HubPage.Sessions => LoadSessionsAsync(track, _version),
+            HubPage.Strategy => Plans.LoadTrackAsync(track.Format, track.TrackId, track.Name),
+            HubPage.Fuel => Fuel.LoadTrackAsync(track.Format, track.TrackId),
+            HubPage.Energy => LoadEnergyAsync(track, _version),
+            HubPage.Guide => LoadGuidesAsync(track, _version),
+            _ => Task.CompletedTask,
+        };
+    }
+
+    private async Task LoadSessionsAsync(HubTrackOption track, int version)
+    {
         var ticked = Sessions.Where(s => s.IsChecked).Select(Key).ToHashSet();
         var sessions = await _runtime.Hub.SessionsAsync(track.Format, track.TrackId);
         var rows = new List<HubSessionRowViewModel>();
@@ -440,12 +668,10 @@ public sealed partial class HubViewModel : ObservableObject
         var saved = sessions.Count(s => s.IsSaved);
         var kept = sessions.Count(s => s.IsSaved && !s.HasRecording);
         var unsaved = sessions.Count(s => !s.IsSaved);
-        Header = $"{track.Name} · {Core.Games.GameCatalog.FormatName(track.Format)}";
         Summary = $"{Count(saved, "session")} saved{(kept > 0 ? $" ({kept} without a recording)" : "")} · {Count(unsaved, "recording")} not saved. "
                   + "The plans use the saved sessions as saved, and every recording not saved as it is.";
         OnPropertyChanged(nameof(HasSessions));
         OnTicksChanged();
-        await ShowPageAsync();
     }
 
     private static string Count(int n, string what) => n == 1 ? $"1 {what}" : $"{n} {what}s";
@@ -525,35 +751,7 @@ public sealed partial class HubViewModel : ObservableObject
                 return;
             }
 
-            if (SelectedTrack is not { } track)
-            {
-                return;
-            }
-
-            switch (Page)
-            {
-                case HubPage.Strategy:
-                    await Plans.LoadTrackAsync(track.Format, track.TrackId, track.Name);
-                    break;
-
-                case HubPage.Fuel:
-                    await Fuel.LoadTrackAsync(track.Format, track.TrackId);
-                    break;
-
-                case HubPage.Energy:
-                    EnergyPlan.Clear(loading: true);
-                    Outline = _runtime.Tracks.ForTrackId(track.TrackId);
-                    EnergyPlan.Outline = Outline;
-                    var model = await _runtime.Hub.BuildErsModelAsync(track.Format, track.TrackId);
-                    var (inputs, unavailable) = await _runtime.Hub.PlanInputsAsync(track.Format, track.TrackId, model);
-                    EnergyNote = $"Car model from {Count(model.PowerLaps, "lap")} with engine power at this track (the hub's and every unsaved recording's).";
-                    await EnergyPlan.SetSessionAsync(inputs, unavailable);
-                    break;
-
-                case HubPage.Guide:
-                    await LoadGuidesAsync(track);
-                    break;
-            }
+            await EnsureAsync(Page);
         }
         catch (Exception ex)
         {
@@ -562,53 +760,94 @@ public sealed partial class HubViewModel : ObservableObject
         }
     }
 
+    private Task<(ErsCarModel Model, PlanInputs? Inputs, string Unavailable)> EnergyAsync(HubTrackOption track)
+    {
+        return _energy is { IsFaulted: false } ? _energy : _energy = Read();
+
+        async Task<(ErsCarModel, PlanInputs?, string)> Read()
+        {
+            var model = await _runtime.Hub.BuildErsModelAsync(track.Format, track.TrackId);
+            var (inputs, unavailable) = await _runtime.Hub.PlanInputsAsync(track.Format, track.TrackId, model);
+            return (model, inputs, unavailable);
+        }
+    }
+
+    private async Task LoadEnergyAsync(HubTrackOption track, int version)
+    {
+        EnergyPlan.Clear(loading: true);
+        EnergyPlan.Outline = Current?.Outline;
+        var (model, inputs, unavailable) = await EnergyAsync(track);
+        if (version == _version)
+        {
+            EnergyNote = $"Car model from {Count(model.PowerLaps, "lap")} with engine power at this track (the hub's and every unsaved recording's).";
+            await EnergyPlan.SetSessionAsync(inputs, unavailable);
+        }
+    }
+
     /// <summary>
     /// The guide page: both data guides of the track (race strategy and energy) over the hub's sessions and every
     /// recording not saved, one score over the two, and everything still to drive, by the session to drive it in.
     /// </summary>
-    private async Task LoadGuidesAsync(HubTrackOption track)
+    private async Task LoadGuidesAsync(HubTrackOption track, int version)
     {
         GuideLoading = true;
         try
         {
-            await Plans.LoadTrackAsync(track.Format, track.TrackId, track.Name);
-            if (Plans.GuideData is { } strategy)
-            {
-                StrategyGuide.Load(strategy, $"{strategy.Done} OF {strategy.Total} MEASURED", "Everything the race plans use is measured here. More clean laps still steady the figures.");
-            }
-            else
-            {
-                StrategyGuide.Clear("No session with timed laps at this track yet: record one and the guide fills in.");
-            }
-
-            var model = await _runtime.Hub.BuildErsModelAsync(track.Format, track.TrackId);
-            var (inputs, _) = await _runtime.Hub.PlanInputsAsync(track.Format, track.TrackId, model);
+            await EnsureAsync(HubPage.Strategy);
+            var (model, inputs, _) = await EnergyAsync(track);
             var energy = await Task.Run(() => EnergyGuideBuilder.Build(model, inputs?.Race, inputs?.Qualifying));
-            EnergyGuide.Load(energy, $"{energy.Done} OF {energy.Total} MEASURED", EnergyViewModel.AllMeasured);
-
-            var guides = new[] { (Name: "RACE STRATEGY", Guide: Plans.GuideData), (Name: "ENERGY", Guide: (DataGuide?)energy) }
-                .Where(g => g.Guide is not null).ToList();
-            var done = guides.Sum(g => g.Guide!.Done);
-            var total = guides.Sum(g => g.Guide!.Total);
-            GuideScore = $"{done} OF {total} MEASURED AT {track.Name.ToUpperInvariant()}";
-            GuideProgress = total > 0 ? (double)done / total : 0;
-            Todo.Clear();
-            foreach (var row in guides
-                         .SelectMany(g => g.Guide!.Items.Where(i => !i.Optional && i.State != GuideState.Done).Select(i => new HubTodoRow(g.Name, i)))
-                         .OrderBy(r => r.Item.Session))
+            if (version == _version)
             {
-                Todo.Add(row);
+                _energyGuide = energy;
+                ShowGuides();
             }
-
-            GuideSummary = Todo.Count == 0
-                ? "Everything both plans use is measured at this track. More sessions still steady the figures."
-                : $"{Count(Todo.Count, "item")} left to measure. Each one is a run to drive: the session it is best driven in is on the left, and the cards below show how.";
-            OnPropertyChanged(nameof(HasTodo));
         }
         finally
         {
-            GuideLoading = false;
+            if (version == _version)
+            {
+                GuideLoading = false;
+            }
         }
+    }
+
+    private void ShowGuides()
+    {
+        if (_energyGuide is not { } energy || Current is not { } track)
+        {
+            return;
+        }
+
+        if (Plans.GuideData is { } strategy)
+        {
+            StrategyGuide.Load(strategy, $"{strategy.Done} OF {strategy.Total} MEASURED", "Everything the race plans use is measured here. More clean laps still steady the figures.");
+        }
+        else
+        {
+            StrategyGuide.Clear("No session with timed laps at this track yet: record one and the guide fills in.");
+        }
+
+        EnergyGuide.Load(energy, $"{energy.Done} OF {energy.Total} MEASURED", EnergyViewModel.AllMeasured);
+        var guides = new[] { (Name: "RACE STRATEGY", Guide: Plans.GuideData), (Name: "ENERGY", Guide: (DataGuide?)energy) }
+            .Where(g => g.Guide is not null).ToList();
+        var done = guides.Sum(g => g.Guide!.Done);
+        var total = guides.Sum(g => g.Guide!.Total);
+        GuideScore = $"{done} OF {total} MEASURED AT {track.Name.ToUpperInvariant()}";
+        GuideProgress = total > 0 ? (double)done / total : 0;
+        Todo.Clear();
+        foreach (var row in guides
+                     .SelectMany(g => g.Guide!.Items.Where(i => !i.Optional && i.State != GuideState.Done).Select(i => new HubTodoRow(g.Name, i)))
+                     .OrderBy(r => r.Item.Session))
+        {
+            Todo.Add(row);
+        }
+
+        GuideSummary = Todo.Count == 0
+            ? "Everything both plans use is measured at this track. More sessions still steady the figures."
+            : $"{Count(Todo.Count, "item")} left to measure. Each one is a run to drive: the session it is best driven in is on the left, and the cards below show how.";
+        OnPropertyChanged(nameof(HasTodo));
+        track.SetScore(done, total);
+        Facts.SetMeasured(done, total, Todo.Count);
     }
 
     [RelayCommand]
@@ -635,7 +874,7 @@ public sealed partial class HubViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanSave))]
     private async Task SaveAsync()
     {
-        if (SelectedTrack is not { } track)
+        if (Current is not { Track: var track })
         {
             return;
         }
@@ -653,7 +892,7 @@ public sealed partial class HubViewModel : ObservableObject
             var after = all.Where(s => s.IsSaved && !keys.Contains(Key(s))).ToList();
             var fresh = rows.Select(r => r.Session with { Saved = null, RaceLength = r.RaceLength }).ToList();
             after.AddRange(fresh);
-            var length = MostCommonLength(after);
+            var length = TrackHub.MostCommonLength(after);
 
             Preview.Clear();
             foreach (var row in await CompareStrategyAsync(before, after, length))
@@ -688,10 +927,6 @@ public sealed partial class HubViewModel : ObservableObject
             IsBusy = false;
         }
     }
-
-    private static int MostCommonLength(IEnumerable<TrackSession> sessions) =>
-        sessions.Where(s => RaceLengths.IsKnown(s.RaceLength)).GroupBy(s => s.RaceLength)
-            .OrderByDescending(g => g.Count()).ThenByDescending(g => g.Key).Select(g => g.Key).FirstOrDefault();
 
     private async Task<List<HubCompareRow>> CompareStrategyAsync(IReadOnlyList<TrackSession> before, IReadOnlyList<TrackSession> after, int length)
     {
@@ -796,10 +1031,10 @@ public sealed partial class HubViewModel : ObservableObject
             _saving = true;
             var saved = await _runtime.Hub.SaveAsync(sessions);
             _saving = false;
-            await LoadTrackAsync();
+            await LoadAsync();
             var deletable = Sessions.Count(s => s.IsChecked && s.CanDeleteRecording);
             Status = $"Saved {Count(saved, "session")} to the hub."
-                     + (deletable > 0 ? $" Their recordings can now be deleted without losing what the plans use: DELETE SAVED RECORDINGS." : "");
+                     + (deletable > 0 ? $" Their recordings can now be deleted without losing what the plans use: DELETE RECORDINGS." : "");
         }
         catch (Exception ex)
         {
@@ -831,7 +1066,7 @@ public sealed partial class HubViewModel : ObservableObject
             _saving = true;
             await _runtime.Hub.RemoveAsync([.. rows.Select(r => r.Session.Saved!)]);
             _saving = false;
-            await LoadTrackAsync();
+            await LoadAsync();
             Status = $"Took {Count(rows.Count, "session")} out of the hub.";
         }
         catch (Exception ex)
@@ -878,7 +1113,7 @@ public sealed partial class HubViewModel : ObservableObject
             }
 
             RecordingsDeleted?.Invoke();
-            await LoadTrackAsync();
+            await LoadAsync();
             var mb = (bytes / 1_000_000.0).ToString("0", CultureInfo.InvariantCulture);
             Status = $"Deleted {Count(deleted, "recording")}{(bytes > 0 ? $" and {mb} MB of raw captures" : "")}. The hub keeps what the plans use."
                      + (failed.Count > 0 ? $" Could not delete {string.Join(", ", failed)}: in use." : "");

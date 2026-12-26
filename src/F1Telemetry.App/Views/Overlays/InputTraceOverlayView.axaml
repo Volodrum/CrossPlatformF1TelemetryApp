@@ -5,19 +5,11 @@
              x:Class="F1Telemetry.App.Views.Overlays.InputTraceOverlayView"
              x:DataType="vm:InputTraceOverlayViewModel"
              Width="552">
-  <UserControl.Resources>
-    <ResourceDictionary>
-      <ResourceDictionary.MergedDictionaries>
-        <ResourceInclude Source="avares://F1Telemetry/Theme/HudTokens.axaml" />
-      </ResourceDictionary.MergedDictionaries>
-    </ResourceDictionary>
-  </UserControl.Resources>
-  <UserControl.Styles>
-    <StyleInclude Source="avares://F1Telemetry/Theme/Hud.axaml" />
-  </UserControl.Styles>
-
-  <!-- Nothing to read: the trace and the two pedal bars, green throttle and red brake. -->
-  <Border Classes="hud" Padding="10">
-    <controls:InputTraceControl Height="150" History="{Binding History}" WindowSeconds="{Binding WindowSeconds}" Preview="{Binding Preview}" />
-  </Border>
+  <!-- Nothing to read: the trace and the two pedal bars, green throttle and red brake. A red edge instead of a header. -->
+  <StackPanel>
+    <Border Height="3" Background="{StaticResource BrandBrush}" />
+    <Border Classes="hud" BorderThickness="1,0,1,1" Padding="9,9,9,10">
+      <controls:InputTraceControl Height="150" History="{Binding History}" WindowSeconds="{Binding WindowSeconds}" Preview="{Binding Preview}" />
+    </Border>
+  </StackPanel>
 </UserControl>

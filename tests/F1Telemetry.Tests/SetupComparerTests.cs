@@ -23,6 +23,16 @@ public sealed class SetupComparerTests
     private static SetupComparison Compare(IReadOnlyList<SetupLap> before, IReadOnlyList<SetupLap> after) => SetupComparer.Compare(before, after, NoCorrection);
 
     [Fact]
+    public void Progress_counts_the_setup_that_lacks_laps()
+    {
+        Assert.Equal(new SetupTestProgress(true, 5, 8), Compare(Laps(85), [.. Laps(84.5).Take(5)]).Progress);
+        Assert.Equal(new SetupTestProgress(false, 3, 8), Compare([.. Laps(85).Take(3)], Laps(84.5)).Progress);
+        Assert.Equal(new SetupTestProgress(true, 0, 8), Compare([], []).Progress);
+        Assert.Equal(new SetupTestProgress(true, 10, 13), Compare(Laps(85), Laps(84.7)).Progress);
+        Assert.Null(Compare(Laps(85), Laps(84.5)).Progress);
+    }
+
+    [Fact]
     public void Seven_laps_are_not_enough()
     {
         var result = Compare([.. Laps(85).Take(7)], Laps(84));

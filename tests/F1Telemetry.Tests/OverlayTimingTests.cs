@@ -160,13 +160,35 @@ public class OverlayTimingTests
         cars[8] = Car(9, "GAS", 12_000, pit: PitStatus.Pitting);
         var board = TimingTower.Build(new FieldSnapshot(cars, 7, 15, 30, 0, 5000), TowerGapMode.GapToMe);
 
-        Assert.Equal(("RACE · LAP", "5", "/ 30"), (board.Title, board.Counter, board.CounterTotal));
+        Assert.Equal(("LAP", "5", "/ 30"), (board.Title, board.Counter, board.CounterTotal));
         Assert.Equal([4, 5, 6, 7, 8, 9], board.Rows.Select(r => r.Position));
         Assert.Equal(["−3.000", "−0.644", "—", "+0.812", "PIT"], board.Rows.Skip(1).Select(r => r.Gap));
         Assert.Equal([GapTone.Normal, GapTone.Ahead, GapTone.Muted, GapTone.Threat, GapTone.Pit], board.Rows.Skip(1).Select(r => r.Tone));
         Assert.Equal(("+5s", PenaltyChip.Time), (board.Rows[2].Penalty, board.Rows[2].PenaltyKind));
         Assert.Equal(("2⚠", PenaltyChip.Warnings, null), (board.Rows[4].Penalty, board.Rows[4].PenaltyKind, board.Rows[4].WarningBadge));
     }
+
+    private static FieldSnapshot Field(int cars, int player) =>
+        new([.. Enumerable.Range(1, cars).Select(p => Car(p, $"C{p:00}", (p - 1) * 1_500L, player: p == player))], (byte)player, 15, 30, 0, 5000);
+
+    [Theory]
+    [InlineData(22, 7, 5, 4, 2, 11)]   // five ahead, four behind
+    [InlineData(22, 1, 5, 4, 1, 10)]   // leading: the length is kept
+    [InlineData(22, 22, 5, 4, 13, 22)] // last
+    [InlineData(22, 7, 0, 0, 7, 7)]    // only you
+    [InlineData(22, 7, 22, 22, 1, 22)] // the whole field
+    [InlineData(4, 2, 5, 4, 1, 4)]     // fewer cars than asked for
+    [InlineData(22, 7, -3, 2, 7, 9)]   // nonsense in a settings file
+    public void Tower_shows_as_many_cars_as_asked(int cars, int player, int ahead, int behind, int first, int last)
+    {
+        var rows = TimingTower.Build(Field(cars, player), TowerGapMode.GapToMe, ahead, behind).Rows;
+
+        Assert.Equal(Enumerable.Range(first, last - first + 1), rows.Select(r => r.Position));
+    }
+
+    [Fact]
+    public void Tower_without_the_player_is_empty() =>
+        Assert.Empty(TimingTower.Build(Field(10, player: 0), TowerGapMode.GapToMe, 22, 22).Rows);
 
     [Fact]
     public void Tower_pen_cell_shows_the_most_urgent_penalty_and_keeps_warnings_as_a_badge()
@@ -193,15 +215,12 @@ public class OverlayTimingTests
         var race = new FieldSnapshot(cars, 3, 15, 30, 0, 5000) { FastestLap = new ReferenceLap(8, "", 91_447, 0, 0) };
 
         var board = TimingTower.Build(race, TowerGapMode.GapToMe);
-        Assert.Equal(new TowerFastestLap("C8", "1:31.447"), board.FastestLap); // holder outside the six rows
-        Assert.DoesNotContain(board.Rows, r => r.HasFastestLap);
+        Assert.DoesNotContain(board.Rows, r => r.HasFastestLap); // holder outside the six rows
 
         var inView = TimingTower.Build(race with { FastestLap = new ReferenceLap(4, "", 91_447, 0, 0) }, TowerGapMode.GapToMe);
         Assert.Equal([4], inView.Rows.Where(r => r.HasFastestLap).Select(r => r.Position)); // marked on the holder's row
 
-        Assert.Null(TimingTower.Build(race with { FastestLap = null }, TowerGapMode.GapToMe).FastestLap);
         var qualifying = TimingTower.Build(race with { SessionType = 5, FastestLap = new ReferenceLap(4, "", 91_447, 0, 0) }, TowerGapMode.GapToMe);
-        Assert.Null(qualifying.FastestLap);
         Assert.DoesNotContain(qualifying.Rows, r => r.HasFastestLap);
     }
 
@@ -234,7 +253,7 @@ public class OverlayTimingTests
         cars[19] = Car(20, "NOT", 0);
         var board = TimingTower.Build(new FieldSnapshot(cars, 15, 5, 0, 522, 5000), TowerGapMode.GapToMe);
 
-        Assert.Equal(("QUALIFYING · Q1", "8:42", ""), (board.Title, board.Counter, board.CounterTotal));
+        Assert.Equal(("Q1", "8:42", ""), (board.Title, board.Counter, board.CounterTotal));
         Assert.Equal("CUT-OFF P15", board.Mode);
         Assert.Equal([12, 13, 14, 15, 16, 17], board.Rows.Select(r => r.Position));
         Assert.Equal("1:11.500", board.Rows[3].Gap);

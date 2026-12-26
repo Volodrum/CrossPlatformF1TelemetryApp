@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Avalonia;
 using Avalonia.Media;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -20,15 +21,20 @@ public abstract class OverlayViewModelBase : ObservableObject
     public abstract void Reset();
 }
 
-public sealed record LapTimingRow(string Lap, Chip S1, Chip S2, Chip S3, Chip Time, string Delta, IBrush DeltaBrush, bool IsCurrent)
+/// <summary>A number on an overlay in the colour of its status.</summary>
+public sealed record HudText(string Text, IBrush Brush)
 {
-    public IBrush RowBackground => IsCurrent ? Palette.Raised : Palette.Transparent;
+    public static HudText Empty { get; } = new("—", Palette.TextLo);
+}
+
+public sealed record LapTimingRow(string Lap, HudText S1, HudText S2, HudText S3, HudText Time, HudText Delta, bool IsCurrent)
+{
+    public IBrush RowBackground => IsCurrent ? Palette.Selected : Palette.Transparent;
     public IBrush LapBrush => IsCurrent ? Palette.TextHi : Palette.TextMid;
 }
 
 /// <summary>
-/// Timing board. Sector chips: purple fill = session best, green fill = faster than the previous lap,
-/// amber outline = slower, "—" = not yet run.
+/// Timing board. Sector times: purple = session best, green = faster than the previous lap, amber = slower, "—" = not yet run.
 /// </summary>
 public sealed partial class LapTimingOverlayViewModel : OverlayViewModelBase
 {
@@ -50,32 +56,24 @@ public sealed partial class LapTimingOverlayViewModel : OverlayViewModelBase
             var delta = best is not null && lap.HasTime ? (int)lap.LapTimeMs - (int)best.LapTimeMs : (int?)null;
 
             Rows.Add(new LapTimingRow(
-                $"L{lap.LapNumber}",
+                lap.LapNumber.ToString(),
                 Sector(lap.Sector1Ms, previous?.Sector1Ms, lap.IsBestSector1),
                 Sector(lap.Sector2Ms, previous?.Sector2Ms, lap.IsBestSector2),
                 Sector(lap.Sector3Ms, previous?.Sector3Ms, lap.IsBestSector3),
-                !lap.HasTime ? Chip.Empty : lap.IsBestLap ? Chip.Filled(TimeFormat.Lap(lap.LapTimeMs), Palette.SessionBest) : Chip.Plain(TimeFormat.Lap(lap.LapTimeMs), Palette.TextHi),
-                delta switch { null => "—", 0 => "BEST", _ => TimeFormat.Delta(delta.Value) },
-                delta switch { null => Palette.TextLo, 0 => Palette.SessionBest, > 0 => Palette.Slower, _ => Palette.Faster },
+                !lap.HasTime ? HudText.Empty : new HudText(TimeFormat.Lap(lap.LapTimeMs), lap.IsBestLap ? Palette.SessionBest : Palette.TextHi),
+                delta switch
+                {
+                    null => HudText.Empty,
+                    0 => new HudText("BEST", Palette.SessionBest),
+                    { } ms => new HudText(TimeFormat.Delta(ms).Replace('-', '−'), ms > 0 ? Palette.Slower : Palette.Faster),
+                },
                 i == 0));
         }
     }
 
-    private static Chip Sector(uint ms, uint? previousMs, bool isSessionBest)
-    {
-        if (ms == 0)
-        {
-            return Chip.Empty;
-        }
-
-        var text = TimeFormat.Sector(ms);
-        if (isSessionBest)
-        {
-            return Chip.Filled(text, Palette.SessionBest);
-        }
-
-        return previousMs is > 0 && ms < previousMs ? Chip.Filled(text, Palette.Faster) : Chip.Outlined(text, Palette.Slower);
-    }
+    private static HudText Sector(uint ms, uint? previousMs, bool isSessionBest) => ms == 0
+        ? HudText.Empty
+        : new HudText(TimeFormat.Sector(ms), isSessionBest ? Palette.SessionBest : previousMs is > 0 && ms < previousMs ? Palette.Faster : Palette.Slower);
 
     public override void LoadPreview() => Update(new LapTimingSnapshot(
     [
@@ -93,7 +91,7 @@ public sealed partial class LapTimingOverlayViewModel : OverlayViewModelBase
     }
 }
 
-/// <summary>Delta pop-up: one hero number (lap delta) with a ▼/▲ marker, plus the sector split as a chip.</summary>
+/// <summary>Delta pop-up: one hero number (lap delta) with a ▼/▲ marker, plus the sector split.</summary>
 public sealed partial class DeltaOverlayViewModel : OverlayViewModelBase
 {
     private readonly DispatcherTimer _hideTimer;
@@ -120,7 +118,8 @@ public sealed partial class DeltaOverlayViewModel : OverlayViewModelBase
     [ObservableProperty] public partial bool IsFaster { get; set; }
     [ObservableProperty] public partial bool IsSlower { get; set; }
     [ObservableProperty] public partial string SectorLabel { get; set; } = "";
-    [ObservableProperty] public partial Chip SectorChip { get; set; } = Chip.Empty;
+    [ObservableProperty] public partial string SectorDelta { get; set; } = "";
+    [ObservableProperty] public partial IBrush SectorBrush { get; set; } = Palette.TextHi;
 
     public void Update(DeltaUpdate delta, bool sticky = false)
     {
@@ -129,7 +128,8 @@ public sealed partial class DeltaOverlayViewModel : OverlayViewModelBase
         IsFaster = delta.LapDeltaMs < 0 || delta.LapColor == DeltaColor.SessionBest;
         IsSlower = !IsFaster;
         SectorLabel = delta.SectorNumber == 3 ? "SECTOR 3 · LAP" : $"SECTOR {delta.SectorNumber}";
-        SectorChip = Palette.For(delta.SectorColor, TimeFormat.Delta(delta.SectorDeltaMs).Replace('-', '−'));
+        SectorDelta = TimeFormat.Delta(delta.SectorDeltaMs).Replace('-', '−');
+        SectorBrush = Palette.TextFor(delta.SectorColor);
         IsShowing = true;
         _hideTimer.Stop();
         if (!sticky)
@@ -188,11 +188,12 @@ public sealed partial class RadarOverlayViewModel : OverlayViewModelBase
     }
 }
 
-public sealed record ForecastTile(string Time, string Rain, IBrush Background, IBrush Border, IBrush Foreground);
+/// <param name="Edge">The line between two tiles, on the left of every one but the first.</param>
+public sealed record ForecastTile(string Time, string Rain, IBrush Foreground, Thickness Edge);
 
 /// <summary>
-/// Conditions and strategy overlay. Page 1 (strategy): weather/SC header, temperatures, forecast tiles, tyre life and
-/// fuel range. Page 2 (damage): the car from above with damage per part. The hotkey flips pages; new damage shows
+/// Conditions and strategy overlay. Page 1 (strategy): temperatures, weather and safety car, forecast tiles, laps left on
+/// the tyres and in the tank. Page 2 (damage): the car from above with damage per part. The hotkey flips pages; new damage shows
 /// page 2 for a few seconds and then returns to the page that was chosen.
 /// </summary>
 public sealed partial class TrackConditionsOverlayViewModel : OverlayViewModelBase
@@ -212,15 +213,8 @@ public sealed partial class TrackConditionsOverlayViewModel : OverlayViewModelBa
 
     [ObservableProperty] public partial bool ShowDamage { get; set; }
     public bool ShowStrategy => !ShowDamage;
-    public IBrush StrategyPager => ShowDamage ? Palette.LineStrong : Palette.Info;
-    public IBrush DamagePager => ShowDamage ? Palette.Info : Palette.LineStrong;
 
-    partial void OnShowDamageChanged(bool value)
-    {
-        OnPropertyChanged(nameof(ShowStrategy));
-        OnPropertyChanged(nameof(StrategyPager));
-        OnPropertyChanged(nameof(DamagePager));
-    }
+    partial void OnShowDamageChanged(bool value) => OnPropertyChanged(nameof(ShowStrategy));
 
     [ObservableProperty] public partial CarDamage? Damage { get; set; }
     [ObservableProperty] public partial string Floor { get; set; } = "–";
@@ -231,6 +225,10 @@ public sealed partial class TrackConditionsOverlayViewModel : OverlayViewModelBa
     [ObservableProperty] public partial IBrush GearboxBrush { get; set; } = Palette.TextLo;
     [ObservableProperty] public partial string Faults { get; set; } = "–";
     [ObservableProperty] public partial IBrush FaultsBrush { get; set; } = Palette.TextLo;
+
+    /// <summary>Something is broken: its names get a line of their own, as they can be longer than the header.</summary>
+    [ObservableProperty] public partial bool HasFaults { get; set; }
+
 
     /// <summary>Hotkey: switch pages. Ends a running damage pop-up.</summary>
     public void TogglePage()
@@ -267,6 +265,7 @@ public sealed partial class TrackConditionsOverlayViewModel : OverlayViewModelBa
             (d.DrsFault, "DRS FAULT"),
             (d.ErsFault, "ERS FAULT"),
         }.Where(f => f.Item1).Select(f => f.Item2).ToList();
+        HasFaults = faults.Count > 0;
         (Faults, FaultsBrush) = faults.Count == 0 ? ("DRS OK · ERS OK", Palette.Faster) : (string.Join(" · ", faults), Palette.Danger);
     }
 
@@ -344,9 +343,8 @@ public sealed partial class TrackConditionsOverlayViewModel : OverlayViewModelBa
             Forecast.Add(new ForecastTile(
                 $"+{sample.TimeOffsetMinutes} MIN",
                 $"{sample.RainPercentage}%",
-                rainy ? Palette.InfoTint : Palette.Raised,
-                rainy ? Palette.Info : Palette.Raised,
-                rainy ? Palette.Info : Palette.TextHi));
+                rainy ? Palette.Info : Palette.TextHi,
+                new Thickness(Forecast.Count == 0 ? 0 : 1, 0, 0, 0)));
         }
 
         HasRainForecast = c.Forecast.Any(f => f.TimeOffsetMinutes > 0 && f.RainPercentage >= RainWorthShowing);
@@ -421,6 +419,7 @@ public sealed partial class TrackConditionsOverlayViewModel : OverlayViewModelBa
         _popupTimer.Stop();
         ShowDamage = _damagePageChosen;
         Damage = null;
+        HasFaults = false;
         (Floor, Diffuser, Gearbox, Faults) = ("–", "–", "–", "–");
         (FloorBrush, DiffuserBrush, GearboxBrush, FaultsBrush) = (Palette.TextLo, Palette.TextLo, Palette.TextLo, Palette.TextLo);
     }
