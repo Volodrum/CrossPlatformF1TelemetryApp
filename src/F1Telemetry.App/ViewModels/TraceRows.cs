@@ -12,6 +12,15 @@ namespace F1Telemetry.App.ViewModels;
 /// <param name="Swatch">The colour of the line it belongs to; null = none.</param>
 public sealed record TraceValue(string Text, IBrush Brush, string Name = "", IBrush? Swatch = null, string Extra = "");
 
+/// <summary>
+/// A place in a row's value column: it stays while the cursor moves and only what it shows changes, so the page doesn't
+/// build the column's controls anew at every step of the pointer.
+/// </summary>
+public sealed partial class TraceSlot(TraceValue shown) : ObservableObject
+{
+    [ObservableProperty] public partial TraceValue Shown { get; set; } = shown;
+}
+
 /// <summary>A line of a row as the value column reads it.</summary>
 public sealed record TraceLine(string Name, string Color, double[] X, double[] Y);
 
@@ -54,10 +63,25 @@ public sealed partial class TraceRow : ObservableObject
 
     public ChartModel Chart { get; }
 
-    [ObservableProperty] public partial IReadOnlyList<TraceValue> Values { get; set; }
+    [ObservableProperty] public partial IReadOnlyList<TraceSlot> Values { get; set; }
 
     /// <summary>Shows the lines' values at <paramref name="x"/>, or what the lines are when it is null.</summary>
-    public void ReadAt(double? x) => Values = _colour is not null ? [ReadDelta(x)]
+    public void ReadAt(double? x)
+    {
+        var values = Read(x);
+        if (Values.Count != values.Count)
+        {
+            Values = [.. values.Select(v => new TraceSlot(v))];
+            return;
+        }
+
+        for (var i = 0; i < values.Count; i++)
+        {
+            Values[i].Shown = values[i];
+        }
+    }
+
+    private IReadOnlyList<TraceValue> Read(double? x) => _colour is not null ? [ReadDelta(x)]
         : _lines.Length == 1 ? ReadLaps(x)
         : [.. _lines.Select(l => new TraceValue(x is null ? "" : Text(l, x.Value), Palette.TextHi, l.Name, Swatch(l.Color)))];
 

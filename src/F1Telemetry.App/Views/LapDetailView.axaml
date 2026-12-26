@@ -100,10 +100,10 @@
       <Panel>
         <!-- One stack of rows on one x axis. The band, the rows and the axis share the same columns, so x lines up down the page. -->
         <DockPanel IsVisible="{Binding ShowCharts}">
-          <Grid DockPanel.Dock="Top" ColumnDefinitions="92,*,150" Margin="0,0,8,4">
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="150,*,150" Margin="0,0,8,4">
             <controls:LapBand Grid.Column="1" Sync="{Binding ChartSync}" Sectors="{Binding BandSectors}" Corners="{Binding BandCorners}" />
           </Grid>
-          <Grid DockPanel.Dock="Bottom" ColumnDefinitions="92,*,150" Margin="0,0,8,0">
+          <Grid DockPanel.Dock="Bottom" ColumnDefinitions="150,*,150" Margin="0,0,8,0">
             <controls:LapAxisStrip Grid.Column="1" Sync="{Binding ChartSync}" IsTime="{Binding IsTimeAxis}" />
             <TextBlock Grid.Column="2" Classes="muted" Text="{Binding XAxisLabel}" FontSize="12" Margin="10,2,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
           </Grid>
@@ -112,24 +112,24 @@
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:TraceRow">
                   <Border Background="{StaticResource PanelBrush}" CornerRadius="{StaticResource ControlRadius}" ClipToBounds="True" Height="{Binding Height}" Margin="0,0,8,4">
-                    <Grid ColumnDefinitions="92,*,150">
-                      <StackPanel Margin="10,0,2,0" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding Name}" FontFamily="{StaticResource DataFont}" FontSize="12" FontWeight="Bold"
-                                   Foreground="{StaticResource TextMidBrush}" TextWrapping="Wrap" />
-                        <TextBlock Classes="muted" Text="{Binding Unit}" FontSize="12" IsVisible="{Binding Unit, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <Grid ColumnDefinitions="150,*,150">
+                      <!-- On one line, always: a unit under its name reads as a letter that didn't fit. It keeps its own letters (km/h, MJ). -->
+                      <StackPanel Name="RowName" Orientation="Horizontal" Margin="10,0,0,0" Spacing="6" VerticalAlignment="Center">
+                        <TextBlock Classes="label strong" Text="{Binding Name}" LetterSpacing="0.5" />
+                        <TextBlock Classes="mono" Text="{Binding Unit}" FontSize="11.5" Foreground="{StaticResource TextLoBrush}" IsVisible="{Binding Unit, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                       </StackPanel>
                       <controls:TelemetryPlot Grid.Column="1" Compact="True" Model="{Binding Chart}" />
                       <ItemsControl Grid.Column="2" ItemsSource="{Binding Values}" Margin="10,0,4,0" VerticalAlignment="Center">
                         <ItemsControl.ItemTemplate>
-                          <DataTemplate x:DataType="vm:TraceValue">
+                          <DataTemplate x:DataType="vm:TraceSlot">
                             <!-- Left aligned, so a name takes its own width and is shortened only when the value needs the room. -->
                             <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="5" Height="19" HorizontalAlignment="Left">
-                              <Border Width="8" Height="3" CornerRadius="{StaticResource MarkRadius}" Background="{Binding Swatch}" VerticalAlignment="Center"
-                                      IsVisible="{Binding Swatch, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                              <TextBlock Grid.Column="1" Classes="muted" Text="{Binding Name}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                                         IsVisible="{Binding Name, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                              <TextBlock Grid.Column="2" Classes="mono" Text="{Binding Text}" FontSize="13" Foreground="{Binding Brush}" VerticalAlignment="Center" />
-                              <TextBlock Grid.Column="3" Classes="mono" Text="{Binding Extra}" FontSize="12" Foreground="{StaticResource TextLoBrush}" VerticalAlignment="Center" />
+                              <Border Width="8" Height="3" CornerRadius="{StaticResource MarkRadius}" Background="{Binding Shown.Swatch}" VerticalAlignment="Center"
+                                      IsVisible="{Binding Shown.Swatch, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                              <TextBlock Grid.Column="1" Classes="muted" Text="{Binding Shown.Name}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                         IsVisible="{Binding Shown.Name, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                              <TextBlock Grid.Column="2" Classes="mono" Text="{Binding Shown.Text}" FontSize="13" Foreground="{Binding Shown.Brush}" VerticalAlignment="Center" />
+                              <TextBlock Grid.Column="3" Classes="mono" Text="{Binding Shown.Extra}" FontSize="12" Foreground="{StaticResource TextLoBrush}" VerticalAlignment="Center" />
                             </Grid>
                           </DataTemplate>
                         </ItemsControl.ItemTemplate>

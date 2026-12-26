@@ -1044,6 +1044,90 @@ void CheckLapPage(Window window)
     Expect(page.BandSectors.Count == 3 && page.BandCorners.Count > 0, $"three sectors, {page.BandCorners.Count} corners");
     Expect(HasDelta(), "lap 2 is compared with the best lap");
 
+    // A row's name and unit share one line.
+    void CheckNames(string tab)
+    {
+        Pump(minMs: 100);
+        var names = rows.GetVisualDescendants().OfType<StackPanel>().Where(p => p.Name == "RowName").ToList();
+        var cut = names.Where(p => p.DesiredSize.Width > p.FindAncestorOfType<Grid>()!.ColumnDefinitions[0].ActualWidth || p.Bounds.Height > 20)
+            .Select(p => string.Join(" ", p.Children.OfType<TextBlock>().Select(t => t.Text))).ToList();
+        Expect(names.Count == page.SelectedTab!.Rows.Count && cut.Count == 0, $"{tab}: {names.Count} names on one line{(cut.Count > 0 ? ", but not " + string.Join(" | ", cut) : "")}");
+    }
+
+    CheckNames("driving");
+
+    // The pointer on a chart: pointing redraws no trace, and Ctrl + wheel, a drag and a double-click move every row.
+    var plots = rows.GetVisualDescendants().OfType<ScottPlot.Avalonia.AvaPlot>().ToList();
+    var pointed = plots[1];
+    Point On(double share) => pointed.TranslatePoint(new Point(pointed.Bounds.Width * share, pointed.Bounds.Height / 2), window)!.Value;
+    int Drawn() => plots.Sum(p => p.Plot.RenderManager.RenderCount);
+    (double Left, double Right) InView(ScottPlot.Avalonia.AvaPlot plot) => plot.Plot.Axes.GetLimits() is var limits ? (limits.Left, limits.Right) : default;
+    bool Together() => plots.All(p => InView(p) == InView(pointed));
+
+    // In the app a chart is drawn on the render thread, here on this one. Draw one elsewhere, just moved and under the pointer:
+    // an exception there would stop the whole window from being drawn.
+    string DrawnElsewhere()
+    {
+        var (left, right) = InView(pointed);
+        pointed.Plot.Axes.SetLimitsX(left + (right - left) * 0.1, right - (right - left) * 0.1);
+        try
+        {
+            Task.Run(() =>
+            {
+                using var surface = SkiaSharp.SKSurface.Create(new SkiaSharp.SKImageInfo((int)pointed.Bounds.Width, (int)pointed.Bounds.Height));
+                pointed.Plot.Render(surface.Canvas, (int)pointed.Bounds.Width, (int)pointed.Bounds.Height);
+            }).GetAwaiter().GetResult();
+            return "";
+        }
+        catch (Exception e)
+        {
+            return $" ({e.GetType().Name}: {e.Message})";
+        }
+        finally
+        {
+            pointed.Plot.Axes.SetLimitsX(left, right);
+        }
+    }
+
+    var values = page.Tabs[0].Rows[1].Values;
+    window.MouseMove(On(0.4), Avalonia.Input.RawInputModifiers.None);
+    Pump(minMs: 300);
+    window.CaptureRenderedFrame();
+    var (drawn, shown) = (Drawn(), values[0].Shown.Text);
+    window.MouseMove(On(0.6), Avalonia.Input.RawInputModifiers.None);
+    Pump(minMs: 100);
+    window.CaptureRenderedFrame();
+    Expect(Drawn() == drawn, $"pointing at a chart redraws no trace ({Drawn() - drawn} redrawn)");
+    Expect(ReferenceEquals(page.Tabs[0].Rows[1].Values, values) && values[0].Shown.Text != shown, $"the values follow the cursor in place ({shown}, {values[0].Shown.Text})");
+
+    var whole = InView(pointed);
+    window.MouseWheel(On(0.6), new Vector(0, 3), Avalonia.Input.RawInputModifiers.Control);
+    Pump(minMs: 100);
+    var zoomed = InView(pointed);
+    var error = DrawnElsewhere();
+    Expect(error == "", "a chart that was zoomed is drawn on another thread" + error);
+    Expect(zoomed.Right - zoomed.Left < whole.Right - whole.Left && Together(), $"Ctrl + wheel zooms every row ({zoomed.Left:0} to {zoomed.Right:0} m)");
+    window.CaptureRenderedFrame();
+    Expect(Drawn() >= drawn + plots.Count(p => p.TranslatePoint(default, rows) is { Y: >= 0 } at && at.Y < rows.Viewport.Height), "a zoom redraws the rows on screen");
+
+    window.MouseDown(On(0.6), Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None);
+    window.MouseMove(On(0.5), Avalonia.Input.RawInputModifiers.LeftMouseButton);
+    window.MouseUp(On(0.5), Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None);
+    Pump(minMs: 100);
+    Expect(InView(pointed).Left > zoomed.Left && Together(), "a drag pans every row");
+
+    window.MouseDown(On(0.5), Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None);
+    window.MouseMove(On(20), Avalonia.Input.RawInputModifiers.LeftMouseButton);
+    window.MouseUp(On(20), Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None);
+    Pump(minMs: 100);
+    Expect(InView(pointed).Left == whole.Left && Math.Abs(InView(pointed).Right - whole.Left - (zoomed.Right - zoomed.Left)) < 0.01 && Together(), "a drag past the start stops there, as wide as before");
+
+    page.ChartSync.ShowAll();
+    Pump(minMs: 600); // not a double-click with the last press
+    Click(pointed);
+    Click(pointed);
+    Expect(InView(pointed) == whole && page.ChartSync.XRange is null && Together(), "a double-click shows the whole lap");
+
     page.ChartSync.SetXRange(window, 500, 1500);
     page.ChartSync.SetCursor(window, 700);
     Capture(window, "03b-lap-zoom");
@@ -1083,10 +1167,13 @@ void CheckLapPage(Window window)
     Pump(minMs: 100);
     Expect(page.SelectedTab?.Name == "TYRES" && rows.Offset.Y == 0, "2 opens the tyres at their first row");
     Capture(window, "03d-lap-tyres");
+    CheckNames("tyres");
     Press(Avalonia.Input.Key.D3);
     Capture(window, "03f-lap-energy");
+    CheckNames("energy");
     Press(Avalonia.Input.Key.D4);
     Capture(window, "03g-lap-health");
+    CheckNames("health");
     Press(Avalonia.Input.Key.D5);
     Capture(window, "03h-lap-trajectory");
     Press(Avalonia.Input.Key.D1);
