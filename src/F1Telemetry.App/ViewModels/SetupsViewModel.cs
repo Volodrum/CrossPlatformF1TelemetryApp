@@ -325,7 +325,7 @@ public sealed partial class SetupsViewModel(TelemetryRuntime runtime, ILogger<Se
         }
     }
 
-    private static string Unit(SetupSetting setting) => setting.Unit switch { "" => "", "°" => "°", var unit => " " + unit };
+    internal static string Unit(SetupSetting setting) => setting.Unit switch { "" => "", "°" => "°", var unit => " " + unit };
 
     [RelayCommand]
     private void ClearFilters()

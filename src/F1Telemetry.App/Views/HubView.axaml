@@ -47,6 +47,9 @@
       <TextBlock Grid.Column="4" Classes="label strong group" Classes.active="{Binding IsSetupsGroup}" Text="SETUPS" />
       <Border Grid.Row="1" Grid.Column="4" Classes="segmented">
         <StackPanel Orientation="Horizontal">
+          <Button Theme="{StaticResource ModeToggle}" Content="TUNE" Classes.selected="{Binding IsTunePage}"
+                  Command="{Binding SetPageCommand}" CommandParameter="{x:Static vm:HubPage.Tune}"
+                  ToolTip.Tip="Change a setup by what the car should do, and test the change on your own laps" />
           <Button Theme="{StaticResource ModeToggle}" Content="LIBRARY" Classes.selected="{Binding IsLibraryPage}"
                   Command="{Binding SetPageCommand}" CommandParameter="{x:Static vm:HubPage.Library}"
                   ToolTip.Tip="Setup library: every setup you drove, at every track" />
@@ -374,6 +377,9 @@
           <views:DataGuidePanel DataContext="{Binding EnergyGuide}" />
         </StackPanel>
       </ScrollViewer>
+
+      <!-- TUNE -->
+      <views:TuneView DataContext="{Binding Tune}" IsVisible="{Binding $parent[views:HubView].((vm:HubViewModel)DataContext).IsTunePage, FallbackValue=False}" />
 
       <!-- LIBRARY -->
       <views:SetupsView DataContext="{Binding Setups}" IsVisible="{Binding $parent[views:HubView].((vm:HubViewModel)DataContext).IsLibraryPage, FallbackValue=False}" />

@@ -209,10 +209,13 @@ public sealed partial class DuckDbTelemetryStore
             return (existing.Id, existing.Hidden);
         }
 
+        // The next version there: a driven setup is dated by its session's clock, which can be ahead of now.
         var id = QueryWriter("SELECT coalesce(max(id), 0) + 1 FROM setups", r => r.GetInt64(0)).Single();
         NonQuery($"""
             INSERT INTO setups (id, game_format, track_id, track_name, name, notes, favourite, hidden, source, created_at, {SetupColumns.List()})
-            VALUES ($id, $format, $track, $trackName, $name, $notes, false, false, $source, $created, {SetupColumns.SettingParameters})
+            VALUES ($id, $format, $track, $trackName, $name, $notes, false, false, $source,
+                    greatest($created, (SELECT max(created_at) + INTERVAL 1 MICROSECOND FROM setups WHERE game_format = $format AND track_id = $track)),
+                    {SetupColumns.SettingParameters})
             """,
             [.. match, ("id", id), ("trackName", setup.TrackName), ("name", string.IsNullOrWhiteSpace(setup.Name) ? null : setup.Name.Trim()),
                 ("notes", setup.Notes), ("source", source.ToString().ToLowerInvariant()), ("created", DateTime.UtcNow)]);

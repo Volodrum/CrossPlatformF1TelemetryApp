@@ -180,6 +180,23 @@ public sealed class SetupLibraryTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_tested_setup_comes_after_one_driven_late_in_a_session()
+    {
+        await using var store = await OpenAsync("late.duckdb");
+
+        // Recording started half an hour into the session: by the session's clock the setup came after now.
+        var recording = store.BeginRecording(new NewRecording("1", "Late", 10, "Spa", 1, GameFormat.F1_26));
+        store.AppendSetup(recording, new SetupChange(1, 1800, Spa, null));
+        store.AppendSample(new TelemetrySample { RecordingId = recording, LapNumber = 1, SessionTime = 1810, Speed = 300 });
+        var start = Assert.Single(await store.GetSetupLibraryAsync(Ct));
+
+        var test = await store.StartSetupTestAsync(start.Id, Spa with { OnThrottle = 90 }, new TunePositions(2, 0, 0, 0), Ct);
+
+        var versions = SetupLibrary.Versions(await store.GetSetupLibraryAsync(Ct));
+        Assert.Equal((1, 2), (versions[start.Id], versions[test.TestSetupId]));
+    }
+
+    [Fact]
     public async Task A_test_of_a_setup_already_there_uses_it()
     {
         await using var store = await OpenAsync("there.duckdb");

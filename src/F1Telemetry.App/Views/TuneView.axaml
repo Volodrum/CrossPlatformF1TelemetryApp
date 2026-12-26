@@ -1,0 +1,166 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:F1Telemetry.App.ViewModels"
+             xmlns:controls="using:F1Telemetry.App.Controls"
+             x:Class="F1Telemetry.App.Views.TuneView"
+             x:DataType="vm:TuneViewModel">
+  <!-- Four sliders in the driver's words on the left; on the right the values to enter, and what the driver's laps say -->
+  <DockPanel Margin="0,16,0,0">
+    <controls:PageHeader DockPanel.Dock="Top" Title="Tune a setup"
+                         Help="Say what the car should do differently and get the setup values for it, then drive both setups and see which one suits you. The rules behind the sliders come from general setup guides, not from measurements of this game, and the limits are the values found in published setups. That is why the change is judged on your own laps. Time trial is the best place to test: the conditions are the same on every lap." />
+
+    <TextBlock DockPanel.Dock="Bottom" Classes="body" Text="{Binding Status}" Margin="0,10,0,0" IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+    <Panel>
+      <Border Classes="panel" Padding="24" IsVisible="{Binding IsEmpty}">
+        <TextBlock Classes="body" Text="Record a few laps and your setup appears here." HorizontalAlignment="Center" VerticalAlignment="Center" />
+      </Border>
+
+      <Grid ColumnDefinitions="*,470" ColumnSpacing="12" IsVisible="{Binding HasSetups}">
+        <!-- The setup to start from, and the sliders -->
+        <Border Classes="panel" Padding="0">
+          <ScrollViewer>
+            <StackPanel Margin="18,14" Spacing="12">
+              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                <TextBlock Classes="label strong" Text="START FROM" VerticalAlignment="Center" />
+                <ComboBox Grid.Column="1" ItemsSource="{Binding StartOptions}" SelectedItem="{Binding SelectedStart}" MinWidth="220" MaxWidth="360"
+                          HorizontalAlignment="Left" ToolTip.Tip="{Binding StartDetail}" AutomationProperties.Name="Start from" />
+                <Button Grid.Column="2" Theme="{StaticResource SecondaryButton}" Content="RESET" Command="{Binding ResetCommand}" IsEnabled="{Binding HasMoved}"
+                        ToolTip.Tip="Put every slider back in the middle" />
+              </Grid>
+
+              <ItemsControl ItemsSource="{Binding Sliders}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:TuneSliderViewModel">
+                    <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,1,0,0" Padding="0,8,0,8">
+                      <StackPanel Spacing="2">
+                        <Grid ColumnDefinitions="*,Auto">
+                          <TextBlock Classes="row" Text="{Binding Name}" />
+                          <TextBlock Grid.Column="1" Classes="data-s" FontSize="16" Text="{Binding PositionText}" />
+                        </Grid>
+                        <Grid ColumnDefinitions="76,*,76" ColumnSpacing="10">
+                          <TextBlock Classes="body" Text="{Binding Low}" HorizontalAlignment="Right" VerticalAlignment="Center" TextWrapping="NoWrap" />
+                          <Slider Grid.Column="1" Minimum="-3" Maximum="3" Value="{Binding Value}" TickFrequency="1" IsSnapToTickEnabled="True"
+                                  TickPlacement="BottomRight" SmallChange="1" LargeChange="1" AutomationProperties.Name="{Binding Name}" />
+                          <TextBlock Grid.Column="2" Classes="body" Text="{Binding High}" VerticalAlignment="Center" TextWrapping="NoWrap" />
+                        </Grid>
+                        <WrapPanel ItemSpacing="6">
+                          <TextBlock Classes="body" FontSize="13" Text="{Binding Does}" />
+                          <TextBlock Classes="body" FontSize="13" Text="{Binding Cost}" Foreground="{StaticResource TextLoBrush}" IsVisible="{Binding HasCost}" />
+                        </WrapPanel>
+                        <TextBlock Classes="body raw" FontSize="13" Text="{Binding Stopped}" Foreground="{StaticResource SlowerBrush}"
+                                   IsVisible="{Binding Stopped, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </ScrollViewer>
+        </Border>
+
+        <!-- What to enter, and the result -->
+        <Border Grid.Column="1" Classes="panel" Padding="0">
+          <ScrollViewer>
+            <StackPanel Margin="18,14" Spacing="10">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Classes="section" Text="Enter in the game" />
+                <TextBlock Grid.Column="1" Classes="label strong" Text="IN GAME NOW" VerticalAlignment="Bottom" IsVisible="{Binding HasGame}"
+                           ToolTip.Tip="The setup the game sent last" />
+              </Grid>
+
+              <ItemsControl ItemsSource="{Binding Values}" IsVisible="{Binding HasValues}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:TuneValueRow">
+                    <Grid ColumnDefinitions="*,48,20,66,78" ColumnSpacing="4" Margin="0,2">
+                      <TextBlock Classes="body" Text="{Binding Label}" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Classes="mono" Text="{Binding Before}" Foreground="{StaticResource TextLoBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="2" Classes="mono" Text="→" Foreground="{StaticResource TextLoBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="3" Classes="data-s" FontSize="17" Text="{Binding After}" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="4" Classes="mono" Text="{Binding InGameText}" Foreground="{Binding InGameBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Classes="body" FontSize="13" Text="{Binding RestText}" />
+
+              <!-- The game isn't where the test needs it -->
+              <TextBlock Classes="body" FontSize="13" Text="{Binding GameNote}" Foreground="{StaticResource SlowerBrush}"
+                         IsVisible="{Binding GameNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <StackPanel Spacing="4" IsVisible="{Binding HasSetBack}">
+                <TextBlock Classes="body" FontSize="13" Text="Set these back, or your laps won't count for the test:" Foreground="{StaticResource SlowerBrush}" />
+                <ItemsControl ItemsSource="{Binding SetBack}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:TuneValueRow">
+                      <Grid ColumnDefinitions="*,20,66,78" ColumnSpacing="4" Margin="0,2">
+                        <TextBlock Classes="body" Text="{Binding Label}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Classes="mono" Text="→" Foreground="{StaticResource TextLoBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="2" Classes="data-s" FontSize="17" Text="{Binding After}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="3" Classes="mono" Text="{Binding InGameText}" Foreground="{Binding InGameBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+
+              <TextBlock Classes="body" FontSize="13" Text="You moved more than one slider, so the result can't say which one helped." IsVisible="{Binding SeveralMoved}" />
+
+              <StackPanel Spacing="8" IsVisible="{Binding !HasTest}">
+                <Button Theme="{StaticResource PrimaryButton}" Content="START TEST" Command="{Binding StartTestCommand}" HorizontalAlignment="Left"
+                        ToolTip.Tip="Save this setup to the library, to compare your laps on it with the one it came from" />
+                <TextBlock Classes="body" FontSize="13" Text="Then enter the values in the game and record at least 8 laps on each setup. Time trial is the best place: the conditions never change." />
+              </StackPanel>
+
+              <StackPanel Spacing="10" IsVisible="{Binding HasTest}">
+                <Border Classes="divider" Margin="0,2" />
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="section" Text="Result" />
+                    <TextBlock Classes="body" FontSize="13" Text="{Binding ResultTitle}" />
+                  </StackPanel>
+                  <ComboBox Grid.Column="1" ItemsSource="{Binding TestOptions}" SelectedItem="{Binding SelectedTest}" IsVisible="{Binding HasSeveralTests}"
+                            VerticalAlignment="Center" ToolTip.Tip="Tests of this setup" AutomationProperties.Name="Test" />
+                </Grid>
+                <TextBlock Classes="body" FontSize="13" Text="Reading your laps…" IsVisible="{Binding IsComparing}" />
+
+                <Border Background="{StaticResource CardBrush}" CornerRadius="{StaticResource ControlRadius}" Padding="12,10"
+                        IsVisible="{Binding Verdict, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="h2" Text="{Binding Verdict}" Foreground="{Binding VerdictBrush}" />
+                    <TextBlock Classes="body" Text="{Binding VerdictDetail}" />
+                    <ItemsControl ItemsSource="{Binding Notes}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="x:String">
+                          <TextBlock Classes="body" FontSize="13" Text="{Binding}" Margin="0,4,0,0" />
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </Border>
+
+                <StackPanel IsVisible="{Binding HasResult}">
+                  <Grid ColumnDefinitions="*,92,92,112" ColumnSpacing="6" Margin="0,0,0,2">
+                    <TextBlock Grid.Column="1" Classes="label" Text="BEFORE" HorizontalAlignment="Right" />
+                    <TextBlock Grid.Column="2" Classes="label" Text="AFTER" HorizontalAlignment="Right" />
+                  </Grid>
+                  <ItemsControl ItemsSource="{Binding Result}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:TuneResultRow">
+                        <Grid ColumnDefinitions="*,92,92,112" ColumnSpacing="6" Margin="0,2">
+                          <TextBlock Classes="body" FontSize="13" Text="{Binding Label}" VerticalAlignment="Center" />
+                          <TextBlock Grid.Column="1" Classes="mono" Text="{Binding Before}" Foreground="{StaticResource TextMidBrush}" HorizontalAlignment="Right" />
+                          <TextBlock Grid.Column="2" Classes="mono" Text="{Binding After}" HorizontalAlignment="Right" />
+                          <TextBlock Grid.Column="3" Classes="mono" FontSize="13" Text="{Binding Change}" Foreground="{StaticResource InfoBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </StackPanel>
+            </StackPanel>
+          </ScrollViewer>
+        </Border>
+      </Grid>
+    </Panel>
+  </DockPanel>
+</UserControl>

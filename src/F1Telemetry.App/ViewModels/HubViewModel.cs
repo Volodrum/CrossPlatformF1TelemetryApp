@@ -196,11 +196,12 @@ public sealed partial class HubViewModel : ObservableObject
     private int _version;
     private bool _loadingTracks;
 
-    public HubViewModel(TelemetryRuntime runtime, SettingsService settings, SetupsViewModel setups, ILogger<HubViewModel> log, ILogger<EnergyPlanViewModel> planLog)
+    public HubViewModel(TelemetryRuntime runtime, SettingsService settings, SetupsViewModel setups, TuneViewModel tune, ILogger<HubViewModel> log, ILogger<EnergyPlanViewModel> planLog)
     {
         _runtime = runtime;
         _log = log;
         Setups = setups;
+        Tune = tune;
         Plans = new RacePlansViewModel(runtime, settings);
         Fuel = new FuelViewModel(runtime);
         EnergyPlan = new EnergyPlanViewModel(planLog);
@@ -211,11 +212,23 @@ public sealed partial class HubViewModel : ObservableObject
                 Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = LoadTrackAsync());
             }
         };
+
+        // A recording that ends brings a setup test its laps.
+        runtime.Recorder.StateChanged += state => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (Page == HubPage.Tune)
+            {
+                _ = Tune.LoadAsync();
+            }
+        });
     }
 
     private bool _saving;
 
     public SetupsViewModel Setups { get; }
+
+    /// <summary>Changing a setup with four sliders, and testing the change.</summary>
+    public TuneViewModel Tune { get; }
 
     /// <summary>The track's race plans from the hub and its unsaved recordings.</summary>
     public RacePlansViewModel Plans { get; }
@@ -506,9 +519,9 @@ public sealed partial class HubViewModel : ObservableObject
         try
         {
             // Setups don't belong to the picked track: they open even when nothing is recorded anywhere.
-            if (Page == HubPage.Library)
+            if (IsSetupsGroup)
             {
-                await Setups.LoadAsync();
+                await (Page == HubPage.Tune ? Tune.LoadAsync() : Setups.LoadAsync());
                 return;
             }
 

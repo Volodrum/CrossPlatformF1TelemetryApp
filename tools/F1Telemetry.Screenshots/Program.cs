@@ -212,6 +212,55 @@ void CaptureEmptyHub()
     Pump(minMs: 500);
     Capture(window, "31-hub-no-recordings");
     Check(vm.Setups.Rows.Count == 1, "an imported setup is listed without any recording");
+    vm.Hub.Page = HubPage.Tune;
+    Pump(minMs: 500);
+    Check(vm.Hub.Tune.HasSetups && vm.Hub.Tune.SelectedStart is not null, "an imported setup can be tuned without any recording");
+    CheckLiveTune(window);
+}
+
+// The real demo source on the pipeline's own thread, recorded with the TUNE page open: what the game has now fills in,
+// the laps arrive when the recording ends, and a test is a setup of the library like any other.
+void CheckLiveTune(Window window)
+{
+    var tune = vm.Hub.Tune;
+    void Until(Func<bool> done, int seconds)
+    {
+        for (var end = DateTime.UtcNow.AddSeconds(seconds); !done() && DateTime.UtcNow < end;)
+        {
+            Pump(minMs: 50);
+        }
+    }
+
+    Check(!tune.HasGame, "no column for the game while it sends nothing");
+    tune.Sliders[0].Value = 2;
+    Pump(runtime.SetModeAsync(GameFormat.F1_26));
+    Pump(runtime.StartSourceAsync(SourceKind.Demo));
+    Until(() => runtime.Engine.Session is { TrackId: >= 0 } && tune.HasGame, 20);
+    Check(tune.HasGame && tune.Values.All(v => v.InGame is not null), "the game's own values appear while the page is open");
+    runtime.Recorder.Start("Demo");
+    Pump(minMs: 5000);
+    var track = runtime.Engine.Session!.TrackId;
+    runtime.Recorder.Stop();
+    Until(() => tune.StartOptions.Any(o => o.Entry.TrackId == track && o.Runs.Count > 0), 10);
+    Check(tune.StartOptions.Any(o => o.Entry.TrackId == track && o.Runs.Count > 0), "a recording that ends shows up without leaving the page");
+    Check(tune.Sliders[0].Position == 2, "and the sliders stay where they were");
+    Pump(runtime.StopSourceAsync());
+
+    tune.SelectedStart = tune.StartOptions.First(o => o.Entry.TrackId == track && o.Runs.Count > 0);
+    tune.Sliders[0].Value = 1;
+    Pump(minMs: 200);
+    Pump(tune.StartTestCommand.ExecuteAsync(null), 300);
+    var tested = tune.SelectedTest!.Tested.Id;
+    vm.Hub.Page = HubPage.Library;
+    Pump(minMs: 500);
+    var row = vm.Setups.Rows.Single(r => r.Entry.Id == tested);
+    Check(row.Subtitle.Contains("to test") && row.Version == vm.Setups.Rows.Count(r => r.Entry.TrackId == track), $"the tested setup is the library's next version ({row.Name}, {row.Subtitle})");
+    vm.Setups.SelectedSetup = row;
+    Pump(vm.Setups.RemoveCommand.ExecuteAsync(null));
+    Pump(vm.Setups.RemoveCommand.ExecuteAsync(null));
+    vm.Hub.Page = HubPage.Tune;
+    Pump(minMs: 500);
+    Check(!tune.HasTest && tune.TestOptions.Count == 0 && tune.Status == "", "removing it there removes the test");
 }
 
 void CaptureMainWindow()
@@ -250,17 +299,17 @@ if (!hubOnly)
 }
 
 CaptureHub(window);
-if (hubOnly)
+if (!hubOnly)
 {
-    return;
+    vm.SelectedTab = MainTab.Laps;
+
+    // Not recording: the toolbar's quiet START button (solid red is kept for a recording in progress).
+    runtime.Recorder.Stop();
+    Pump(runtime.Store.FlushAsync(), 600);
+    Capture(window, "01-idle");
 }
 
-vm.SelectedTab = MainTab.Laps;
-
-// Not recording: the toolbar's quiet START button (solid red is kept for a recording in progress).
-runtime.Recorder.Stop();
-Pump(runtime.Store.FlushAsync(), 600);
-Capture(window, "01-idle");
+CaptureTune(window);
 }
 
 void CaptureSessionPages(Window window)
@@ -423,6 +472,141 @@ foreach (var row in vm.Setups.Rows.Take(2))
 vm.Setups.Rows[0].Favourite = true;
 Capture(window, "14-setups");
 CheckHubHeader(window);
+}
+
+// Ten time trial laps on a setup, around a lap time: enough for the tuner to judge it.
+void SeedTimeTrial(F1Telemetry.Protocol.Packets.CarSetup setup, double seconds, DateTimeOffset start)
+{
+    var id = runtime.Store.BeginRecording(new NewRecording($"tt{start.Ticks}", "Time trial", 11, "Monza", 18, GameFormat.F1_26));
+    runtime.Store.UpdateRecording(id, startTime: start);
+    runtime.Store.AppendSetup(id, new SetupChange(1, 0, setup, new SessionConditions(0, 34, 25)));
+    double[] offsets = [.3, -.2, .1, 6, 0, .2, -.3, -.1, .2, 0, -.2];
+    for (var lap = 1; lap <= offsets.Length; lap++)
+    {
+        var time = seconds + offsets[lap - 1];
+        for (var i = 0; i < 4; i++)
+        {
+            runtime.Store.AppendSample(new TelemetrySample { RecordingId = id, LapNumber = lap, SessionTime = lap * 100 + i * 20, Speed = 338 - i, FuelInTank = 10 });
+        }
+
+        var ms = (uint)Math.Round(time * 1000);
+        runtime.Store.UpsertLap(id, new LapRecord { LapNumber = lap, LapTimeMs = ms, Sector1Ms = ms / 3, Sector2Ms = ms / 3, Sector3Ms = ms - ms / 3 * 2, Compound = "Soft", ActualCompound = "C5", StintIndex = 0 });
+    }
+
+    runtime.Store.EndRecording(id);
+    runtime.Store.UpdateRecording(id, endTime: start.AddMinutes(20));
+}
+
+// The TUNE page: a change on the sliders, its test, and what the laps say.
+void CaptureTune(Window window)
+{
+    var tune = vm.Hub.Tune;
+    void Settle()
+    {
+        Pump(minMs: 150);
+        for (var i = 0; tune.IsComparing && i < 100; i++)
+        {
+            Pump(minMs: 50);
+        }
+
+        Pump(minMs: 150);
+    }
+
+    void Fits(string what)
+    {
+        var scrolls = window.GetVisualDescendants().OfType<TuneView>().First().GetVisualDescendants().OfType<ScrollViewer>()
+            .Where(s => s.IsEffectivelyVisible && s.FindAncestorOfType<ComboBox>() is null && s.TemplatedParent is null).ToList();
+        Check(scrolls.Count == 2 && scrolls.All(s => s.Extent.Height <= s.Viewport.Height + 0.5),
+            $"{what} needs no scrolling ({string.Join(", ", scrolls.Select(s => $"{s.Extent.Height:0} of {s.Viewport.Height:0} px"))})");
+    }
+
+    void Small(string name)
+    {
+        (window.Width, window.Height) = (1100, 700);
+        Capture(window, name);
+        (window.Width, window.Height) = (1440, 900);
+        Pump(minMs: 200);
+    }
+
+    vm.SelectedTab = MainTab.Setups;
+    Pump(vm.Hub.LoadAsync(), 300);
+    vm.Hub.Page = HubPage.Tune;
+    Pump(tune.LoadAsync());
+    Settle();
+    Check(tune.SelectedStart!.Entry.Setup.SameSettings(runtime.Engine.CurrentSetup!.Setup), $"the page opens on the setup in the game ({tune.SelectedStart.Name})");
+    var next = $"Monza · v{tune.StartOptions.Count(o => o.Entry.TrackId == 11 && o.Entry.Format == GameFormat.F1_26) + 1}";
+
+    var first = tune.StartOptions.Single(o => o.Name == "Monza · v1");
+    SeedTimeTrial(first.Entry.Setup, 82.6, DateTimeOffset.UtcNow.AddHours(-3));
+    Pump(tune.LoadAsync());
+    tune.SelectedStart = tune.StartOptions.Single(o => o.Name == "Monza · v1");
+    Settle();
+    Check(!tune.StartTestCommand.CanExecute(null), "nothing to test while every slider is in the middle");
+
+    var slider = window.GetVisualDescendants().OfType<Slider>().First(s => s.IsEffectivelyVisible && s.DataContext == tune.Sliders[0]);
+    slider.Focus();
+    for (var i = 0; i < 2; i++)
+    {
+        window.KeyPress(Avalonia.Input.Key.Right, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.None, null);
+        window.KeyRelease(Avalonia.Input.Key.Right, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.None, null);
+    }
+
+    Settle();
+    Check(tune.Sliders[0].Position == 2 && string.Join(", ", tune.Values.Select(v => $"{v.Label} {v.Before} {v.After}")) == "Differential on throttle 100 90 %, Rear suspension 10 9",
+        $"→ twice asks for two values ({string.Join(", ", tune.Values.Select(v => $"{v.Label} {v.Before} {v.After}"))})");
+    Check(tune.SetBack.Count == 1 && tune.SetBack[0].Label == "Front wing", "the front wing the game has now has to go back");
+    Capture(window, "32-tune");
+    Fits("a change");
+    Small("32s-tune-small");
+
+    Pump(tune.StartTestCommand.ExecuteAsync(null));
+    Settle();
+    Check(tune.HasTest && tune.VerdictDetail == $"Drive 8 more on {next}.", $"a new test asks for laps ({tune.VerdictDetail})");
+    SeedTimeTrial(tune.SelectedTest!.Tested.Setup, 82.1, DateTimeOffset.UtcNow.AddHours(-1));
+    Pump(tune.LoadAsync());
+    Settle();
+    Check(tune.Verdict == "KEEP IT" && tune.Notes.Count == 1, $"half a second is kept, with a word about learning the track ({tune.Verdict}, {tune.Notes.Count} note)");
+    Capture(window, "33-tune-result");
+    Fits("a result");
+    Small("33s-tune-result-small");
+
+    tune.Sliders[0].Value = 1;
+    Settle();
+    Check(!tune.HasTest && !tune.HasResult && tune.StartTestCommand.CanExecute(null), "another position is not tested yet");
+    tune.Sliders[0].Value = 2;
+    Settle();
+    Check(tune.HasTest && tune.HasResult, "back at the tested position the result is there again");
+
+    // A rear wing of 3 has no third step down, and the game is at another track than this setup's.
+    // And one that a step of "turning in" makes into the setup the game has.
+    var inGame = runtime.Engine.CurrentSetup!.Setup;
+    Pump(runtime.Store.ImportSetupsAsync(
+    [
+        new F1Telemetry.Core.Setups.NewSetup(GameFormat.F1_26, 10, "Spa", "Low", "", first.Entry.Setup with { RearWing = 3 }),
+        new F1Telemetry.Core.Setups.NewSetup(GameFormat.F1_26, 11, "Monza", "Lazy", "", inGame with { OffThrottle = 30 }),
+    ]));
+    Pump(tune.LoadAsync());
+    tune.SelectedStart = tune.StartOptions.Single(o => o.Name == "Lazy");
+    tune.Sliders[1].Value = 1;
+    Settle();
+    Check(tune.Values.Count == 1 && tune.Values[0].InGameText == "25 ✓" && !tune.HasSetBack && tune.GameNote == "",
+        $"a value entered in the game is ticked ({string.Join(", ", tune.Values.Select(v => v.InGameText))})");
+    tune.SelectedStart = tune.StartOptions.Single(o => o.Name == "Low");
+    Settle();
+    var fast = window.GetVisualDescendants().OfType<Slider>().First(s => s.IsEffectivelyVisible && s.DataContext == tune.Sliders[2]);
+    fast.Value = -3;
+    Settle();
+    Check(tune.Sliders[2].Position == -2 && fast.Value == -2 && tune.Sliders[2].Stopped.Length > 0, $"the slider ends at its last useful position ({fast.Value}: {tune.Sliders[2].Stopped})");
+    Check(tune.GameNote == "The game is at Monza. Laps count only at Spa.", tune.GameNote);
+    foreach (var s in tune.Sliders.Where(s => s.Slider != F1Telemetry.Core.Setups.TuneSlider.FastCorners))
+    {
+        s.Value = 3;
+    }
+
+    Settle();
+    Check(tune.SeveralMoved, "several sliders at once are pointed out");
+    Capture(window, "34-tune-everything");
+    Check(vm.Setups.Status == "" && tune.Status == "", "no errors on the way");
 }
 
 // The two groups of the hub's top row: one page selected over both, the track picker off on the setups pages, and
