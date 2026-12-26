@@ -120,6 +120,7 @@ public sealed partial class TuneViewModel : ObservableObject
     private int _gamePosted;
     private int _version;
     private int _resultVersion;
+    private (long Start, long Tested) _resultOf;
     private bool _filling;
 
     public TuneViewModel(TelemetryRuntime runtime, ILogger<TuneViewModel> log)
@@ -508,13 +509,20 @@ public sealed partial class TuneViewModel : ObservableObject
 
         var (before, after) = (start.Name, test.Name);
         ResultTitle = $"{after} against {before}";
+        if (_resultOf != (start.Entry.Id, test.Tested.Id))
+        {
+            ClearResult(); // another test's verdict under this title would be read as its own
+            _resultOf = (start.Entry.Id, test.Tested.Id);
+        }
+
         IsComparing = true;
         try
         {
             var comparison = await Task.Run(() => _runtime.Analysis.CompareSetupsAsync(start.Entry.Format, start.Entry.TrackId, start.Entry.Id, test.Tested.Id));
             if (version == _resultVersion)
             {
-                ShowResult(comparison, before, after, TopSpeed(start.Entry.Id), TopSpeed(test.Tested.Id));
+                var kind = comparison.Where?.Kind;
+                ShowResult(comparison, before, after, TopSpeed(start.Entry.Id, kind), TopSpeed(test.Tested.Id, kind));
             }
         }
         catch (Exception ex)
@@ -535,7 +543,9 @@ public sealed partial class TuneViewModel : ObservableObject
         }
     }
 
-    private int TopSpeed(long setupId) => _runs[setupId].Select(r => r.TopSpeed).DefaultIfEmpty().Max();
+    /// <summary>In the kind of session compared: a race's slipstream isn't the setup's doing.</summary>
+    private int TopSpeed(long setupId, TestKind? kind) =>
+        _runs[setupId].Where(r => kind is null || SetupLapReader.Kind(r.SessionType) == kind).Select(r => r.TopSpeed).DefaultIfEmpty().Max();
 
     private void ClearResult()
     {
@@ -551,8 +561,7 @@ public sealed partial class TuneViewModel : ObservableObject
         (Verdict, VerdictDetail, VerdictBrush) = c.Verdict switch
         {
             SetupVerdict.NeedLaps => ("NOT ENOUGH LAPS YET", Missing(c, before, after), Palette.TextHi),
-            SetupVerdict.NothingComparable => ("NOTHING TO COMPARE YET",
-                "Your laps on the two setups were on different tyres, in different weather or in different kinds of session.", Palette.TextHi),
+            SetupVerdict.NothingComparable => ("NOTHING TO COMPARE YET", Apart(c), Palette.TextHi),
             SetupVerdict.Faster => ("KEEP IT", "Faster on your typical lap.", Palette.Faster),
             SetupVerdict.Slower => ("GO BACK", "Slower on your typical lap.", Palette.Slower),
             SetupVerdict.Steadier => ("KEEP IT", "No faster, but steadier.", Palette.Faster),
@@ -562,12 +571,17 @@ public sealed partial class TuneViewModel : ObservableObject
         };
 
         var (a, b) = (c.Before, c.After);
-        if (a.Laps + a.SlowLaps + a.InvalidLaps + b.Laps + b.SlowLaps + b.InvalidLaps > 0)
+        if (a.Laps + a.OtherLaps + a.SlowLaps + a.InvalidLaps + b.Laps + b.OtherLaps + b.SlowLaps + b.InvalidLaps > 0)
         {
             Result.Add(new TuneResultRow("Typical lap", Lap(a.TypicalSeconds), Lap(b.TypicalSeconds),
                 c is { Difference: { } d, Margin: { } m } ? $"{Signed(d)} s ±{Number(m, 2)}" : ""));
             Result.Add(new TuneResultRow("Lap spread", Spread(a.SpreadSeconds), Spread(b.SpreadSeconds)));
             Result.Add(new TuneResultRow("Laps that count", $"{a.Laps}", $"{b.Laps}"));
+            if (a.OtherLaps + b.OtherLaps > 0)
+            {
+                Result.Add(new TuneResultRow("Other laps", $"{a.OtherLaps}", $"{b.OtherLaps}"));
+            }
+
             Result.Add(new TuneResultRow("Slow laps", Of(a), Of(b)));
             if (a.InvalidLaps + b.InvalidLaps > 0)
             {
@@ -579,6 +593,16 @@ public sealed partial class TuneViewModel : ObservableObject
             {
                 Result.Add(new TuneResultRow("Rear wear per lap", $"{Number((wa.Rl + wa.Rr) / 2, 1)} %", $"{Number((wb.Rl + wb.Rr) / 2, 1)} %"));
             }
+        }
+
+        if (c.Verdict == SetupVerdict.NothingComparable)
+        {
+            Notes.Add(Missing(c, before, after));
+        }
+
+        if (c.Where is { } where && c.MoreBefore + c.MoreAfter > 0)
+        {
+            Notes.Add($"Drive them on {Tyres(where.Compound)} {Place(where.Kind)}, so they can be compared.");
         }
 
         if (c.LearnedTheTrack && c.Verdict is SetupVerdict.Faster or SetupVerdict.Steadier)
@@ -599,6 +623,29 @@ public sealed partial class TuneViewModel : ObservableObject
         ( > 0, > 0) => $"Drive {c.MoreBefore} more on {before} and {c.MoreAfter} more on {after}.",
         ( > 0, _) => $"Drive {c.MoreBefore} more on {before}.",
         _ => $"Drive {c.MoreAfter} more on {after}.",
+    };
+
+    /// <summary>What keeps the laps apart.</summary>
+    private static string Apart(SetupComparison c) =>
+        c.Where?.Compound != c.Apart?.Compound ? "Your laps on the two setups were on different tyres."
+        : c.Where?.Weather != c.Apart?.Weather ? "Your laps on the two setups were in different weather."
+        : "Your laps on the two setups were in different kinds of session.";
+
+    private static string Tyres(string compound) => compound switch
+    {
+        "Soft" => "Softs",
+        "Medium" => "Mediums",
+        "Hard" => "Hards",
+        "Inter" => "Inters",
+        "Wet" => "full wets",
+        _ => "the same tyres",
+    };
+
+    private static string Place(TestKind kind) => kind switch
+    {
+        TestKind.TimeTrial => "in time trial",
+        TestKind.Race => "in a race",
+        _ => "in practice or qualifying",
     };
 
     private static string Lap(double? seconds) => seconds is { } s ? TimeFormat.Lap(s * 1000) : "—";

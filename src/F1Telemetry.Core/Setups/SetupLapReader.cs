@@ -34,7 +34,7 @@ public static class SetupLapReader
                     && race.Analysis.Stints.FirstOrDefault(s => lap.LapNumber >= s.StartLap && lap.LapNumber <= s.EndLap) is { } stint)
                 {
                     laps.Add(new SetupLap(
-                        session.StartTime, lap.LapNumber, lap.Compound, run.Conditions is { } c ? SetupLibrary.Bucket(c.Weather) : null, kind,
+                        session.StartTime, lap.LapNumber, lap.Compound, run.Conditions is { } c ? SetupLibrary.Bucket(c.Weather) : WeatherFor(lap.Compound), kind,
                         lap.LapTimeMs / 1000.0, (a.MinFuel + a.MaxFuel) / 2,
                         kind == TestKind.TimeTrial ? 0 : lap.LapNumber - stint.StartLap, // the game keeps its tyres new
                         lap.IsValid, run.Conditions?.TrackTemperature,
@@ -50,7 +50,15 @@ public static class SetupLapReader
     public static LapCorrection Correction(CompoundLibrary library) =>
         new(library.FuelEffect.SecondsPerKg, library.Compounds.Where(c => c.DegradationMeasured).ToDictionary(c => c.Compound, c => c.DegradationPerLap));
 
-    private static TestKind Kind(int sessionType) =>
+    /// <summary>A recording can lack the weather (an old one, or one whose setup came before the first session packet): the tyres tell it.</summary>
+    private static WeatherBucket WeatherFor(string compound) => compound switch
+    {
+        "Inter" => WeatherBucket.Wet,
+        "Wet" => WeatherBucket.VeryWet,
+        _ => WeatherBucket.Dry,
+    };
+
+    public static TestKind Kind(int sessionType) =>
         sessionType == SessionTypes.TimeTrial ? TestKind.TimeTrial
         : SessionTypes.IsRace(sessionType) ? TestKind.Race
         : TestKind.PracticeOrQualifying;

@@ -10,7 +10,7 @@ public sealed class SetupComparerTests
     private static readonly LapCorrection NoCorrection = new(0, new Dictionary<string, double>());
 
     /// <summary>Ten laps around <paramref name="centre"/>; at scale 1 their spread is 0.297 s.</summary>
-    private static List<SetupLap> Laps(double centre, double scale = 1, string compound = "Medium", WeatherBucket? weather = WeatherBucket.Dry,
+    private static List<SetupLap> Laps(double centre, double scale = 1, string compound = "Medium", WeatherBucket weather = WeatherBucket.Dry,
         TestKind kind = TestKind.TimeTrial, double fuel = 10, int age = 3, int? temperature = 30, int session = 0) =>
         [.. Offsets.Select((o, i) => Lap(centre + scale * o, i + 1) with
         {
@@ -123,12 +123,70 @@ public sealed class SetupComparerTests
     }
 
     [Fact]
-    public void Groups_are_weighted_by_certainty()
+    public void Groups_are_weighted_by_their_laps()
     {
-        var result = Compare([.. Laps(85, 0.5), .. Laps(86, 2, "Hard")], [.. Laps(84.5, 0.5), .. Laps(86, 2, "Hard")]);
+        var result = Compare([.. Laps(85), .. Laps(85), .. Laps(86, compound: "Hard")], [.. Laps(84.4), .. Laps(84.4), .. Laps(86, compound: "Hard")]);
 
-        Assert.InRange(result.Difference!.Value, -0.5, -0.4);
-        Assert.Equal(20, result.Before.Laps);
+        Assert.Equal(-0.4, result.Difference!.Value, 0.001);
+        Assert.Equal(30, result.Before.Laps);
+    }
+
+    [Fact]
+    public void A_few_laps_on_the_same_tyres_ask_for_more_on_them()
+    {
+        var result = Compare(Laps(85, compound: "Soft"), [.. Laps(85, compound: "Soft").Take(2), .. Laps(86).Take(1)]);
+
+        Assert.Equal(SetupVerdict.NeedLaps, result.Verdict);
+        Assert.Equal((0, 6), (result.MoreBefore, result.MoreAfter));
+        Assert.Equal(new LapGroup("Soft", WeatherBucket.Dry, TestKind.TimeTrial), result.Where);
+        Assert.Equal((10, 2, 1), (result.Before.Laps, result.After.Laps, result.After.OtherLaps));
+    }
+
+    [Theory]
+    [InlineData(10, 0, 3, 0)]
+    [InlineData(10, 0, 3, 30)]
+    [InlineData(10, 0, 0, 10)]
+    [InlineData(10, 0, 2, 1)]
+    [InlineData(3, 10, 3, 2)]
+    [InlineData(2, 2, 2, 2)]
+    [InlineData(5, 0, 0, 0)]
+    public void Driving_the_laps_asked_for_gives_a_verdict(int softsBefore, int mediumsBefore, int softsAfter, int mediumsAfter)
+    {
+        static IEnumerable<SetupLap> Some(int laps, string compound) =>
+            Enumerable.Range(0, laps).Select(n => Lap(85 + Offsets[n % Offsets.Length], n + 1) with { Compound = compound });
+        List<SetupLap> before = [.. Some(softsBefore, "Soft"), .. Some(mediumsBefore, "Medium")];
+        List<SetupLap> after = [.. Some(softsAfter, "Soft"), .. Some(mediumsAfter, "Medium")];
+
+        var asked = Compare(before, after);
+        Assert.True(asked.Verdict is SetupVerdict.NeedLaps or SetupVerdict.NothingComparable);
+        Assert.InRange(asked.MoreBefore + asked.MoreAfter, 1, 12);
+        before.AddRange(Some(asked.MoreBefore, asked.Where!.Value.Compound));
+        after.AddRange(Some(asked.MoreAfter, asked.Where!.Value.Compound));
+
+        var result = Compare(before, after);
+        Assert.False(result.Verdict is SetupVerdict.NeedLaps or SetupVerdict.NothingComparable);
+        Assert.NotNull(result.Difference);
+    }
+
+    [Fact]
+    public void Laps_are_asked_for_where_the_fewest_are_missing()
+    {
+        // Three and three on Softs, but ten on Mediums already: three more there settle it, against five and five.
+        var result = Compare([.. Laps(85, compound: "Soft").Take(3), .. Laps(86)], [.. Laps(85, compound: "Soft").Take(3), .. Laps(86).Take(2)]);
+
+        Assert.Equal(SetupVerdict.NeedLaps, result.Verdict);
+        Assert.Equal("Medium", result.Where!.Value.Compound);
+        Assert.Equal((0, 3), (result.MoreBefore, result.MoreAfter));
+    }
+
+    [Fact]
+    public void Two_laps_on_other_tyres_cant_be_compared_either()
+    {
+        var result = Compare(Laps(85, compound: "Soft"), [.. Laps(86).Take(2)]);
+
+        Assert.Equal(SetupVerdict.NothingComparable, result.Verdict);
+        Assert.Equal((0, 8), (result.MoreBefore, result.MoreAfter));
+        Assert.Equal(("Soft", "Medium"), (result.Where!.Value.Compound, result.Apart!.Value.Compound));
     }
 
     [Fact]
@@ -162,6 +220,27 @@ public sealed class SetupComparerTests
             .Count(_ => Compare(Drive(), Drive()).Verdict is SetupVerdict.Faster or SetupVerdict.Slower or SetupVerdict.Steadier);
 
         Assert.InRange((double)winners / tests, 0.01, 0.15);
+    }
+
+    /// <summary>The same laps split over compounds: a group of three must not look certain because its laps happen to lie close.</summary>
+    [Theory]
+    [InlineData(5, 5)]
+    [InlineData(8, 3)]
+    [InlineData(10, 3, 3)]
+    [InlineData(3, 3, 3)]
+    public void Laps_split_over_tyres_dont_make_winners(params int[] groups)
+    {
+        const int tests = 3000;
+        var random = new Random(2);
+        double Normal() => Math.Sqrt(-2 * Math.Log(1 - random.NextDouble())) * Math.Cos(2 * Math.PI * random.NextDouble());
+        List<SetupLap> Drive(double centre) => [.. groups.SelectMany((laps, g) =>
+            Enumerable.Range(1, laps).Select(n => Lap(centre + g + 0.3 * Normal(), n) with { Compound = $"C{g}" }))];
+
+        var alike = Enumerable.Range(0, tests).Count(_ => Compare(Drive(85), Drive(85)).Verdict is SetupVerdict.Faster or SetupVerdict.Slower or SetupVerdict.Steadier);
+        var better = Enumerable.Range(0, tests).Count(_ => Compare(Drive(85), Drive(84.5)).Verdict is SetupVerdict.Faster);
+
+        Assert.InRange((double)alike / tests, 0, 0.1);
+        Assert.InRange((double)better / tests, 0.65, 1);
     }
 
     [Fact]

@@ -84,6 +84,18 @@ public sealed class SetupLapReaderTests
         Assert.All(SetupLapReader.Laps(7, [Run(7, 1, 6)], [Session(1)]), l => Assert.Equal(TestKind.PracticeOrQualifying, l.Kind));
     }
 
+    [Theory]
+    [InlineData("Soft", WeatherBucket.Dry)]
+    [InlineData("Inter", WeatherBucket.Wet)]
+    [InlineData("Wet", WeatherBucket.VeryWet)]
+    public void Weather_that_wasnt_recorded_is_read_from_the_tyres(string compound, WeatherBucket expected)
+    {
+        var laps = SetupLapReader.Laps(7, [Run(7, 1, 6) with { Conditions = null }], [Session(change: l => l with { Compound = compound })]);
+
+        Assert.All(laps, l => Assert.Equal((expected, null), (l.Weather, l.TrackTemperature)));
+        Assert.NotEmpty(laps);
+    }
+
     [Fact]
     public void Unmeasured_degradation_is_not_corrected()
     {
@@ -126,8 +138,8 @@ public sealed class SetupLapReaderTests
 
             var recorded = await Compare();
             Assert.Equal(SetupVerdict.NothingComparable, recorded.Verdict); // the stop changed the tyres along with the wing
-            Assert.Equal(3, recorded.Before.Laps); // laps 2–4: not the start, not the stop
-            Assert.InRange(recorded.After.Laps, 3, 4);
+            Assert.Equal(3, recorded.Before.Laps + recorded.Before.OtherLaps); // laps 2–4: not the start, not the stop
+            Assert.InRange(recorded.After.Laps + recorded.After.OtherLaps, 3, 4);
 
             var hub = new TrackHubService(store, analysis);
             Assert.Equal(1, await hub.SaveAsync(await hub.SessionsAsync(GameFormat.F1_26, 11)));

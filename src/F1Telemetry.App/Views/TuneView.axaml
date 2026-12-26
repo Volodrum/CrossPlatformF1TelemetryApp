@@ -62,7 +62,7 @@
         <!-- What to enter, and the result -->
         <Border Grid.Column="1" Classes="panel" Padding="0">
           <ScrollViewer>
-            <StackPanel Margin="18,14" Spacing="10">
+            <StackPanel Margin="18,12" Spacing="8">
               <Grid ColumnDefinitions="*,Auto">
                 <TextBlock Classes="section" Text="Enter in the game" />
                 <TextBlock Grid.Column="1" Classes="label strong" Text="IN GAME NOW" VerticalAlignment="Bottom" IsVisible="{Binding HasGame}"

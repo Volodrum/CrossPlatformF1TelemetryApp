@@ -475,7 +475,7 @@ CheckHubHeader(window);
 }
 
 // Ten time trial laps on a setup, around a lap time: enough for the tuner to judge it.
-void SeedTimeTrial(F1Telemetry.Protocol.Packets.CarSetup setup, double seconds, DateTimeOffset start)
+void SeedTimeTrial(F1Telemetry.Protocol.Packets.CarSetup setup, double seconds, DateTimeOffset start, string compound = "Soft")
 {
     var id = runtime.Store.BeginRecording(new NewRecording($"tt{start.Ticks}", "Time trial", 11, "Monza", 18, GameFormat.F1_26));
     runtime.Store.UpdateRecording(id, startTime: start);
@@ -490,7 +490,7 @@ void SeedTimeTrial(F1Telemetry.Protocol.Packets.CarSetup setup, double seconds, 
         }
 
         var ms = (uint)Math.Round(time * 1000);
-        runtime.Store.UpsertLap(id, new LapRecord { LapNumber = lap, LapTimeMs = ms, Sector1Ms = ms / 3, Sector2Ms = ms / 3, Sector3Ms = ms - ms / 3 * 2, Compound = "Soft", ActualCompound = "C5", StintIndex = 0 });
+        runtime.Store.UpsertLap(id, new LapRecord { LapNumber = lap, LapTimeMs = ms, Sector1Ms = ms / 3, Sector2Ms = ms / 3, Sector3Ms = ms - ms / 3 * 2, Compound = compound, ActualCompound = compound == "Soft" ? "C5" : "C4", StintIndex = 0 });
     }
 
     runtime.Store.EndRecording(id);
@@ -576,6 +576,26 @@ void CaptureTune(Window window)
     tune.Sliders[0].Value = 2;
     Settle();
     Check(tune.HasTest && tune.HasResult, "back at the tested position the result is there again");
+
+    // A second test, driven on other tyres: the first one's verdict must not stand under its title, not even for a moment.
+    var kept = tune.SelectedTest;
+    tune.Sliders[0].Value = 1;
+    Settle();
+    Pump(tune.StartTestCommand.ExecuteAsync(null));
+    Settle();
+    var other = tune.SelectedTest!;
+    SeedTimeTrial(other.Tested.Setup, 82.4, DateTimeOffset.UtcNow.AddMinutes(-30), "Medium");
+    Pump(tune.LoadAsync());
+    Settle();
+    Check(tune.Verdict == "NOTHING TO COMPARE YET" && tune.VerdictDetail == "Your laps on the two setups were on different tyres."
+          && tune.Notes.Contains("Drive them on Softs in time trial, so they can be compared.") && tune.Notes.Any(n => n.StartsWith("Drive 8 more on ")),
+        $"laps on other tyres: why, and what to drive ({tune.VerdictDetail} {string.Join(" ", tune.Notes)})");
+    Capture(window, "35-tune-other-tyres");
+    Fits("a result with nothing to compare");
+    tune.SelectedTest = tune.TestOptions.Single(t => t.Test.Id == kept!.Test.Id);
+    Check(tune.Verdict == "" && !tune.HasResult, $"another test starts without the last one's verdict ({tune.Verdict})");
+    Settle();
+    Check(tune.Verdict == "KEEP IT", "and gets its own");
 
     // A rear wing of 3 has no third step down, and the game is at another track than this setup's.
     // And one that a step of "turning in" makes into the setup the game has.

@@ -432,12 +432,12 @@ The rules (`SetupTuner`) come from general setup guides, not from measurements o
 
 ![A finished test](docs/screenshots/33-tune-result.png)
 
-**How it judges** (`SetupComparer`). Laps are compared only on the same tyre compound, in the same weather and in the same kind of session (time trial; practice and qualifying; race), corrected for fuel, and for tyre age where the track's data has that compound's degradation. The *typical lap* is the median of the valid laps. Laps more than 5 % off the setup's best (a spin, traffic or a cool-down lap) are counted apart as slow laps. The ± beside the difference is twice its standard error, and the first line that fits gives the verdict:
+**How it judges** (`SetupComparer`). Laps are compared only on the same tyre compound, in the same weather and in the same kind of session (time trial; practice and qualifying; race), corrected for fuel, and for tyre age where the track's data has that compound's degradation. The *typical lap* is the median of the valid laps. Laps more than 5 % off the setup's best (a spin, traffic or a cool-down lap) are counted apart as slow laps. The ± beside the difference is twice its standard error (with laps on several compounds, each compound's difference counts by its number of laps), and the first line that fits gives the verdict:
 
 | Verdict | When |
 |---|---|
 | **NOTHING TO COMPARE YET** | the two setups have no laps on the same tyres, weather and kind of session |
-| **NOT ENOUGH LAPS YET** | fewer than 8 laps that count on one of them |
+| **NOT ENOUGH LAPS YET** | fewer than 8 laps that count on one of them; it says on which setup, tyres and kind of session to drive the rest |
 | **KEEP IT** / **GO BACK** | faster / slower by more than the ± |
 | **KEEP IT** (steadier) | no faster, but the lap spread at least halved, from 15 laps each |
 | **NO BIG DIFFERENCE** | under 0.4 s either way, whichever is really faster |

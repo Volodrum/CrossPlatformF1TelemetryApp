@@ -12,13 +12,12 @@ public enum TestKind
 }
 
 /// <summary>One regular timed lap on a setup.</summary>
-/// <param name="Weather">Null when the recording didn't keep it.</param>
 /// <param name="Wear">Tyre wear the lap cost, % per wheel.</param>
 public sealed record SetupLap(
     DateTimeOffset SessionStart,
     int LapNumber,
     string Compound,
-    WeatherBucket? Weather,
+    WeatherBucket Weather,
     TestKind Kind,
     double Seconds,
     double FuelKg,
@@ -26,6 +25,9 @@ public sealed record SetupLap(
     bool IsValid,
     int? TrackTemperature,
     WheelValues Wear);
+
+/// <summary>What laps have to share to be compared.</summary>
+public readonly record struct LapGroup(string Compound, WeatherBucket Weather, TestKind Kind);
 
 /// <summary>What fuel and tyre age cost, to take them out of a comparison.</summary>
 /// <param name="DegradationPerLap">Seconds per lap by compound. A compound that isn't there gets no correction.</param>
@@ -56,15 +58,18 @@ public enum SetupVerdict
 }
 
 /// <summary>What a setup's laps look like. The figures are null when no lap counts.</summary>
-/// <param name="Laps">Laps that count.</param>
+/// <param name="Laps">Laps that count: driven where the other setup has laps too, or where they are asked for.</param>
+/// <param name="OtherLaps">Valid laps that don't: on other tyres, in other weather or another kind of session.</param>
 /// <param name="SlowLaps">Laps over 5 % off the setup's best: spins, traffic, cool-down laps.</param>
 /// <param name="TypicalSeconds">Median lap, at the fuel and tyre age both setups were driven around.</param>
-/// <param name="SpreadSeconds">How far a lap usually lies from it (1.4826 × the median distance).</param>
-public sealed record SetupSide(int Laps, int SlowLaps, int InvalidLaps, double? TypicalSeconds, double? SpreadSeconds, WheelValues? WearPerLap);
+/// <param name="SpreadSeconds">How far a lap usually lies from its group's median (1.4826 × the median distance).</param>
+public sealed record SetupSide(int Laps, int OtherLaps, int SlowLaps, int InvalidLaps, double? TypicalSeconds, double? SpreadSeconds, WheelValues? WearPerLap);
 
 /// <param name="Difference">Tested minus starting setup, s: negative is faster. Null without laps to compare.</param>
 /// <param name="Margin">How far off <paramref name="Difference"/> may be, s (two standard errors).</param>
 /// <param name="MoreBefore">Laps still to drive on the starting setup, <paramref name="MoreAfter"/> on the tested one.</param>
+/// <param name="Where">Where more laps count soonest, or the main place the laps were compared. Null without any lap.</param>
+/// <param name="Apart">With nothing comparable: where the setup without laps in <paramref name="Where"/> has most of its own.</param>
 /// <param name="LearnedTheTrack">Every lap on the starting setup came before every lap on the tested one.</param>
 /// <param name="TemperatureGap">How much hotter the track was for the tested setup, °C, when it is over 10 either way.</param>
 public sealed record SetupComparison(
@@ -75,6 +80,8 @@ public sealed record SetupComparison(
     double? Margin,
     int MoreBefore,
     int MoreAfter,
+    LapGroup? Where,
+    LapGroup? Apart,
     bool LearnedTheTrack,
     double? TemperatureGap);
 
@@ -101,18 +108,16 @@ public static class SetupComparer
     private const double MinSpreadSeconds = 0.05; // a handful of near-identical laps is luck, not certainty
     private const double MaxTemperatureGap = 10;
 
-    /// <summary>A setup's laps in one group: those that count with their corrected times, and how many didn't.</summary>
+    /// <summary>A setup's laps in one group: the regular ones with their corrected times, and how many weren't.</summary>
     private sealed record Part(IReadOnlyList<(SetupLap Lap, double Seconds)> Laps, int Slow, int Invalid)
     {
         public double Typical { get; } = Laps.Count > 0 ? PaceModel.Median(Laps.Select(l => l.Seconds)) : 0;
 
-        public double Spread => Math.Max(MinSpreadSeconds, 1.4826 * PaceModel.Median(Laps.Select(l => Math.Abs(l.Seconds - Typical))));
-
-        /// <summary>Of the median, squared.</summary>
-        public double Variance => Math.Pow(1.253 * Spread, 2) / Laps.Count;
+        /// <summary>How far each lap lies from the median, nearest first.</summary>
+        public IEnumerable<double> Distances => Laps.Select(l => Math.Abs(l.Seconds - Typical)).Order();
     }
 
-    private sealed record Group(Part Before, Part After)
+    private sealed record Group(LapGroup Key, Part Before, Part After)
     {
         public int Fewest => Math.Min(Before.Laps.Count, After.Laps.Count);
     }
@@ -122,46 +127,65 @@ public static class SetupComparer
     public static SetupComparison Compare(IReadOnlyList<SetupLap> before, IReadOnlyList<SetupLap> after, LapCorrection correction)
     {
         var all = before.Select(l => (Lap: l, Tested: false)).Concat(after.Select(l => (Lap: l, Tested: true)))
-            .GroupBy(l => (l.Lap.Compound, l.Lap.Weather, l.Lap.Kind))
-            .Select(g => Correct([.. g], correction))
+            .GroupBy(l => new LapGroup(l.Lap.Compound, l.Lap.Weather, l.Lap.Kind))
+            .Select(g => Correct(g.Key, [.. g], correction))
             .ToList();
         var used = all.Where(g => g.Fewest >= MinGroupLaps).ToList();
-        if (used.Count == 0)
+        if (Math.Min(used.Sum(g => g.Before.Laps.Count), used.Sum(g => g.After.Laps.Count)) < MinLaps)
         {
-            var (first, second) = (Side(all.Select(g => g.Before)), Side(all.Select(g => g.After)));
-            var apart = first.Laps >= MinGroupLaps && second.Laps >= MinGroupLaps;
-            return new SetupComparison(apart ? SetupVerdict.NothingComparable : SetupVerdict.NeedLaps, first, second, null, null,
-                Missing(first), Missing(second), false, null);
+            return AskForLaps(all, used);
         }
 
         var main = used.MaxBy(g => g.Fewest)!;
-        var (start, tested) = (Side(used.Select(g => g.Before), main.Before), Side(used.Select(g => g.After), main.After));
+        var (start, tested) = (Side(all, used, main, g => g.Before), Side(all, used, main, g => g.After));
 
-        // Each group's difference counts by how certain it is.
-        var weights = used.Select(g => 1 / (g.Before.Variance + g.After.Variance)).ToList();
+        // Each group's difference counts by its laps. The spread is one per setup over all of them: on its own, a group of
+        // three laps often looks far more certain than it is.
+        var (spreadBefore, spreadAfter) = (Math.Pow(1.253 * start.SpreadSeconds!.Value, 2), Math.Pow(1.253 * tested.SpreadSeconds!.Value, 2));
+        var weights = used.Select(g => 1 / (spreadBefore / g.Before.Laps.Count + spreadAfter / g.After.Laps.Count)).ToList();
         var difference = used.Zip(weights, (g, w) => w * (g.After.Typical - g.Before.Typical)).Sum() / weights.Sum();
         var margin = 2 / Math.Sqrt(weights.Sum());
 
         var (verdict, more) = Judge(main, start, tested, difference, margin);
-        return new SetupComparison(verdict, start, tested, difference, margin,
-            verdict == SetupVerdict.NeedLaps ? Missing(start) : more, verdict == SetupVerdict.NeedLaps ? Missing(tested) : more,
-            CameFirst(used), TemperatureGap(used));
+        return new SetupComparison(verdict, start, tested, difference, margin, more, more, main.Key, null, CameFirst(used), TemperatureGap(used));
+    }
+
+    /// <summary>Not enough to judge yet: how many laps are missing, and where the fewest would do.</summary>
+    private static SetupComparison AskForLaps(IReadOnlyList<Group> all, IReadOnlyList<Group> used)
+    {
+        // What a group lacks to be compared, and to bring all compared laps to the minimum.
+        int Missing(Group target, Func<Group, Part> side)
+        {
+            var there = side(target).Laps.Count;
+            var elsewhere = used.Where(g => g != target).Sum(g => side(g).Laps.Count);
+            return Math.Max(0, Math.Max(MinGroupLaps - there, MinLaps - elsewhere - there));
+        }
+
+        var target = all.Where(g => g.Before.Laps.Count + g.After.Laps.Count > 0)
+            .OrderBy(g => Missing(g, x => x.Before) + Missing(g, x => x.After)).ThenByDescending(g => g.Before.Laps.Count).FirstOrDefault();
+        if (target is null)
+        {
+            var none = all.Select(g => (g.Before.Invalid, After: g.After.Invalid)).ToList();
+            return new SetupComparison(SetupVerdict.NeedLaps, new SetupSide(0, 0, 0, none.Sum(n => n.Invalid), null, null, null),
+                new SetupSide(0, 0, 0, none.Sum(n => n.After), null, null, null), null, null, MinLaps, MinLaps, null, null, false, null);
+        }
+
+        var counted = used.Contains(target) ? used : [.. used, target];
+        var (start, tested) = (Side(all, counted, target, g => g.Before), Side(all, counted, target, g => g.After));
+        var apart = all.All(g => g.Fewest == 0) && all.Any(g => g.Before.Laps.Count > 0) && all.Any(g => g.After.Laps.Count > 0);
+        var other = !apart ? null : all.Where(g => g != target).MaxBy(g => target.Before.Laps.Count == 0 ? g.Before.Laps.Count : g.After.Laps.Count);
+        return new SetupComparison(apart ? SetupVerdict.NothingComparable : SetupVerdict.NeedLaps, start, tested, null, null,
+            Missing(target, g => g.Before), Missing(target, g => g.After), target.Key, other?.Key, false, null);
     }
 
     private static (SetupVerdict Verdict, int More) Judge(Group main, SetupSide start, SetupSide tested, double difference, double margin)
     {
-        var fewest = Math.Min(start.Laps, tested.Laps);
-        if (fewest < MinLaps)
-        {
-            return (SetupVerdict.NeedLaps, 0);
-        }
-
         if (Math.Abs(difference) > margin)
         {
             return (difference < 0 ? SetupVerdict.Faster : SetupVerdict.Slower, 0);
         }
 
-        if (main.Fewest >= MinLapsForSpread && main.After.Spread <= main.Before.Spread / 2)
+        if (main.Fewest >= MinLapsForSpread && tested.SpreadSeconds <= start.SpreadSeconds / 2)
         {
             return (SetupVerdict.Steadier, 0);
         }
@@ -172,26 +196,25 @@ public static class SetupComparer
         }
 
         // The margin shrinks with the square root of the laps: how many until it settles the difference one way or the other?
+        var fewest = Math.Min(start.Laps, tested.Laps);
         var gap = Math.Abs(difference);
         var target = gap >= SmallSeconds ? gap : Math.Max(gap, SmallSeconds - gap);
         var more = Math.Max(1, (int)Math.Ceiling(fewest * Math.Pow(margin / target, 2)) - fewest);
         return more > MaxMoreLaps ? (SetupVerdict.TooClose, 0) : (SetupVerdict.NeedMoreLaps, more);
     }
 
-    private static int Missing(SetupSide side) => Math.Max(0, MinLaps - side.Laps);
-
     /// <summary>Takes every lap to the fuel and tyre age in the middle of the group, so its times stay near real ones.</summary>
-    private static Group Correct(IReadOnlyList<(SetupLap Lap, bool Tested)> laps, LapCorrection correction)
+    private static Group Correct(LapGroup key, IReadOnlyList<(SetupLap Lap, bool Tested)> laps, LapCorrection correction)
     {
         var valid = laps.Where(l => l.Lap.IsValid).ToList();
         if (valid.Count == 0)
         {
-            return new Group(new Part([], 0, laps.Count(l => !l.Tested)), new Part([], 0, laps.Count(l => l.Tested)));
+            return new Group(key, new Part([], 0, laps.Count(l => !l.Tested)), new Part([], 0, laps.Count(l => l.Tested)));
         }
 
         var fuel = PaceModel.Median(valid.Select(l => l.Lap.FuelKg));
         var age = PaceModel.Median(valid.Select(l => (double)l.Lap.TyreAge));
-        var degradation = correction.DegradationPerLap.GetValueOrDefault(valid[0].Lap.Compound);
+        var degradation = correction.DegradationPerLap.GetValueOrDefault(key.Compound);
 
         Part Of(bool tested)
         {
@@ -203,19 +226,31 @@ public static class SetupComparer
             return new Part(regular, timed.Count - regular.Count, laps.Count(l => l.Tested == tested && !l.Lap.IsValid));
         }
 
-        return new Group(Of(false), Of(true));
+        return new Group(key, Of(false), Of(true));
     }
 
-    /// <param name="main">The group the typical lap and spread come from: groups can't be mixed there. The largest by default.</param>
-    private static SetupSide Side(IEnumerable<Part> parts, Part? main = null)
+    /// <param name="counted">The groups whose laps count.</param>
+    /// <param name="main">The one the typical lap comes from: groups can't be mixed there.</param>
+    private static SetupSide Side(IReadOnlyList<Group> all, IReadOnlyList<Group> counted, Group main, Func<Group, Part> side)
     {
-        var list = parts.ToList();
-        var laps = list.SelectMany(p => p.Laps).ToList();
-        main ??= list.MaxBy(p => p.Laps.Count);
+        var parts = counted.Select(side).ToList();
+        var laps = parts.SelectMany(p => p.Laps).ToList();
+        var others = all.Except(counted).Select(side).Sum(p => p.Laps.Count + p.Slow);
+        var (slow, invalid) = (parts.Sum(p => p.Slow), all.Select(side).Sum(p => p.Invalid));
         return laps.Count == 0
-            ? new SetupSide(0, list.Sum(p => p.Slow), list.Sum(p => p.Invalid), null, null, null)
-            : new SetupSide(laps.Count, list.Sum(p => p.Slow), list.Sum(p => p.Invalid), main!.Typical, main.Spread, new WheelValues(
+            ? new SetupSide(0, others, slow, invalid, null, null, null)
+            : new SetupSide(laps.Count, others, slow, invalid, side(main).Laps.Count > 0 ? side(main).Typical : null, Spread(parts), new WheelValues(
                 laps.Average(l => l.Lap.Wear.Fl), laps.Average(l => l.Lap.Wear.Fr), laps.Average(l => l.Lap.Wear.Rl), laps.Average(l => l.Lap.Wear.Rr)));
+    }
+
+    /// <summary>How far a lap usually lies from its group's median.</summary>
+    private static double Spread(IReadOnlyList<Part> parts)
+    {
+        // Every group's median is itself one of its laps, or right between two: over several small groups those near-zero
+        // distances would make the spread look smaller than it is.
+        var driven = parts.Where(p => p.Laps.Count > 0).ToList();
+        var distances = driven.SelectMany(p => p.Distances.Skip(driven.Count > 1 && p.Laps.Count > 1 ? 1 : 0));
+        return Math.Max(MinSpreadSeconds, 1.4826 * PaceModel.Median(distances));
     }
 
     private static bool CameFirst(IReadOnlyList<Group> groups)

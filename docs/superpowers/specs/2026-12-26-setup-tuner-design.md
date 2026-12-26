@@ -162,6 +162,10 @@ Time trial is recommended on the page as the best place to test: the conditions 
 - Lap times are corrected for fuel, and for tyre age where the track's data already gives that compound's degradation.
   Both setups get the same correction.
 - **Typical lap** is the median. **Lap spread** is the usual distance from it (1.4826 × median absolute deviation).
+- With laps in several groups, the lap spread is one figure per setup over all of them, and a group's difference counts by
+  its number of laps. *(Changed after review: a spread per group made groups of three laps look certain by luck, and two
+  identical setups got a winner in up to 38 % of the runs instead of 1 in 12.)*
+- When laps are missing, the page says on which setup, on which tyres and in which kind of session they count soonest.
 - **±** is twice the standard error of the difference between the two medians (standard error of a median:
   1.253 × spread ÷ √laps, with the spread taken as at least 0.05 s).
 
