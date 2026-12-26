@@ -16,6 +16,10 @@ namespace F1Telemetry.App.Controls;
 /// like the pages: the title in Oswald capitals with the legend beside it, JetBrains Mono ticks, hairline axes, 2 px traces,
 /// a dashed grey reference lap, stints and their plates leaning like the titles.
 /// </summary>
+/// <remarks>
+/// ScottPlot draws on Avalonia's render thread, holding <see cref="Plot.Sync"/>: change the plot only under that lock, and
+/// don't touch a control from ScottPlot's render events (an exception there stops the whole window from being drawn).
+/// </remarks>
 public sealed class TelemetryPlot : ContentControl
 {
     public static readonly StyledProperty<ChartModel?> ModelProperty =
@@ -63,12 +67,14 @@ public sealed class TelemetryPlot : ContentControl
     private readonly DockPanel _header;
     private ChartModel? _model;
     private ChartSync? _sync;
-    private ScottPlot.Plottables.VerticalLine? _cursor;
-    private ScottPlot.Plottables.Annotation? _readout;
+    private readonly CursorLayer _cursor;
     private Point? _doublePress;
 
     /// <summary>The whole x range of the data: a shared range is clamped to it.</summary>
     private (double Left, double Right) _full;
+
+    /// <summary>The x range in view.</summary>
+    private (double Left, double Right) _view;
 
     static TelemetryPlot() => RegisterFonts();
 
@@ -83,7 +89,11 @@ public sealed class TelemetryPlot : ContentControl
             Children = { _legend, new StackPanel { Spacing = 2, Children = { _title, _detail } } },
         };
         DockPanel.SetDock(_header, Dock.Top);
-        Content = new DockPanel { Children = { _header, _plot } };
+        // The traces are drawn once and kept: a cursor moving over them redraws only itself.
+        // The cache is on a border around the plot: on the plot itself, Avalonia 12.1 never redraws it after a zoom.
+        _cursor = new CursorLayer(this);
+        var traces = new Border { Child = _plot, CacheMode = new Avalonia.Media.BitmapCache() };
+        Content = new DockPanel { Children = { _header, new Avalonia.Controls.Panel { Children = { traces, _cursor } } } };
         MinHeight = 200;
         ApplyStyle(_plot.Plot);
         _plot.Plot.HideLegend();
@@ -96,7 +106,10 @@ public sealed class TelemetryPlot : ContentControl
         AddHandler(PointerExitedEvent, (_, _) => _sync?.SetCursor(this, null), RoutingStrategies.Direct, handledEventsToo: true);
         AddHandler(PointerPressedEvent, (_, e) => _doublePress = Compact && e.ClickCount == 2 ? e.GetPosition(this) : null, RoutingStrategies.Bubble, handledEventsToo: true);
         AddHandler(PointerReleasedEvent, OnPointerReleasedOverPlot, RoutingStrategies.Bubble, handledEventsToo: true);
-        _plot.Plot.RenderManager.AxisLimitsChanged += OnAxisLimitsChanged;
+
+        // Bubbling, so ScottPlot has already zoomed or panned.
+        AddHandler(PointerWheelChangedEvent, (_, _) => ShareView(), RoutingStrategies.Bubble, handledEventsToo: true);
+        AddHandler(KeyDownEvent, (_, _) => ShareView(), RoutingStrategies.Bubble, handledEventsToo: true);
     }
 
     /// <summary>
@@ -105,6 +118,7 @@ public sealed class TelemetryPlot : ContentControl
     /// </summary>
     private void OnPointerReleasedOverPlot(object? sender, PointerReleasedEventArgs e)
     {
+        ShareView();
         if (_doublePress is { } press && Point.Distance(press, e.GetPosition(this)) < 5)
         {
             _sync?.ShowAll();
@@ -150,14 +164,36 @@ public sealed class TelemetryPlot : ContentControl
         }
     }
 
-    /// <summary>The user zoomed or panned this chart (the pointer is on it): the others follow.</summary>
-    private void OnAxisLimitsChanged(object? sender, ScottPlot.RenderDetails details)
+    /// <summary>
+    /// After each input ScottPlot has handled: when it zoomed or panned this chart, the others follow. Done here and not in
+    /// ScottPlot's AxisLimitsChanged, which is raised while drawing, on the render thread.
+    /// </summary>
+    private void ShareView()
     {
-        if (_sync is { } sync && _model is not null && _plot.IsPointerOver)
+        if (_model is null)
+        {
+            return;
+        }
+
+        (double Left, double Right) view;
+        lock (_plot.Plot.Sync)
         {
             var limits = _plot.Plot.Axes.GetLimits();
-            sync.SetXRange(this, limits.Left, limits.Right);
+            if (limits.Left == _view.Left && limits.Right == _view.Right)
+            {
+                return;
+            }
+
+            // A pan past an end of the data stops there, as wide as it was.
+            var width = Math.Min(limits.Right - limits.Left, _full.Right - _full.Left);
+            var left = Math.Clamp(limits.Left, _full.Left, Math.Max(_full.Left, _full.Right - width));
+            view = (left, left + width);
+            _plot.Plot.Axes.SetLimitsX(view.Left, view.Right);
         }
+
+        _view = view;
+        _cursor.InvalidateVisual();
+        _sync?.SetXRange(this, view.Left, view.Right);
     }
 
     private void OnSharedRangeChanged(object? source)
@@ -167,10 +203,14 @@ public sealed class TelemetryPlot : ContentControl
             return;
         }
 
-        var (left, right) = _sync.XRange is { } range ? Clamp(range) : _full;
-        _plot.Plot.Axes.SetLimitsX(left, right);
-        _plot.Plot.RenderManager.DisableAxisLimitsChangedEventOnNextRender = true;
+        _view = _sync.XRange is { } range ? Clamp(range) : _full;
+        lock (_plot.Plot.Sync)
+        {
+            _plot.Plot.Axes.SetLimitsX(_view.Left, _view.Right);
+        }
+
         _plot.Refresh();
+        _cursor.InvalidateVisual();
     }
 
     /// <summary>A shared range inside this chart's data; the whole range when they don't overlap.</summary>
@@ -183,47 +223,26 @@ public sealed class TelemetryPlot : ContentControl
 
     private void OnPointerMovedOverPlot(object? sender, PointerEventArgs e)
     {
+        ShareView();
         if (_sync is not { } sync || _model is null)
         {
             return;
         }
 
         var position = e.GetPosition(_plot);
-        var pixel = new Pixel((float)position.X, (float)position.Y);
-        var data = _plot.Plot.RenderManager.LastRender.DataRect;
-        sync.SetCursor(this, pixel.X >= data.Left && pixel.X <= data.Right && pixel.Y >= data.Top && pixel.Y <= data.Bottom
-            ? _plot.Plot.GetCoordinates(pixel).X
+        var data = DataArea(_plot.Bounds.Size);
+        sync.SetCursor(this, data.Width > 0 && data.Contains(position)
+            ? _view.Left + (position.X - data.Left) / data.Width * (_view.Right - _view.Left)
             : null);
     }
 
-    /// <summary>Moves this chart's cursor line and readout to the shared cursor.</summary>
-    private void OnSharedCursorChanged(object? source)
+    private void OnSharedCursorChanged(object? source) => _cursor.InvalidateVisual();
+
+    /// <summary>Where the data is drawn in a plot of <paramref name="size"/>: the fixed layout <see cref="Rebuild"/> gives it.</summary>
+    private Rect DataArea(Size size)
     {
-        if (_cursor is null || _model is null)
-        {
-            return;
-        }
-
-        var x = _sync?.CursorX;
-        var visible = x is { } at && at >= _full.Left && at <= _full.Right;
-        _cursor.IsVisible = visible;
-        if (visible)
-        {
-            _cursor.X = _model.IntegerX ? Math.Round(x!.Value) : x!.Value;
-        }
-
-        if (_readout is not null)
-        {
-            _readout.IsVisible = visible;
-            if (visible)
-            {
-                _cursor.LabelText = _model.XIsTime ? LapAxis.FormatTime(x!.Value) : x!.Value.ToString(_model.IntegerX ? "0" : "0.#");
-                _readout.Text = Readout(_model, x.Value);
-                _readout.IsVisible = _readout.Text.Length > 0;
-            }
-        }
-
-        _plot.Refresh();
+        var room = Compact ? new Thickness(CompactAxisWidth, 0, 0, 0) : new Thickness(AxisWidth, TopRoom, RightRoom, AxisHeight);
+        return new Rect(room.Left, room.Top, Math.Max(0, size.Width - room.Left - room.Right), Math.Max(0, size.Height - room.Top - room.Bottom));
     }
 
     /// <summary>Each named series' value at <paramref name="x"/> (its nearest point), one per line.</summary>
@@ -307,13 +326,17 @@ public sealed class TelemetryPlot : ContentControl
         {
             MinHeight = Compact ? 0 : 200;
             _header.IsVisible = !Compact;
-            foreach (var panel in _plot.Plot.Axes.GetPanels().Where(p => p != _plot.Plot.Axes.Left))
+            lock (_plot.Plot.Sync)
             {
-                panel.IsVisible = !Compact;
+                foreach (var panel in _plot.Plot.Axes.GetPanels().Where(p => p != _plot.Plot.Axes.Left))
+                {
+                    panel.IsVisible = !Compact;
+                }
+
+                _plot.Plot.Grid.IsVisible = !Compact;
+                _plot.Plot.Axes.Left.FrameLineStyle.IsVisible = !Compact;
             }
 
-            _plot.Plot.Grid.IsVisible = !Compact;
-            _plot.Plot.Axes.Left.FrameLineStyle.IsVisible = !Compact;
             Rebuild(_model);
         }
         else if (change.Property == SyncProperty && this.IsAttachedToVisualTree())
@@ -324,14 +347,22 @@ public sealed class TelemetryPlot : ContentControl
 
     private void Rebuild(ChartModel? model)
     {
+        lock (_plot.Plot.Sync)
+        {
+            Build(model);
+        }
+
+        _plot.Refresh();
+        _cursor.InvalidateVisual();
+    }
+
+    private void Build(ChartModel? model)
+    {
         var plot = _plot.Plot;
         plot.Clear();
         _model = model;
-        _cursor = null;
-        _readout = null;
         if (model is null)
         {
-            _plot.Refresh();
             return;
         }
 
@@ -474,16 +505,12 @@ public sealed class TelemetryPlot : ContentControl
             : new PixelPadding(left: (float)AxisWidth, right: (float)RightRoom, bottom: (float)AxisHeight, top: (float)TopRoom));
 
         _full = (left, right);
-        var (viewLeft, viewRight) = _sync?.XRange is { } shared ? Clamp(shared) : _full;
-        plot.Axes.SetLimits(viewLeft, viewRight, bottom, top);
+        _view = _sync?.XRange is { } shared ? Clamp(shared) : _full;
+        plot.Axes.SetLimits(_view.Left, _view.Right, bottom, top);
         plot.Axes.Rules.Clear();
         plot.Axes.Rules.Add(new ScottPlot.AxisRules.LockedVertical(plot.Axes.Left, bottom, top));
         plot.Axes.Rules.Add(new ScottPlot.AxisRules.MaximumBoundary(plot.Axes.Bottom, plot.Axes.Left,
             new AxisLimits(left, right, Math.Min(bottom, top), Math.Max(bottom, top))));
-
-        AddCursor(plot);
-        _plot.Plot.RenderManager.DisableAxisLimitsChangedEventOnNextRender = true;
-        _plot.Refresh();
     }
 
     /// <summary>How wide the data is drawn, in pixels (a guess before the chart has a size).</summary>
@@ -584,34 +611,6 @@ public sealed class TelemetryPlot : ContentControl
         note.LabelShadowColor = Colors.Transparent;
         note.OffsetX = 4;
         note.OffsetY = 0;
-    }
-
-    /// <summary>The shared cursor: a line with its x value on the axis, and the series' values there (hidden until used).</summary>
-    private void AddCursor(Plot plot)
-    {
-        _cursor = plot.Add.VerticalLine(0, 1.5f, TextMid);
-        _cursor.ExcludeFromLegend = true;
-        _cursor.IsVisible = false;
-        if (Compact)
-        {
-            OnSharedCursorChanged(null);
-            return;
-        }
-
-        _cursor.LabelFontName = DataFont;
-        _cursor.LabelFontSize = 12;
-        _cursor.LabelFontColor = Panel;
-        _cursor.LabelBackgroundColor = TextMid;
-
-        _readout = plot.Add.Annotation("", Alignment.UpperLeft);
-        _readout.IsVisible = false;
-        _readout.LabelFontName = DataFont;
-        _readout.LabelFontSize = 12;
-        _readout.LabelFontColor = TextHi;
-        _readout.LabelBackgroundColor = Bg0.WithAlpha(220);
-        _readout.LabelBorderColor = Line;
-        _readout.LabelShadowColor = Colors.Transparent;
-        OnSharedCursorChanged(null);
     }
 
     /// <summary>
@@ -733,6 +732,66 @@ public sealed class TelemetryPlot : ContentControl
             axis.MajorTickStyle.Color = Line;
             axis.MinorTickStyle.Length = 0;
         }
+    }
+
+    /// <summary>
+    /// The shared cursor over the plot: a line and, unless the chart is compact, its x value on the axis and the series'
+    /// values there. A layer of its own, so following the pointer never redraws the traces.
+    /// </summary>
+    private sealed class CursorLayer : Control
+    {
+        private static readonly Avalonia.Media.FontFamily Face = new("avares://F1Telemetry/Assets/Fonts#" + DataFont);
+        private static readonly Avalonia.Media.IPen CursorPen = new Avalonia.Media.Immutable.ImmutablePen(Avalonia.Media.Color.Parse(ViewModels.Palette.TextMidHex).ToUInt32(), 1.5);
+        private static readonly Avalonia.Media.IPen BoxPen = new Avalonia.Media.Immutable.ImmutablePen(Avalonia.Media.Color.Parse(ViewModels.Palette.LineHex).ToUInt32());
+        private static readonly Avalonia.Media.IBrush BoxFill = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Avalonia.Media.Color.Parse(ViewModels.Palette.Bg0Hex), 220 / 255.0);
+
+        private readonly TelemetryPlot _chart;
+
+        public CursorLayer(TelemetryPlot chart)
+        {
+            _chart = chart;
+            IsHitTestVisible = false;
+            ClipToBounds = true;
+        }
+
+        public override void Render(Avalonia.Media.DrawingContext context)
+        {
+            if (_chart._sync?.CursorX is not { } x || _chart._model is not { } model)
+            {
+                return;
+            }
+
+            var (full, view, data) = (_chart._full, _chart._view, _chart.DataArea(Bounds.Size));
+            var at = model.IntegerX ? Math.Round(x) : x;
+            if (x < full.Left || x > full.Right || data.Width <= 0)
+            {
+                return;
+            }
+
+            if (at >= view.Left && at <= view.Right)
+            {
+                var pixel = data.Left + (at - view.Left) / (view.Right - view.Left) * data.Width;
+                context.DrawLine(CursorPen, new Point(pixel, data.Top), new Point(pixel, data.Bottom));
+                if (!_chart.Compact)
+                {
+                    var label = Text(model.XIsTime ? LapAxis.FormatTime(x) : x.ToString(model.IntegerX ? "0" : "0.#"), ViewModels.Palette.Panel, Avalonia.Media.FontWeight.Bold);
+                    var box = new Rect(pixel - label.Width / 2 - 5, data.Bottom, label.Width + 10, label.Height + 10);
+                    context.DrawRectangle(ViewModels.Palette.TextMid, null, box);
+                    context.DrawText(label, new Point(box.X + 5, box.Y + 5));
+                }
+            }
+
+            if (!_chart.Compact && Readout(model, x) is { Length: > 0 } values)
+            {
+                var text = Text(values, ViewModels.Palette.TextHi);
+                var box = new Rect(data.Left + 5, data.Top + 5, Math.Ceiling(text.Width) + 10, Math.Ceiling(text.Height) + 10);
+                context.DrawRectangle(BoxFill, BoxPen, box);
+                context.DrawText(text, new Point(box.X + 5, box.Y + 5));
+            }
+        }
+
+        private static Avalonia.Media.FormattedText Text(string text, Avalonia.Media.IBrush brush, Avalonia.Media.FontWeight weight = Avalonia.Media.FontWeight.Medium) =>
+            new(text, System.Globalization.CultureInfo.InvariantCulture, Avalonia.Media.FlowDirection.LeftToRight, new Avalonia.Media.Typeface(Face, Avalonia.Media.FontStyle.Normal, weight), 12, brush);
     }
 
     /// <summary>Ticks for an axis in seconds, on clock-friendly steps (5 s, 30 s, 1 min, 5 min…) labelled m:ss.</summary>
