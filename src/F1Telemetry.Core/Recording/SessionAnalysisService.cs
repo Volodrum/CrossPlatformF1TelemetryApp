@@ -3,6 +3,7 @@ using F1Telemetry.Core.Analytics;
 using F1Telemetry.Core.Engine;
 using F1Telemetry.Core.Hub;
 using F1Telemetry.Core.Models;
+using F1Telemetry.Core.Setups;
 using F1Telemetry.Protocol;
 using F1Telemetry.Protocol.Lookups;
 
@@ -226,6 +227,31 @@ public sealed class SessionAnalysisService(ITelemetryStore store, StrategyOption
     {
         var library = CompoundLibraryBuilder.Build(sessions, anchorRecordingId, options, raceLength);
         return new TrackKnowledge(library, DataGuideBuilder.Build(library, sessions, options));
+    }
+
+    /// <summary>
+    /// How the driver's laps on two setups of a track compare (see <see cref="SetupComparer"/>), over the hub's sessions
+    /// there and every recording not saved to it.
+    /// </summary>
+    /// <param name="beforeId">The starting setup's id in the library, <paramref name="afterId"/> the tested one's.</param>
+    public async Task<SetupComparison> CompareSetupsAsync(GameFormat format, int trackId, long beforeId, long afterId, CancellationToken ct = default)
+    {
+        var runs = await store.GetSetupRunsAsync(ct);
+        var sessions = new List<(TrackSession Session, RaceInput Race)>();
+        foreach (var session in await LoadTrackSessionsAsync(format, trackId, ct))
+        {
+            if (await LoadRaceAsync(session, ct) is { } race)
+            {
+                sessions.Add((session, race));
+            }
+        }
+
+        var before = SetupLapReader.Laps(beforeId, runs, sessions);
+        var after = SetupLapReader.Laps(afterId, runs, sessions);
+        var correction = before.Count == 0 && after.Count == 0
+            ? new LapCorrection(0, new Dictionary<string, double>())
+            : SetupLapReader.Correction(CompoundLibraryBuilder.Build([.. sessions.Select(s => s.Race)], null, options));
+        return SetupComparer.Compare(before, after, correction);
     }
 
     /// <summary>The fuel these sessions burn, by what each run was driven as (see <see cref="FuelModelBuilder"/>).</summary>
