@@ -2,235 +2,272 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:F1Telemetry.App.ViewModels"
              xmlns:controls="using:F1Telemetry.App.Controls"
+             xmlns:views="using:F1Telemetry.App.Views"
              x:Class="F1Telemetry.App.Views.RacePlansPanel"
              x:DataType="vm:RacePlansViewModel">
-  <!-- The strategy optimiser: the track's compound library and the race plans it gives (strategy tab and hub) -->
+  <!--
+    The strategy optimiser (the session's race plans, and the hub's strategy page with the start fuel): the race in one row,
+    the ranked plans with the picked one open, the track's compounds, and the predicted lap times.
+  -->
   <UserControl.Styles>
-    <Style Selector="Border.plan">
-      <Setter Property="BorderBrush" Value="{StaticResource DividerBrush}" />
-      <Setter Property="BorderThickness" Value="0,1,0,0" />
-      <Setter Property="Padding" Value="0,10" />
+    <!-- What is set: the label over a low box, so all of it stays in one row -->
+    <Style Selector="StackPanel.setting">
+      <Setter Property="Spacing" Value="5" />
     </Style>
-    <!-- The best plan is the page's answer: lifted out of the list, its race time large -->
-    <Style Selector="Border.plan.best">
+    <Style Selector="StackPanel.setting ComboBox">
+      <Setter Property="MinHeight" Value="36" />
+    </Style>
+    <!-- A plan is one button over its whole row; the picked one is open -->
+    <Style Selector="Button.plan">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="FocusAdorner" Value="{x:Null}" />
+      <Setter Property="Template">
+        <ControlTemplate TargetType="Button">
+          <Border Name="PART_Root" Background="{TemplateBinding Background}" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1">
+            <Panel>
+              <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" Margin="16,11" />
+              <Border Name="PART_Edge" Width="4" Background="{StaticResource BrandBrush}" HorizontalAlignment="Left" IsVisible="False" />
+            </Panel>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="Button.plan:pointerover, Button.plan:focus-visible">
       <Setter Property="Background" Value="{StaticResource RaisedBrush}" />
-      <Setter Property="BorderBrush" Value="{StaticResource LineStrongBrush}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="BoxShadow" Value="inset 4 0 0 0 #E10600" />
-      <Setter Property="Padding" Value="14,14,12,14" />
-      <Setter Property="Margin" Value="-14,4,-12,6" />
+    </Style>
+    <Style Selector="Button.plan:focus-visible /template/ Border#PART_Root">
+      <Setter Property="BorderBrush" Value="{StaticResource TextHiBrush}" />
+    </Style>
+    <Style Selector="Button.plan.picked">
+      <Setter Property="Background" Value="{StaticResource SelectedBrush}" />
+    </Style>
+    <Style Selector="Button.plan.picked /template/ Border#PART_Edge">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="Button.plan TextBlock.time">
+      <Setter Property="FontSize" Value="17" />
+    </Style>
+    <Style Selector="Button.plan.picked TextBlock.time">
+      <Setter Property="FontSize" Value="23" />
+    </Style>
+    <!-- The fuel card stands beside the plans, or under them in a small window; the session's page has none -->
+    <Style Selector="Grid.plans > views|StartFuelCard">
+      <Setter Property="IsVisible" Value="False" />
+      <Setter Property="Width" Value="316" />
+    </Style>
+    <Style Selector="Grid.plans.narrow > views|StartFuelCard">
+      <Setter Property="Width" Value="NaN" />
+    </Style>
+    <Style Selector="Grid.plans.fuel > views|StartFuelCard">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="Grid.plans.fuel">
+      <Setter Property="ColumnSpacing" Value="12" />
+    </Style>
+    <Style Selector="ItemsControl.stints > ContentPresenter" x:DataType="vm:PlanSegmentViewModel">
+      <Setter Property="controls:SharePanel.Share" Value="{Binding Share}" />
     </Style>
     <Style Selector="Grid.compound > TextBlock.label">
       <Setter Property="TextWrapping" Value="Wrap" />
-      <Setter Property="VerticalAlignment" Value="Bottom" />
+      <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <Style Selector="Grid.compound > TextBlock.measure">
       <Setter Property="TextAlignment" Value="Right" />
+      <Setter Property="HorizontalAlignment" Value="Right" />
+      <Setter Property="Background" Value="Transparent" />
     </Style>
     <Style Selector="Grid.compound > TextBlock.figure">
-      <Setter Property="FontSize" Value="18" />
+      <Setter Property="FontSize" Value="16" />
+      <Setter Property="HorizontalAlignment" Value="Right" />
+      <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <Style Selector="Grid.compound.narrow > TextBlock.figure">
       <Setter Property="FontSize" Value="14.5" />
     </Style>
-    <!-- A plan's stints beside its time, and in a small window under it -->
-    <Style Selector="Grid.row-of-plan > ItemsControl.stints">
-      <Setter Property="Grid.Column" Value="2" />
-    </Style>
-    <Style Selector="Grid.row-of-plan > ItemsControl.stops">
-      <Setter Property="Grid.Row" Value="1" />
-      <Setter Property="Grid.Column" Value="2" />
-      <Setter Property="Grid.ColumnSpan" Value="4" />
-    </Style>
-    <Style Selector="Grid.row-of-plan.narrow > ItemsControl.stints">
-      <Setter Property="Grid.Row" Value="1" />
-      <Setter Property="Grid.Column" Value="0" />
-      <Setter Property="Grid.ColumnSpan" Value="6" />
-    </Style>
-    <Style Selector="Grid.row-of-plan.narrow > ItemsControl.stops">
-      <Setter Property="Grid.Row" Value="2" />
-      <Setter Property="Grid.Column" Value="0" />
-      <Setter Property="Grid.ColumnSpan" Value="6" />
-    </Style>
-    <Style Selector="Border.plan TextBlock.time">
-      <Setter Property="FontSize" Value="20" />
-    </Style>
-    <Style Selector="Border.plan.best TextBlock.time">
-      <Setter Property="FontSize" Value="30" />
-    </Style>
   </UserControl.Styles>
-  <Border Classes="panel" Padding="18">
-    <StackPanel Spacing="16">
-      <StackPanel Spacing="12">
-        <StackPanel Spacing="4">
-          <StackPanel Orientation="Horizontal" Spacing="8">
-            <TextBlock Classes="label strong" Text="{Binding Context}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-            <controls:HelpTip Width="18" Height="18"
-                              Text="Every session at this track in this game format feeds the library (those saved to the hub as saved, every other recording as it is): each clean lap with the fuel weight taken out, fitted as compound pace + tyre age × degradation + the session's own offset, so practice and race laps compare. Tyre life is the laps until the most worn tyre reaches the wear limit (Settings). Past 60 % wear a set loses time faster (the cliff): CLIFF is the tyre age where that starts and what each lap past it adds, measured from laps run past it (grey: the default). Plans use two different dry compounds and keep every set within its life; the stint lengths are the fastest split. A used set runs like a new one as many laps old as its wear is worth (U on the bar). SC / VSC: the laps on which a safety car or virtual safety car makes pitting under it, instead of at the planned lap, the faster race. A stop's window is the in-laps that cost at most 1 s more, the other stops staying put. Undercut: what pitting a lap before a car on the same plan gains on its lap on old tyres (overcut: what staying out gains). The out-lap's cold tyres are part of the pit-stop loss." />
-          </StackPanel>
-          <TextBlock Classes="mono" FontSize="13" Foreground="{StaticResource TextMidBrush}" Text="{Binding BasisShort}" IsVisible="{Binding HasLibrary}"
-                     Background="Transparent" ToolTip.Tip="{Binding Basis}" />
+  <StackPanel Spacing="12">
+    <!-- The session's page says here what the plans rest on; the hub's page has it in its ⓘ -->
+    <StackPanel Spacing="4" IsVisible="{Binding !$parent[views:RacePlansPanel].ShowsFuel}">
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <TextBlock Classes="label strong" Text="{Binding Context}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        <controls:HelpTip Width="18" Height="18"
+                          Text="Every session at this track in this game format feeds the library (those saved to the hub as saved, every other recording as it is): each clean lap with the fuel weight taken out, fitted as compound pace + tyre age × degradation + the session's own offset, so practice and race laps compare. Tyre life is the laps until the most worn tyre reaches the wear limit (Settings). Past 60 % wear a set loses time faster (the cliff): CLIFF is the tyre age where that starts and what each lap past it adds, measured from laps run past it (grey: the default). Plans use two different dry compounds and keep every set within its life; the stint lengths are the fastest split. A used set runs like a new one as many laps old as its wear is worth (U on the bar). SC / VSC: the laps on which a safety car or virtual safety car makes pitting under it, instead of at the planned lap, the faster race. A stop's window is the in-laps that cost at most 1 s more, the other stops staying put. Undercut: what pitting a lap before a car on the same plan gains on its lap on old tyres (overcut: what staying out gains). The out-lap's cold tyres are part of the pit-stop loss." />
+      </StackPanel>
+      <TextBlock Classes="mono" FontSize="13" Foreground="{StaticResource TextMidBrush}" Text="{Binding BasisShort}" IsVisible="{Binding HasLibrary}"
+                 Background="Transparent" ToolTip.Tip="{Binding Basis}" />
+    </StackPanel>
+
+    <!-- The race planned for -->
+    <Border Classes="panel" Padding="16,11,16,13">
+      <WrapPanel ItemSpacing="22" LineSpacing="10">
+        <StackPanel Classes="setting">
+          <TextBlock Classes="label" Text="RACE LAPS" />
+          <NumericUpDown Classes="compact" Value="{Binding RaceLaps}" Minimum="3" Maximum="100" Increment="1" FormatString="0" Width="106" />
         </StackPanel>
-        <WrapPanel ItemSpacing="28" LineSpacing="10">
-          <StackPanel Orientation="Horizontal" Spacing="12">
-            <!-- The game scales tyre wear and fuel to the race length: plan with the figures of one length -->
-            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding HasRaceLengths}"
-                        ToolTip.Tip="The game scales tyre wear and fuel burn to the race length. Wear, degradation, cliff and fuel come from the sessions run at the length picked (a practice counts for its weekend's race); a compound never run at it takes them from the other lengths. Pace and pit losses are shared. ANY LENGTH pools every session.">
-              <TextBlock Classes="label strong" Text="RACE LENGTH" VerticalAlignment="Center" />
-              <ComboBox ItemsSource="{Binding RaceLengthOptions}" SelectedItem="{Binding SelectedRaceLength}" MinWidth="160" VerticalAlignment="Center" />
-            </StackPanel>
-            <TextBlock Classes="label strong" Text="RACE LAPS" VerticalAlignment="Center" />
-            <NumericUpDown Value="{Binding RaceLaps}" Minimum="6" Maximum="100" Increment="1" FormatString="0" Width="140" />
+        <!-- The game scales tyre wear and fuel to the race length: plan with the figures of one length -->
+        <StackPanel Classes="setting" IsVisible="{Binding HasRaceLengths}"
+                    ToolTip.Tip="The game scales tyre wear and fuel burn to the race length. Wear, degradation, cliff and fuel come from the sessions run at the length picked (a practice counts for its weekend's race); a compound never run at it takes them from the other lengths. Pace and pit losses are shared. ANY LENGTH pools every session.">
+          <TextBlock Classes="label" Text="RACE LENGTH" />
+          <ComboBox ItemsSource="{Binding RaceLengthOptions}" SelectedItem="{Binding SelectedRaceLength}" MinWidth="130" />
+        </StackPanel>
+        <!-- New sets the race can use: a plan never runs a compound more times than this -->
+        <StackPanel Classes="setting" IsVisible="{Binding UsesCounts}"
+                    ToolTip.Tip="New sets of each compound you have for the race. A plan runs each set once. Default: the F1 weekend allocation (8 soft, 3 medium, 2 hard); lower it to what is left after practice and qualifying.">
+          <TextBlock Classes="label" Text="NEW SETS" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <controls:CompoundBadge Compound="Soft" Width="24" Height="24" VerticalAlignment="Center" />
+            <NumericUpDown Classes="compact" Value="{Binding SoftSets}" Minimum="0" Maximum="13" Increment="1" FormatString="0" Width="100" />
+            <controls:CompoundBadge Compound="Medium" Width="24" Height="24" VerticalAlignment="Center" Margin="4,0,0,0" />
+            <NumericUpDown Classes="compact" Value="{Binding MediumSets}" Minimum="0" Maximum="13" Increment="1" FormatString="0" Width="100" />
+            <controls:CompoundBadge Compound="Hard" Width="24" Height="24" VerticalAlignment="Center" Margin="4,0,0,0" />
+            <NumericUpDown Classes="compact" Value="{Binding HardSets}" Minimum="0" Maximum="13" Increment="1" FormatString="0" Width="100" />
           </StackPanel>
-          <!-- The sets the game listed for this session (packet 12), or the counts typed in -->
-          <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding HasGameSets}"
-                      ToolTip.Tip="The tyre sets the game sent for this session: in a race as it started, otherwise what was left at the end. Every set still available, new and used, is used; a used set runs like a new one as many laps old as its wear is worth. Switch off to type the new sets in.">
-            <TextBlock Classes="mono" FontSize="13" Text="{Binding GameSets}" VerticalAlignment="Center" IsVisible="{Binding UsesGameSets}" MaxWidth="420" TextTrimming="CharacterEllipsis" />
-            <ToggleSwitch IsChecked="{Binding SetsFromGame}" OnContent="SETS FROM GAME" OffContent="SETS FROM GAME" VerticalAlignment="Center" />
-          </StackPanel>
-          <!-- New sets the race can use: a plan never runs a compound more times than this -->
-          <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding UsesCounts}"
-                      ToolTip.Tip="New sets of each compound you have for the race. A plan runs each set once. Default: the F1 weekend allocation (8 soft, 3 medium, 2 hard); lower it to what is left after practice and qualifying.">
-            <TextBlock Classes="label strong" Text="SETS" VerticalAlignment="Center" Margin="0,0,4,0" />
-            <controls:CompoundBadge Compound="Soft" Width="26" Height="26" VerticalAlignment="Center" />
-            <NumericUpDown Value="{Binding SoftSets}" Minimum="0" Maximum="13" Increment="1" FormatString="0" Width="140" />
-            <controls:CompoundBadge Compound="Medium" Width="26" Height="26" VerticalAlignment="Center" Margin="6,0,0,0" />
-            <NumericUpDown Value="{Binding MediumSets}" Minimum="0" Maximum="13" Increment="1" FormatString="0" Width="140" />
-            <controls:CompoundBadge Compound="Hard" Width="26" Height="26" VerticalAlignment="Center" Margin="6,0,0,0" />
-            <NumericUpDown Value="{Binding HardSets}" Minimum="0" Maximum="13" Increment="1" FormatString="0" Width="140" />
-          </StackPanel>
-          <!-- The set the race starts on: the plan's pick, the set fitted in the game, or a used qualifying set -->
-          <StackPanel Orientation="Horizontal" Spacing="8"
-                      ToolTip.Tip="The set the first stint runs on. A used set (from qualifying, say) runs like a new one as many laps old as its wear is worth, with that much less life. In a race with the game's sets, the set fitted at the start.">
-            <TextBlock Classes="label strong" Text="START ON" VerticalAlignment="Center" Margin="0,0,4,0" />
-            <ComboBox ItemsSource="{Binding StartChoices}" SelectedItem="{Binding SelectedStart}" MinWidth="260" VerticalAlignment="Center" />
-            <NumericUpDown Value="{Binding StartWear}" Minimum="0" Maximum="100" Increment="1" FormatString="0 '%'" Width="150"
+        </StackPanel>
+        <!-- The set the race starts on: the plan's pick, the set fitted in the game, or a used qualifying set -->
+        <StackPanel Classes="setting"
+                    ToolTip.Tip="The set the first stint runs on. A used set (from qualifying, say) runs like a new one as many laps old as its wear is worth, with that much less life. In a race with the game's sets, the set fitted at the start.">
+          <TextBlock Classes="label" Text="START ON" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <ComboBox ItemsSource="{Binding StartChoices}" SelectedItem="{Binding SelectedStart}" MinWidth="200" />
+            <NumericUpDown Classes="compact" Value="{Binding StartWear}" Minimum="0" Maximum="100" Increment="1" FormatString="0 '%'" Width="118"
                            IsVisible="{Binding StartWearVisible}" />
           </StackPanel>
-        </WrapPanel>
-      </StackPanel>
+        </StackPanel>
+        <!-- The sets the game listed for this session (packet 12), or the counts typed in -->
+        <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Bottom" IsVisible="{Binding HasGameSets}"
+                    ToolTip.Tip="The tyre sets the game sent for this session: in a race as it started, otherwise what was left at the end. Every set still available, new and used, is used; a used set runs like a new one as many laps old as its wear is worth. Switch off to type the new sets in.">
+          <ToggleSwitch IsChecked="{Binding SetsFromGame}" OnContent="SETS FROM GAME" OffContent="SETS FROM GAME" VerticalAlignment="Center" />
+          <TextBlock Classes="mono" FontSize="13" Text="{Binding GameSets}" VerticalAlignment="Center" IsVisible="{Binding UsesGameSets}" MaxWidth="420" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+      </WrapPanel>
+    </Border>
 
-      <!-- Compound library -->
-      <StackPanel Spacing="6" IsVisible="{Binding HasLibrary}">
-        <Grid Classes="compound" ColumnDefinitions="44,*,120,130,120,110,130" ColumnSpacing="12" controls:Narrow.Below="800" controls:Narrow.Columns="36,*,90,68,68,62,92">
-          <TextBlock Grid.Column="1" Classes="label" Text="COMPOUND" />
-          <TextBlock Grid.Column="2" Classes="label measure" Text="PACE · S" HorizontalAlignment="Right" />
-          <TextBlock Grid.Column="3" Classes="label measure" Text="DEG · S/LAP" HorizontalAlignment="Right" />
-          <TextBlock Grid.Column="4" Classes="label measure" Text="WEAR · %/LAP" HorizontalAlignment="Right" />
-          <TextBlock Grid.Column="5" Classes="label measure" Text="LIFE · LAPS" HorizontalAlignment="Right" />
-          <TextBlock Grid.Column="6" Classes="label measure" Text="CLIFF · S/LAP" HorizontalAlignment="Right" />
+    <!-- The ranked plans, and beside them the fuel the picked one starts with -->
+    <Grid Classes="plans" Classes.fuel="{Binding $parent[views:RacePlansPanel].ShowsFuel}" ColumnDefinitions="*,Auto" controls:Narrow.Below="800" controls:Narrow.Stacks="True">
+      <Border Classes="panel" Padding="0" IsVisible="{Binding HasPlans}" VerticalAlignment="Top">
+        <StackPanel>
+          <ItemsControl ItemsSource="{Binding ShownPlans}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:PlanRowViewModel">
+                <Button Classes="plan" Classes.picked="{Binding IsPicked}" AutomationProperties.Name="{Binding Mix}"
+                        Command="{Binding $parent[views:RacePlansPanel].((vm:RacePlansViewModel)DataContext).SelectPlanCommand}" CommandParameter="{Binding}">
+                  <Grid ColumnDefinitions="36,*,Auto,72" RowDefinitions="Auto,Auto" ColumnSpacing="10">
+                    <TextBlock Classes="data-s" FontSize="16" Text="{Binding RankText}" VerticalAlignment="Center" />
+                    <ItemsControl Grid.Column="1" Classes="stints" ItemsSource="{Binding Segments}" VerticalAlignment="Center" Margin="4,0" ClipToBounds="False">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                          <controls:SharePanel Spacing="4" Least="44" ClipToBounds="False" />
+                        </ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:PlanSegmentViewModel">
+                          <controls:SlantBorder Height="32" BorderBrush="{Binding Brush}" Background="{Binding Tint}" ToolTip.Tip="{Binding Tip}">
+                            <StackPanel Orientation="Horizontal" Spacing="6" Margin="8,0,2,0" VerticalAlignment="Center" ClipToBounds="True">
+                              <controls:CompoundBadge Compound="{Binding Compound}" Width="20" Height="20" />
+                              <TextBlock Classes="mono" FontSize="13" Text="{Binding Laps}" VerticalAlignment="Center" />
+                            </StackPanel>
+                          </controls:SlantBorder>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Grid.Column="2" Classes="data-m time" Text="{Binding Time}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="3" Classes="mono" FontSize="14" Text="{Binding Gap}" Foreground="{Binding GapBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                    <!-- The picked plan's stops -->
+                    <ItemsControl Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" ItemsSource="{Binding Stops}" IsVisible="{Binding IsPicked}" Margin="0,10,0,0">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                          <WrapPanel ItemSpacing="20" LineSpacing="4" />
+                        </ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:PlanStopViewModel">
+                          <TextBlock FontFamily="{StaticResource DataFont}" FontSize="13" Background="Transparent" ToolTip.Tip="{Binding Tip}">
+                            <!-- One line: a line break between the runs would show as a space -->
+                            <Run Text="{Binding Pit}" FontWeight="Bold" Foreground="{StaticResource TextHiBrush}" /><Run Text="{Binding Window}" Foreground="{StaticResource TextMidBrush}" /><Run Text="{Binding SafetyCar}" Foreground="{StaticResource SlowerBrush}" />
+                          </TextBlock>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </Grid>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Button Theme="{StaticResource FoldButton}" Classes.open="{Binding ShowAllPlans}" Click="OnMorePlans" Content="{Binding MorePlansText}"
+                  IsVisible="{Binding MorePlansText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </StackPanel>
+      </Border>
+      <views:StartFuelCard Grid.Column="1" DataContext="{Binding Fuel}" />
+    </Grid>
+
+    <TextBlock Classes="body" Text="{Binding Problem}" Foreground="{StaticResource SlowerBrush}" TextWrapping="Wrap"
+               IsVisible="{Binding Problem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+    <!-- The track's compounds -->
+    <Border Classes="panel" Padding="16,0" IsVisible="{Binding HasLibrary}">
+      <StackPanel>
+        <Grid Classes="compound" ColumnDefinitions="*,120,130,120,110,130" ColumnSpacing="12" Margin="0,9" controls:Narrow.Below="800" controls:Narrow.Columns="*,90,68,68,62,92">
+          <TextBlock Classes="label" Text="TYRES" />
+          <TextBlock Grid.Column="1" Classes="label measure" Text="PACE · S" />
+          <TextBlock Grid.Column="2" Classes="label measure" Text="DEG · S/LAP" />
+          <TextBlock Grid.Column="3" Classes="label measure" Text="WEAR · %/LAP" />
+          <TextBlock Grid.Column="4" Classes="label measure" Text="LIFE · LAPS" />
+          <TextBlock Grid.Column="5" Classes="label measure" Text="CLIFF · S/LAP" />
         </Grid>
         <ItemsControl ItemsSource="{Binding Compounds}">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:CompoundRowViewModel">
               <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,1,0,0" Padding="0,8">
-                <Grid Classes="compound" ColumnDefinitions="44,*,120,130,120,110,130" ColumnSpacing="12" controls:Narrow.Below="800" controls:Narrow.Columns="36,*,90,68,68,62,92">
-                  <controls:CompoundBadge Compound="{Binding Compound}" Width="32" Height="32" VerticalAlignment="Center" />
-                  <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                    <TextBlock Classes="h2" FontSize="15" Text="{Binding Name}" />
-                    <TextBlock Classes="muted" FontSize="12" Text="{Binding Data}" TextWrapping="Wrap" />
-                    <Border Classes="pill" BorderBrush="{StaticResource SlowerBrush}" BorderThickness="1" HorizontalAlignment="Left" IsVisible="{Binding HasNote}"
+                <Grid Classes="compound" ColumnDefinitions="*,120,130,120,110,130" ColumnSpacing="12" controls:Narrow.Below="800" controls:Narrow.Columns="*,90,68,68,62,92">
+                  <WrapPanel ItemSpacing="10" LineSpacing="4" Background="Transparent" ToolTip.Tip="{Binding Data}" VerticalAlignment="Center">
+                    <controls:CompoundBadge Compound="{Binding Compound}" Width="26" Height="26" />
+                    <Border Classes="pill" BorderBrush="{StaticResource SlowerBrush}" BorderThickness="1" VerticalAlignment="Center" IsVisible="{Binding HasNote}"
                             ToolTip.Tip="{Binding Note}">
                       <TextBlock Text="ESTIMATED" FontFamily="{StaticResource DataFont}" FontSize="11" FontWeight="Bold" LetterSpacing="0.6" Foreground="{StaticResource SlowerBrush}" />
                     </Border>
-                  </StackPanel>
-                  <TextBlock Grid.Column="2" Classes="data-m figure" Text="{Binding Pace}" Foreground="{Binding PaceBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                  <TextBlock Grid.Column="3" Classes="data-m figure" Text="{Binding Degradation}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                  <TextBlock Grid.Column="4" Classes="data-m figure" Text="{Binding Wear}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                  <TextBlock Grid.Column="5" Classes="data-m figure" Text="{Binding Life}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                  <TextBlock Grid.Column="6" Classes="data-m figure" Text="{Binding Cliff}" Foreground="{Binding CliffBrush}" ToolTip.Tip="{Binding CliffTip}"
-                             HorizontalAlignment="Right" VerticalAlignment="Center" />
+                  </WrapPanel>
+                  <TextBlock Grid.Column="1" Classes="data-m figure" Text="{Binding Pace}" Foreground="{Binding PaceBrush}" />
+                  <TextBlock Grid.Column="2" Classes="data-m figure" Text="{Binding Degradation}" />
+                  <TextBlock Grid.Column="3" Classes="data-m figure" Text="{Binding Wear}" />
+                  <TextBlock Grid.Column="4" Classes="data-m figure" Text="{Binding Life}" />
+                  <TextBlock Grid.Column="5" Classes="data-m figure" Text="{Binding Cliff}" Foreground="{Binding CliffBrush}" ToolTip.Tip="{Binding CliffTip}" />
                 </Grid>
               </Border>
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
       </StackPanel>
+    </Border>
 
-      <TextBlock Classes="body" Text="{Binding Problem}" Foreground="{StaticResource SlowerBrush}" TextWrapping="Wrap"
-                 IsVisible="{Binding Problem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-
-      <!-- Ranked plans -->
-      <StackPanel Spacing="6" IsVisible="{Binding HasPlans}">
-        <StackPanel Spacing="2" Margin="0,0,0,4">
-          <TextBlock Classes="section" Text="Ranked plans" />
-          <TextBlock Classes="body" FontSize="13" Text="Fastest first. Bars are stints, their length in laps." />
-        </StackPanel>
-        <ItemsControl ItemsSource="{Binding Plans}" ClipToBounds="False">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="vm:PlanRowViewModel">
-              <Border Classes="plan" Classes.best="{Binding IsBest}">
-                <Grid Classes="row-of-plan" controls:Narrow.Below="800" ColumnDefinitions="44,96,Auto,150,90,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="6">
-                  <Border Classes="plate" Background="{Binding RankBrush}" Padding="8,1"><TextBlock Text="{Binding RankText}" Foreground="{StaticResource OnColorBrush}" /></Border>
-                  <TextBlock Grid.Column="1" Classes="label strong" Text="{Binding StopsText}" VerticalAlignment="Center" />
-                  <ItemsControl Classes="stints" Width="424" HorizontalAlignment="Left" ItemsSource="{Binding Segments}" VerticalAlignment="Center" ClipToBounds="False">
-                    <ItemsControl.ItemsPanel>
-                      <ItemsPanelTemplate>
-                        <StackPanel Orientation="Horizontal" Spacing="4" />
-                      </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate x:DataType="vm:PlanSegmentViewModel">
-                        <controls:SlantBorder Width="{Binding Width}" Height="32" BorderBrush="{Binding Brush}" Background="{Binding Tint}"
-                                              ToolTip.Tip="{Binding Tip}">
-                          <StackPanel Orientation="Horizontal" Spacing="6" Margin="8,0,4,0" VerticalAlignment="Center" ClipToBounds="True">
-                            <controls:CompoundBadge Compound="{Binding Compound}" Width="20" Height="20" />
-                            <TextBlock Classes="mono" FontSize="13" Text="{Binding Laps}" VerticalAlignment="Center" />
-                          </StackPanel>
-                        </controls:SlantBorder>
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
-                  <TextBlock Grid.Column="3" Classes="data-m time" Text="{Binding Time}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                  <TextBlock Grid.Column="4" Classes="mono" FontSize="15" Text="{Binding Gap}" Foreground="{Binding GapBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                  <ItemsControl Classes="stops" ItemsSource="{Binding Stops}">
-                    <ItemsControl.ItemsPanel>
-                      <ItemsPanelTemplate>
-                        <WrapPanel ItemSpacing="20" />
-                      </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate x:DataType="vm:PlanStopViewModel">
-                        <TextBlock FontFamily="{StaticResource DataFont}" FontSize="12" Background="Transparent" ToolTip.Tip="{Binding Tip}">
-                          <!-- One line: a line break between the runs would show as a space -->
-                          <Run Text="{Binding Pit}" FontWeight="Bold" Foreground="{StaticResource TextHiBrush}" /><Run Text="{Binding Window}" Foreground="{StaticResource TextMidBrush}" /><Run Text="{Binding SafetyCar}" Foreground="{StaticResource SlowerBrush}" />
-                        </TextBlock>
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
-                </Grid>
-              </Border>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
+    <!-- Predicted lap times: the best plans and the picked one on one chart, or each on its own (same axes, shared cursor) -->
+    <StackPanel Spacing="8" IsVisible="{Binding HasPlans}" controls:TelemetryPlot.Sync="{Binding ChartSync}">
+      <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right"
+                  ToolTip.Tip="Draw each plan on its own chart. They share the lap and time axes, so the charts still compare line for line; the cursor reads the same lap on all of them.">
+        <ToggleSwitch IsChecked="{Binding SplitChart}" OnContent="ONE CHART PER PLAN" OffContent="ONE CHART PER PLAN" VerticalAlignment="Center" />
       </StackPanel>
-
-      <!-- Predicted lap times: the three best plans on one chart, or each on its own (same axes, shared cursor) -->
-      <StackPanel Spacing="8" IsVisible="{Binding HasPlans}" controls:TelemetryPlot.Sync="{Binding ChartSync}">
-        <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right"
-                    ToolTip.Tip="Draw each plan on its own chart. They share the lap and time axes, so the charts still compare line for line; the cursor reads the same lap on all of them.">
-          <ToggleSwitch IsChecked="{Binding SplitChart}" OnContent="ONE CHART PER PLAN" OffContent="ONE CHART PER PLAN" VerticalAlignment="Center" />
-        </StackPanel>
-        <Border Classes="panel" Padding="0" Height="420"
-                IsVisible="{Binding PlanChart, Converter={x:Static ObjectConverters.IsNotNull}}">
-          <controls:TelemetryPlot Model="{Binding PlanChart}" />
-        </Border>
-        <TextBlock Classes="label strong" Text="PREDICTED LAP TIMES · FUEL LOAD INCLUDED, STOPS NOT" IsVisible="{Binding SplitChart}" Margin="0,4,0,0" />
-        <ItemsControl ItemsSource="{Binding PlanCharts}" IsVisible="{Binding SplitChart}">
-          <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate>
-              <StackPanel Spacing="8" />
-            </ItemsPanelTemplate>
-          </ItemsControl.ItemsPanel>
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="vm:ChartModel">
-              <Border Classes="panel" Padding="0" Height="270">
-                <controls:TelemetryPlot Model="{Binding}" />
-              </Border>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-      </StackPanel>
+      <Border Classes="panel" Padding="0" Height="420"
+              IsVisible="{Binding PlanChart, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <controls:TelemetryPlot Model="{Binding PlanChart}" />
+      </Border>
+      <TextBlock Classes="label strong" Text="PREDICTED LAP TIMES · FUEL LOAD INCLUDED, STOPS NOT" IsVisible="{Binding SplitChart}" Margin="0,4,0,0" />
+      <ItemsControl ItemsSource="{Binding PlanCharts}" IsVisible="{Binding SplitChart}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <StackPanel Spacing="8" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:ChartModel">
+            <Border Classes="panel" Padding="0" Height="270">
+              <controls:TelemetryPlot Model="{Binding}" />
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
     </StackPanel>
-  </Border>
+
+    <views:FuelSourcesPanel DataContext="{Binding Fuel}" IsVisible="{Binding $parent[views:RacePlansPanel].ShowsFuel}" />
+  </StackPanel>
 </UserControl>

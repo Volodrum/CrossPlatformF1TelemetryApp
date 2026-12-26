@@ -79,7 +79,7 @@ public sealed class TrackMapControl : Control
     private const double EnergyRibbonWidth = 4;
     private static readonly IPen[] DeployModePens =
     [
-        Pens(RibbonWidth, ViewModels.Palette.TextLoHex)[0],
+        Pens(RibbonWidth, ViewModels.Palette.DeployNoneLineHex)[0],
         .. Pens(EnergyRibbonWidth, ViewModels.Palette.DeployModeHex[1..]),
     ];
     private static readonly IPen[] BatteryPens = Pens(EnergyRibbonWidth, "#2EE88F", "#FFC23D", ViewModels.Palette.DangerHex);
@@ -92,7 +92,7 @@ public sealed class TrackMapControl : Control
     private static readonly IBrush LabelBack = new SolidColorBrush(Color.Parse(ViewModels.Palette.Bg0Hex), 0.88);
     private static readonly IBrush LabelText = new SolidColorBrush(Color.Parse(ViewModels.Palette.TextHiHex));
     private static readonly IPen LeaderPen = new Pen(new SolidColorBrush(Color.Parse(ViewModels.Palette.TextHiHex), 0.5), 1);
-    private static readonly IPen[] LabelEdges = Pens(1, [ViewModels.Palette.TextLoHex, .. ViewModels.Palette.DeployModeHex[1..]]);
+    private static readonly IPen[] LabelEdges = Pens(1, [ViewModels.Palette.DeployNoneLineHex, .. ViewModels.Palette.DeployModeHex[1..]]);
 
     private double _zoom = 1;
     private Vector _pan;

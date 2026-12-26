@@ -18,7 +18,6 @@ public enum HubPage
 {
     Sessions,
     Strategy,
-    Fuel,
     Energy,
     Guide,
     Tune,
@@ -156,11 +155,15 @@ public sealed partial class HubSessionRowViewModel : ObservableObject
     };
 }
 
-/// <summary>One thing left to measure at a track, in the guide page's checklist.</summary>
-/// <param name="Guide">The guide it is from ("RACE STRATEGY", "ENERGY").</param>
-public sealed record HubTodoRow(string Guide, GuideItem Item)
+/// <summary>One thing the plans rest on at a track, as a line of the guide page: open, it shows how to measure it and why.</summary>
+/// <param name="guide">The guide it is from ("RACE STRATEGY", "ENERGY").</param>
+public sealed partial class HubTodoRow(string guide, GuideItem item) : ObservableObject
 {
-    public GuideRowViewModel Row { get; } = new(Item);
+    public string Guide { get; } = guide;
+
+    public GuideItem Item { get; } = item;
+
+    public GuideRowViewModel Row { get; } = new(item);
 
     public string Session => Item.Session switch
     {
@@ -169,8 +172,18 @@ public sealed record HubTodoRow(string Guide, GuideItem Item)
         _ => "PRACTICE",
     };
 
-    /// <summary>What is recorded now, what to do, and why, for the tooltip.</summary>
-    public string Tip => string.Join(Environment.NewLine + Environment.NewLine, new[] { $"Recorded: {Item.Have}.", Item.Why }.Where(t => t.Length > 0));
+    /// <summary>What to do in a few words, or what is recorded once it is measured.</summary>
+    public string Line => Item.State == GuideState.Done ? Item.Have : Item.Short.Length > 0 ? Item.Short : Item.Do;
+
+    [ObservableProperty] public partial bool IsOpen { get; set; }
+
+    /// <summary>The details, only while the line is open: a closed one draws no picture.</summary>
+    public HubTodoRow? Details => IsOpen ? this : null;
+
+    partial void OnIsOpenChanged(bool value) => OnPropertyChanged(nameof(Details));
+
+    [RelayCommand]
+    private void Toggle() => IsOpen = !IsOpen;
 }
 
 /// <summary>One figure before and after a save, in the preview.</summary>
@@ -217,15 +230,33 @@ public sealed partial class HubViewModel : ObservableObject
         Setups = setups;
         Tune = tune;
         Plans = new RacePlansViewModel(runtime, settings);
-        Fuel = new FuelViewModel(runtime);
-        EnergyPlan = new EnergyPlanViewModel(planLog);
-        Facts = new HubFactsViewModel(Plans, Fuel, EnergyPlan);
+        EnergyPlan = new EnergyPlanViewModel(planLog) { Unit = EnergyUnit.Percent };
+        Facts = new HubFactsViewModel(Plans, EnergyPlan);
         Plans.PropertyChanged += (_, e) =>
         {
             // Another race length has its own guide.
             if (e.PropertyName == nameof(RacePlansViewModel.GuideData) && _energyGuide is not null)
             {
                 ShowGuides();
+            }
+
+            if (e.PropertyName == nameof(RacePlansViewModel.Basis) && IsStrategyPage)
+            {
+                OnPropertyChanged(nameof(PageHelp));
+            }
+        };
+        Plans.Fuel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(FuelViewModel.Basis) && IsStrategyPage)
+            {
+                OnPropertyChanged(nameof(PageHelp));
+            }
+        };
+        EnergyPlan.PlanChanged += _ =>
+        {
+            if (IsEnergyPage)
+            {
+                OnPropertyChanged(nameof(PageHelp));
             }
         };
         setups.LibraryChanged += async () =>
@@ -263,11 +294,8 @@ public sealed partial class HubViewModel : ObservableObject
     /// <summary>Changing a setup with four sliders, and testing the change.</summary>
     public TuneViewModel Tune { get; }
 
-    /// <summary>The track's race plans from the hub and its unsaved recordings.</summary>
+    /// <summary>The track's race plans, and the fuel of the one picked, from the hub and its unsaved recordings.</summary>
     public RacePlansViewModel Plans { get; }
-
-    /// <summary>The track's fuel by kind of lap, and the race and qualifying fuel, from the hub and its unsaved recordings.</summary>
-    public FuelViewModel Fuel { get; }
 
     /// <summary>The track's ERS plan from the hub and its unsaved recordings.</summary>
     public EnergyPlanViewModel EnergyPlan { get; }
@@ -309,24 +337,47 @@ public sealed partial class HubViewModel : ObservableObject
     [ObservableProperty] public partial string PreviewNote { get; set; } = "";
     [ObservableProperty] public partial string EnergyNote { get; set; } = "";
 
-    /// <summary>The energy data guide of the selected track, on the guide page.</summary>
-    public DataGuideViewModel EnergyGuide { get; } = new();
-
-    /// <summary>The race strategy data guide of the selected track, on the guide page.</summary>
-    public DataGuideViewModel StrategyGuide { get; } = new();
-
-    /// <summary>Every item of both guides still to measure, by session (the guide page's checklist).</summary>
+    /// <summary>Every item of both data guides still to measure, by session.</summary>
     public ObservableCollection<HubTodoRow> Todo { get; } = [];
 
-    public bool HasTodo => Todo.Count > 0;
+    /// <summary>The run worth the most, shown large; null when everything is measured.</summary>
+    [ObservableProperty] public partial HubTodoRow? NextRun { get; private set; }
 
-    [ObservableProperty] public partial string GuideScore { get; set; } = "";
-    [ObservableProperty] public partial double GuideProgress { get; set; }
-    [ObservableProperty] public partial string GuideSummary { get; set; } = "";
+    /// <summary><see cref="Todo"/> without <see cref="NextRun"/>: a line each.</summary>
+    public ObservableCollection<HubTodoRow> TodoRest { get; } = [];
+
+    /// <summary>Not measured, and not counted as left to drive.</summary>
+    public ObservableCollection<HubTodoRow> Optional { get; } = [];
+
+    public ObservableCollection<HubTodoRow> MeasuredRows { get; } = [];
+
+    [ObservableProperty] public partial bool ShowMeasured { get; set; }
+
+    [RelayCommand]
+    private void ToggleMeasured() => ShowMeasured = !ShowMeasured;
+
+    /// <summary>"9 LEFT TO DRIVE".</summary>
+    [ObservableProperty] public partial string TodoTitle { get; private set; } = "";
+
+    public bool HasTodoList => Todo.Count > 0 || Optional.Count > 0;
+
+    public bool HasMeasured => MeasuredRows.Count > 0;
+
+    /// <summary>Everything both plans use is measured: one line in place of the next run.</summary>
+    [ObservableProperty] public partial bool IsAllMeasured { get; private set; }
+
+    /// <summary>"8 / 17", as on the strip.</summary>
+    [ObservableProperty] public partial string GuideScore { get; private set; } = "";
+    [ObservableProperty] public partial double GuideProgress { get; private set; }
     [ObservableProperty] public partial bool GuideLoading { get; set; }
 
     /// <summary>The key to the energy page's map: the deploy modes, and the battery labels at each switch.</summary>
-    public IReadOnlyList<LegendEntry> MapLegend { get; } = EnergyViewModel.ModeLegend();
+    public IReadOnlyList<LegendEntry> MapLegend { get; } =
+    [
+        .. new[] { DeployModes.Overtake, DeployModes.Hotlap, DeployModes.Medium, DeployModes.None }
+            .Select(mode => new LegendEntry($"{DeployModes.Letter(mode)} · {DeployModes.Name(mode).ToUpperInvariant()}",
+                mode == DeployModes.None ? Palette.DeployNoneLine : Palette.DeployMode(mode), Controls.DeployMap.Widths[mode])),
+    ];
 
     public ObservableCollection<HubTrackRowViewModel> Tracks { get; } = [];
     public ObservableCollection<HubSessionRowViewModel> Sessions { get; } = [];
@@ -336,7 +387,6 @@ public sealed partial class HubViewModel : ObservableObject
     public bool HasSessions => Sessions.Count > 0;
     public bool IsSessionsPage => Page == HubPage.Sessions;
     public bool IsStrategyPage => Page == HubPage.Strategy;
-    public bool IsFuelPage => Page == HubPage.Fuel;
     public bool IsEnergyPage => Page == HubPage.Energy;
     public bool IsGuidePage => Page == HubPage.Guide;
     public bool IsTunePage => Page == HubPage.Tune;
@@ -356,12 +406,16 @@ public sealed partial class HubViewModel : ObservableObject
     public string PageHelp => Page switch
     {
         HubPage.Sessions => "Save a session to keep what it taught the strategy and energy planners: its clean laps, tyre wear and fuel, its pit stops, its part of the ERS car model, its typical and fastest laps, and the setups it ran. A saved session stays in the plans after its recording is deleted, so recordings can be cleared out without losing progress. Saving the same recording again updates it. Each session counts for a race length: the game scales tyre wear and fuel to it, so the plans take those figures from the sessions run at the length planned for.",
-        HubPage.Strategy => "The track's compound library and race plans from the sessions saved to the hub and every recording here not saved to it. Pick the race length to plan for: wear, degradation, cliff and fuel come from the sessions run at it.",
-        HubPage.Fuel => "What each kind of lap burns at this track, from the sessions saved to the hub and every recording here not saved to it. Each run is read as a race, a qualifying run, or in practice a race simulation or a qualifying simulation, so the race fuel comes from laps at race pace and the qualifying fuel from push laps. Pick the race length: the game scales fuel burn to it.",
-        HubPage.Energy => "The ERS plan of the track: race plans on the typical laps of every session here (saved and unsaved) averaged, qualifying plans on the fastest of their laps, simulated on the car model learned from all of them.",
+        HubPage.Strategy => "The track's compound library and race plans from the sessions saved to the hub and every recording here not saved to it. Pick the race length to plan for: wear, degradation, cliff and fuel come from the sessions run at it."
+                            + Paragraphs(Plans.Basis, Plans.Fuel.Basis),
+        HubPage.Energy => "The ERS plan of the track: race plans on the typical laps of every session here (saved and unsaved) averaged, qualifying plans on the fastest of their laps, simulated on the car model learned from all of them."
+                          + (EnergyPlan.HasPlan ? Paragraphs(EnergyNote, EnergyPlan.Basis, EnergyPlan.BatteryNote, EnergyPlan.EnergyNote) : ""),
         HubPage.Guide => "Everything the race plans and the ERS plans rest on at this track, measured from the sessions saved to the hub and every recording here not saved to it, and the runs still to drive to measure the rest. Save the sessions that filled it in: what they measured stays after their recordings are deleted.",
         _ => "",
     };
+
+    private static string Paragraphs(params string[] texts) =>
+        string.Concat(texts.Where(t => t.Length > 0).Select(t => Environment.NewLine + Environment.NewLine + t));
 
     public string SetupsHelp => IsLibraryPage
         ? "Every setup you drive in a recorded session lands here with its track, weather and lap times. Star favourites, tick setups to export them as a .f1setups file, or import one. Select a setup to rename it, add notes and compare it with another."
@@ -393,7 +447,6 @@ public sealed partial class HubViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(IsSessionsPage));
         OnPropertyChanged(nameof(IsStrategyPage));
-        OnPropertyChanged(nameof(IsFuelPage));
         OnPropertyChanged(nameof(IsEnergyPage));
         OnPropertyChanged(nameof(IsGuidePage));
         OnPropertyChanged(nameof(IsTunePage));
@@ -625,7 +678,6 @@ public sealed partial class HubViewModel : ObservableObject
         {
             HubPage.Sessions => LoadSessionsAsync(track, _version),
             HubPage.Strategy => Plans.LoadTrackAsync(track.Format, track.TrackId, track.Name),
-            HubPage.Fuel => Fuel.LoadTrackAsync(track.Format, track.TrackId),
             HubPage.Energy => LoadEnergyAsync(track, _version),
             HubPage.Guide => LoadGuidesAsync(track, _version),
             _ => Task.CompletedTask,
@@ -811,43 +863,53 @@ public sealed partial class HubViewModel : ObservableObject
         }
     }
 
-    private void ShowGuides()
+    internal void ShowGuides()
     {
-        if (_energyGuide is not { } energy || Current is not { } track)
+        if (_energyGuide is { } energy)
+        {
+            ShowGuides(Plans.GuideData, energy);
+        }
+    }
+
+    internal void ShowGuides(DataGuide? strategy, DataGuide energy)
+    {
+        if (Current is not { } track)
         {
             return;
         }
 
-        if (Plans.GuideData is { } strategy)
-        {
-            StrategyGuide.Load(strategy, $"{strategy.Done} OF {strategy.Total} MEASURED", "Everything the race plans use is measured here. More clean laps still steady the figures.");
-        }
-        else
-        {
-            StrategyGuide.Clear("No session with timed laps at this track yet: record one and the guide fills in.");
-        }
+        // A line stays open when the guide is built again.
+        var open = Todo.Concat(Optional).Concat(MeasuredRows).Where(r => r.IsOpen).Select(r => (r.Guide, r.Item.Title)).ToHashSet();
+        var rows = new[] { (Name: "RACE STRATEGY", Guide: strategy), (Name: "ENERGY", Guide: (DataGuide?)energy) }
+            .Where(g => g.Guide is not null)
+            .SelectMany(g => g.Guide!.Items.Select(i => new HubTodoRow(g.Name, i) { IsOpen = open.Contains((g.Name, i.Title)) }))
+            .OrderBy(r => r.Item.Session).ToList();
+        Fill(Todo, rows.Where(r => !r.Item.Optional && r.Item.State != GuideState.Done));
+        var next = strategy?.Next ?? energy.Next;
+        NextRun = Todo.FirstOrDefault(r => ReferenceEquals(r.Item, next));
+        Fill(TodoRest, Todo.Where(r => r != NextRun));
+        Fill(Optional, rows.Where(r => r.Item.Optional && r.Item.State != GuideState.Done));
+        Fill(MeasuredRows, rows.Where(r => r.Item.State == GuideState.Done));
 
-        EnergyGuide.Load(energy, $"{energy.Done} OF {energy.Total} MEASURED", EnergyViewModel.AllMeasured);
-        var guides = new[] { (Name: "RACE STRATEGY", Guide: Plans.GuideData), (Name: "ENERGY", Guide: (DataGuide?)energy) }
-            .Where(g => g.Guide is not null).ToList();
-        var done = guides.Sum(g => g.Guide!.Done);
-        var total = guides.Sum(g => g.Guide!.Total);
-        GuideScore = $"{done} OF {total} MEASURED AT {track.Name.ToUpperInvariant()}";
+        var (done, total) = ((strategy?.Done ?? 0) + energy.Done, (strategy?.Total ?? 0) + energy.Total);
+        GuideScore = $"{done} / {total}";
         GuideProgress = total > 0 ? (double)done / total : 0;
-        Todo.Clear();
-        foreach (var row in guides
-                     .SelectMany(g => g.Guide!.Items.Where(i => !i.Optional && i.State != GuideState.Done).Select(i => new HubTodoRow(g.Name, i)))
-                     .OrderBy(r => r.Item.Session))
-        {
-            Todo.Add(row);
-        }
-
-        GuideSummary = Todo.Count == 0
-            ? "Everything both plans use is measured at this track. More sessions still steady the figures."
-            : $"{Count(Todo.Count, "item")} left to measure. Each one is a run to drive: the session it is best driven in is on the left, and the cards below show how.";
-        OnPropertyChanged(nameof(HasTodo));
+        TodoTitle = Todo.Count > 0 ? $"{Todo.Count} LEFT TO DRIVE" : "OPTIONAL RUNS";
+        IsAllMeasured = Todo.Count == 0;
+        OnPropertyChanged(nameof(HasTodoList));
+        OnPropertyChanged(nameof(HasMeasured));
         track.SetScore(done, total);
         Facts.SetMeasured(done, total, Todo.Count);
+    }
+
+    private static void Fill(ObservableCollection<HubTodoRow> list, IEnumerable<HubTodoRow> rows)
+    {
+        var filled = rows.ToList();
+        list.Clear();
+        foreach (var row in filled)
+        {
+            list.Add(row);
+        }
     }
 
     [RelayCommand]
@@ -941,7 +1003,8 @@ public sealed partial class HubViewModel : ObservableObject
                 }
             }
 
-            return (_runtime.Analysis.BuildTrackKnowledge(races, null, length).Library, _runtime.Analysis.BuildFuelModel(races, length));
+            var knowledge = _runtime.Analysis.BuildTrackKnowledge(races, null, length);
+            return (knowledge.Library, knowledge.Fuel);
         }
 
         var ((a, fuelA), (b, fuelB)) = (await Library(before), await Library(after));
@@ -963,7 +1026,6 @@ public sealed partial class HubViewModel : ObservableObject
 
         rows.Add(new("STRATEGY", "PIT STOP", Pit(a), Pit(b)));
         rows.Add(new("FUEL", "RACE PACE", Burn(fuelA.RaceBurn), Burn(fuelB.RaceBurn)));
-        rows.Add(new("FUEL", "QUALIFYING PUSH LAP", Burn(fuelA.Push), Burn(fuelB.Push)));
         rows.Add(new("STRATEGY", $"BEST PLAN · {raceLaps} LAPS", BestPlan(a, raceLaps), BestPlan(b, raceLaps)));
         return rows;
 

@@ -49,6 +49,15 @@ public sealed partial class LocalizationTests
     [InlineData("24 laps", "24 кола")]
     public void Counts_agree_with_their_number(string english, string ukrainian) => InUkrainian(() => Assert.Equal(ukrainian, Loc.T(english)));
 
+    [Theory]
+    [InlineData("RACE PLAN #2", "ПЛАН ГОНКИ #2")]
+    [InlineData("START FUEL · PLAN #2", "ПАЛЬНЕ НА СТАРТІ · ПЛАН #2")]
+    [InlineData("13.0 laps", "13.0 кіл")]
+    [InlineData("Save 0.15 kg every lap (8 %) to reach the flag.", "Економте 0.15 кг щокола (8 %), щоб доїхати до фінішу.")]
+    [InlineData("SHOW 5 MORE", "ПОКАЗАТИ ЩЕ 5")]
+    [InlineData("9 LEFT TO DRIVE", "ЩЕ 9 ЗАЇЗДІВ")]
+    public void The_hubs_texts_are_translated(string english, string ukrainian) => InUkrainian(() => Assert.Equal(ukrainian, Loc.T(english)));
+
     [Fact]
     public void Labels_built_of_parts_are_translated_part_by_part() => InUkrainian(() =>
     {

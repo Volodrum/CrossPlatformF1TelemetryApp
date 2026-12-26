@@ -1,0 +1,37 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:F1Telemetry.App.ViewModels"
+             x:Class="F1Telemetry.App.Views.ZonePopup"
+             x:DataType="vm:StretchViewModel"
+             Width="236">
+  <!-- The details of a stretch pointed at on the energy page's map -->
+  <Border Background="{StaticResource Bg0Brush}" BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="1">
+    <StackPanel>
+      <Border Height="3" Background="{Binding Edge}" Margin="-1,-1,-1,0" />
+      <StackPanel Margin="13,10,13,12" Spacing="6">
+        <StackPanel Orientation="Horizontal" Spacing="9" Margin="0,0,0,2">
+          <Border Width="24" Height="22" Background="{Binding Fill}" IsVisible="{Binding IsZone}">
+            <TextBlock Text="{Binding Letter}" FontFamily="{StaticResource DataFont}" FontSize="13" FontWeight="ExtraBold"
+                       Foreground="{Binding Foreground}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+          <TextBlock Classes="h2" FontSize="16" Text="{Binding Title}" VerticalAlignment="Center" />
+        </StackPanel>
+        <ItemsControl ItemsSource="{Binding Rows}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <StackPanel Spacing="4" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:StretchRow">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                <TextBlock Classes="label" Text="{Binding Label}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Classes="data-s" FontSize="14" Text="{Binding Value}" Foreground="{Binding Brush}" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</UserControl>

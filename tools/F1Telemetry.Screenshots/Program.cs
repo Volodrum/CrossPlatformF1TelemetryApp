@@ -10,7 +10,9 @@ using F1Telemetry.App.Services;
 using F1Telemetry.App.ViewModels;
 using F1Telemetry.App.Views;
 using F1Telemetry.App.Views.Overlays;
+using F1Telemetry.Core.Analytics;
 using F1Telemetry.Core.Engine;
+using F1Telemetry.Core.Localization;
 using F1Telemetry.Core.Models;
 using F1Telemetry.Protocol;
 using F1Telemetry.Simulation;
@@ -21,11 +23,15 @@ using Microsoft.Extensions.DependencyInjection;
 // view models, and captures each main-window tab plus the HUD overlays in preview state.
 // --overlays: only the HUD overlay boards (no seeding, a few seconds).
 // --lap: only the lap page (03…), with its checks.
-// --hub: only the hub's pages (14, 24–33), with their checks.
+// --hub: only the hub's pages (14, 24–35), with their checks; --hub-pages and --hub-tune run half of it each.
+// --session: only the session's pages (01–23), with their checks. The parts can run at the same time.
 // --hub-empty: only the hub without any recording (31), its library filled from a file.
 var overlaysOnly = args.Contains("--overlays");
 var lapOnly = args.Contains("--lap");
-var hubOnly = args.Contains("--hub");
+var hubPages = args.Contains("--hub-pages");
+var hubTune = args.Contains("--hub-tune");
+var hubOnly = args.Contains("--hub") || hubPages || hubTune;
+var sessionOnly = args.Contains("--session");
 var hubEmpty = args.Contains("--hub-empty");
 var output = Path.GetFullPath(args.FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal)) ?? "screenshots");
 Directory.CreateDirectory(output);
@@ -182,7 +188,7 @@ if (hubEmpty)
 if (!overlaysOnly)
 {
     CaptureMainWindow();
-    if (hubOnly)
+    if (hubOnly || sessionOnly)
     {
         return;
     }
@@ -211,6 +217,12 @@ void CheckPalette()
             ? $"#{brush.Color.R:X2}{brush.Color.G:X2}{brush.Color.B:X2}" : "none";
         var code = typeof(Palette).GetField(name + "Hex")?.GetValue(null) as string;
         Check(token == want && (code ?? want) == want && (code is not null || name is "Card" or "OnColor"), $"shade {name}: {token} in the tokens, {code ?? "none"} in code, {want} wanted");
+    }
+
+    foreach (var (mode, name, want) in new[] { (0, "ErsNone", "#3A3A42"), (1, "ErsMedium", "#1F5FD0"), (2, "ErsHotlap", "#3DA5F5"), (3, "ErsOvertake", "#EAF7FF") })
+    {
+        var token = Application.Current!.TryGetResource(name + "Color", null, out var value) && value is Color colour ? $"#{colour.R:X2}{colour.G:X2}{colour.B:X2}" : "none";
+        Check(token == want && Palette.DeployModeHex[mode] == want, $"deploy mode {name}: {token} in the tokens, {Palette.DeployModeHex[mode]} in code, {want} wanted");
     }
 }
 
@@ -442,7 +454,11 @@ if (!hubOnly)
     }
 }
 
-CaptureHub(window);
+if (!sessionOnly)
+{
+    CaptureHub(window);
+}
+
 if (!hubOnly)
 {
     vm.SelectedTab = MainTab.Laps;
@@ -451,6 +467,11 @@ if (!hubOnly)
     runtime.Recorder.Stop();
     Pump(runtime.Store.FlushAsync(), 600);
     Capture(window, "01-idle");
+}
+
+if (hubPages || sessionOnly)
+{
+    return;
 }
 
 CaptureTune(window);
@@ -512,6 +533,12 @@ Capture(window, "11-strategy-two-stops");
 Pump(minMs: 1500);
 vm.Session.StrategyPage = StrategyPage.Plans;
 Capture(window, "18-race-plans");
+{
+    var sessionPlans = window.GetVisualDescendants().OfType<RacePlansPanel>().First(p => p.IsEffectivelyVisible);
+    Check(!sessionPlans.GetVisualDescendants().Any(v => v is StartFuelCard or FuelSourcesPanel && v.IsEffectivelyVisible), "the session's race plans have no fuel of their own");
+    CheckNothingCut(sessionPlans, "the session's race plans");
+}
+
 if (window.GetVisualDescendants().OfType<StrategyView>().FirstOrDefault()?.GetVisualDescendants().OfType<ScrollViewer>()
         .FirstOrDefault(s => s.IsEffectivelyVisible) is { } plansScroll)
 {
@@ -578,33 +605,33 @@ Pump(vm.Hub.DeleteRecordingsCommand.ExecuteAsync(null), 1500);
 Capture(window, "29-hub-recordings-deleted");
 vm.Hub.Page = HubPage.Strategy;
 Pump(minMs: 2000);
+vm.Hub.Plans.SelectPlanCommand.Execute(vm.Hub.Plans.Plans[1]);
 Capture(window, "27-hub-strategy");
-vm.Hub.Page = HubPage.Fuel;
-Pump(minMs: 2000);
-Capture(window, "27b-hub-fuel");
-if (window.GetVisualDescendants().OfType<HubView>().FirstOrDefault()?.GetVisualDescendants().OfType<ScrollViewer>()
-        .FirstOrDefault(s => s.IsEffectivelyVisible) is { } fuelScroll)
-{
-    fuelScroll.Offset = fuelScroll.Offset.WithY(10_000); // the race and qualifying fuel, and the runs
-    Capture(window, "27c-hub-fuel-runs");
-    fuelScroll.Offset = default;
-}
-
+var strategyPage = window.GetVisualDescendants().OfType<RacePlansPanel>().First(p => p.IsEffectivelyVisible);
+strategyPage.GetVisualDescendants().OfType<FuelSourcesPanel>().First().IsOpen = true;
+Pump(minMs: 100);
+strategyPage.FindAncestorOfType<ScrollViewer>()!.Offset = new Vector(0, 10_000);
+Pump(minMs: 100);
+Check(strategyPage.FindAncestorOfType<ScrollViewer>()!.Offset.Y > 0, "the strategy page scrolls to where the fuel comes from");
+Capture(window, "27b-hub-strategy-end"); // the lap times and where the fuel numbers come from
+strategyPage.GetVisualDescendants().OfType<FuelSourcesPanel>().First().IsOpen = false;
+strategyPage.FindAncestorOfType<ScrollViewer>()!.Offset = default;
+vm.Hub.Plans.SelectPlanCommand.Execute(vm.Hub.Plans.Plans[0]);
 vm.Hub.Page = HubPage.Energy;
 Pump(minMs: 4000); // the plan is computed in the background
 Capture(window, "28-hub-energy");
-if (window.GetVisualDescendants().OfType<HubView>().FirstOrDefault()?.GetVisualDescendants().OfType<ScrollViewer>()
-        .FirstOrDefault(s => s.IsEffectivelyVisible) is { } hubScroll)
-{
-    hubScroll.Offset = hubScroll.Offset.WithY(10_000); // the deploy mode per zone under the plan
-    Capture(window, "28b-hub-energy-zones");
-    hubScroll.Offset = default;
-}
-
+var deployMap = window.GetVisualDescendants().OfType<DeployMap>().First(m => m.IsEffectivelyVisible);
+deployMap.Show(deployMap.Stretches!.First(s => s.Stretch.Zone is not null));
+Capture(window, "28b-hub-energy-zone"); // a zone's details over the map
+deployMap.Show(null);
 // The hub's data guide: both guides of the track, one score, and what is left to drive by session.
 vm.Hub.Page = HubPage.Guide;
 Pump(minMs: 4000);
 Capture(window, "28c-hub-data-guide");
+vm.Hub.TodoRest[0].IsOpen = true;
+Pump(minMs: 100);
+Capture(window, "28e-hub-data-guide-open"); // one run opened: its picture, why it matters and how far it is
+vm.Hub.TodoRest[0].IsOpen = false;
 
 // Setups: the three Monza setups the races ran (a new front wing at each stop), the newest compared with the one before.
 vm.Hub.Page = HubPage.Library;
@@ -616,16 +643,23 @@ foreach (var row in vm.Setups.Rows.Take(2))
 
 vm.Setups.Rows[0].Favourite = true;
 Capture(window, "14-setups");
-CheckHub(window);
+if (hubTune)
+{
+    vm.Hub.Status = ""; // opening tracks clears it in the whole run: the line under the pages takes their height
+}
+else
+{
+    CheckHub(window);
+}
 }
 
 // A race at another track two days before: the hub's list has a second row, with figures of its own.
-void SeedOtherTrack()
+long SeedOtherTrack(int laps = 8)
 {
     var start = DateTimeOffset.UtcNow.AddDays(-2);
     var id = runtime.Store.BeginRecording(new NewRecording($"spa{start.Ticks}", "Race", 10, "Spa", 15, GameFormat.F1_26));
     runtime.Store.UpdateRecording(id, startTime: start);
-    for (var lap = 1; lap <= 8; lap++)
+    for (var lap = 1; lap <= laps; lap++)
     {
         for (var i = 0; i < 40; i++)
         {
@@ -638,6 +672,7 @@ void SeedOtherTrack()
 
     runtime.Store.EndRecording(id);
     runtime.Store.UpdateRecording(id, endTime: start.AddMinutes(20));
+    return id;
 }
 
 // Ten time trial laps on a setup, around a lap time: enough for the tuner to judge it.
@@ -836,8 +871,20 @@ void CheckHub(Window window)
             var setups = page is HubPage.Tune or HubPage.Library;
             Check(hub.Tracks.Count > 1 && Rows().Count == hub.Tracks.Count && hub.Tracks.Count(t => t.IsOpen) == (setups ? 0 : 1),
                 $"{where}: a row per track, {(setups ? "none" : "one")} open");
-            Check(Tabs().Count == (setups ? 2 : 5) && Tabs().Count(t => t.Classes.Contains("selected")) == 1, $"{where}: {Tabs().Count} tabs, one selected");
+            Check(Tabs().Count == (setups ? 2 : 4) && Tabs().Count(t => t.Classes.Contains("selected")) == 1, $"{where}: {Tabs().Count} tabs, one selected");
             CheckNothingCut(view, where);
+            if (page == HubPage.Energy)
+            {
+                CheckEnergyPage(window, view, where);
+            }
+            else if (page == HubPage.Strategy)
+            {
+                CheckStrategyPage(window, view, where);
+            }
+            else if (page == HubPage.Guide)
+            {
+                CheckGuidePage(window, view, where);
+            }
         }
 
         foreach (var row in Rows())
@@ -858,6 +905,17 @@ void CheckHub(Window window)
         Check(table.Viewport.Height >= 120, $"two sessions stay visible at {height} px ({table.Viewport.Height:0} px)");
     }
 
+    // A plan without a racing line or a track map: its figures stay, and the map says what to record.
+    hub.Page = HubPage.Energy;
+    Settle();
+    var drawn = hub.EnergyPlan.MapLine;
+    hub.EnergyPlan.MapLine = null;
+    Pump(minMs: 50);
+    var energyTexts = view.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text).ToList();
+    Check(energyTexts.Contains(hub.EnergyPlan.Predicted) && energyTexts.Any(t => t == Loc.T("No racing line or track map here yet. Record a session at this track and the plan is drawn on it."))
+          && !view.GetVisualDescendants().OfType<DeployMap>().Any(m => m.IsEffectivelyVisible), "without a racing line the plan's figures stay and the map says what to record");
+    hub.EnergyPlan.MapLine = drawn;
+
     hub.Page = HubPage.Sessions;
     Settle();
     Capture(window, "30-hub-small");
@@ -875,11 +933,11 @@ void CheckHub(Window window)
     // From the library back to the track page last open, at the track clicked.
     var other = hub.Tracks.First(t => !t.IsOpen);
     var first = hub.Tracks.First(t => t.IsOpen);
-    hub.Page = HubPage.Fuel;
+    hub.Page = HubPage.Strategy;
     hub.Page = HubPage.Library;
     hub.OpenTrackCommand.Execute(other);
     Settle();
-    Check(hub.Page == HubPage.Fuel && other.IsOpen && !first.IsOpen, "a track clicked on LIBRARY opens on the page last open");
+    Check(hub.Page == HubPage.Strategy && other.IsOpen && !first.IsOpen, "a track clicked on LIBRARY opens on the page last open");
     foreach (var track in hub.Tracks.ToList())
     {
         hub.OpenTrackCommand.Execute(track);
@@ -902,8 +960,31 @@ void CheckHub(Window window)
     hub.OpenTrackCommand.Execute(first);
     hub.Page = HubPage.Sessions;
     Settle();
+    Console.WriteLine($"opening a track, until its last figure is there: {Opening(first, other):0} ms at {first.Name}, {Opening(other, first):0} ms at {other.Name} (median of 5)");
+    hub.OpenTrackCommand.Execute(first);
+    Settle();
 
-    List<string> Facts() => [.. hub.Facts.All.Select(f => f.Value + " " + f.Note)];
+    double Opening(HubTrackRowViewModel track, HubTrackRowViewModel from)
+    {
+        var times = new List<double>();
+        for (var i = 0; i < 5; i++)
+        {
+            hub.OpenTrackCommand.Execute(from);
+            Settle();
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            hub.OpenTrackCommand.Execute(track);
+            do
+            {
+                Pump(minMs: 1);
+            }
+            while ((hub.IsFilling || hub.Facts.All.Any(f => f.Value == "…")) && watch.ElapsedMilliseconds < 20_000);
+            times.Add(watch.Elapsed.TotalMilliseconds);
+        }
+
+        return times.Order().ElementAt(2);
+    }
+
+    List<string> Facts() => [.. hub.Facts.All.Select(f => $"{f.Label} {f.Value} {f.Note}")];
 
     void Settle()
     {
@@ -921,11 +1002,19 @@ void CheckHub(Window window)
     {
         void Same(string when)
         {
-            var (plans, fuel, ers, facts) = (hub.Plans, hub.Fuel, hub.EnergyPlan, hub.Facts);
-            Check(facts.Plan.Value == plans.Plans[0].Time, $"best race plan {when}: {facts.Plan.Value}, {facts.Plan.Note}");
-            Check(facts.Fuel.Value == fuel.RaceStart && facts.Fuel.Note == $"{fuel.RaceLaps} laps", $"race fuel {when}: {facts.Fuel.Value}, {facts.Fuel.Note}");
+            var (plans, fuel, ers, facts) = (hub.Plans, hub.Plans.Fuel, hub.EnergyPlan, hub.Facts);
+            var picked = plans.SelectedPlan;
+            Check(picked is null ? facts.Plan.Label == "RACE PLAN" && facts.Plan.Value == "—"
+                    : facts.Plan.Label == $"RACE PLAN {picked.RankText}" && facts.Plan.Value == picked.Time && plans.Plans.Count(p => p.IsPicked) == 1 && picked.IsPicked
+                      && picked.Plan.Stints.Sum(s => s.Laps) == plans.RaceLaps && plans.ShownPlans.Contains(picked),
+                $"race plan {when}: {facts.Plan.Label}, {facts.Plan.Value}, {facts.Plan.Note}");
+            var expected = plans.FuelModel!.PlanRace(plans.RaceLaps, picked?.Plan.StopCount ?? 0, fuel.OverLaps)!;
+            Check(facts.Fuel.Value == fuel.StartLaps && facts.Fuel.Note == fuel.StartKg && facts.Fuel.Page == HubPage.Strategy
+                  && fuel.StartLaps == FormattableString.Invariant($"{expected.StartLaps:0.0} laps") && fuel.StartKg == FormattableString.Invariant($"{expected.StartKg:0.0} kg")
+                  && fuel.Title == (picked is null ? "START FUEL" : $"START FUEL · PLAN {picked.RankText}"),
+                $"race fuel {when}: {fuel.Title}, {facts.Fuel.Value}, {facts.Fuel.Note}. {fuel.Message}");
             Check(facts.Ers.Value == ers.Gain && facts.Ers.Value != "—", $"ERS plan {when}: {facts.Ers.Value}, {facts.Ers.Note}");
-            Check(facts.Measured.Note.StartsWith(hub.Todo.Count.ToString()) && hub.GuideScore.StartsWith(facts.Measured.Value.Replace(" / ", " OF ")),
+            Check(facts.Measured.Note.StartsWith(hub.Todo.Count.ToString()) && hub.GuideScore == facts.Measured.Value,
                 $"measured {when}: {facts.Measured.Value}, {facts.Measured.Note}");
             Check(hub.Tracks.First(t => t.IsOpen).Detail.EndsWith(facts.Measured.Value.Replace(" ", "")), $"and its row says the same: {hub.Tracks.First(t => t.IsOpen).Detail}");
         }
@@ -933,19 +1022,313 @@ void CheckHub(Window window)
         hub.Page = HubPage.Guide;
         Settle();
         Same("as opened");
-        var (length, laps, before) = (hub.Plans.SelectedRaceLength, hub.Fuel.RaceLaps, hub.Facts.Fuel.Value);
+        var (length, laps, before) = (hub.Plans.SelectedRaceLength, hub.Plans.RaceLaps, hub.Facts.Fuel.Value);
         hub.Plans.SelectedRaceLength = hub.Plans.RaceLengthOptions.FirstOrDefault(o => o != length) ?? length;
-        hub.Plans.RaceLaps += 4;
-        hub.Fuel.RaceLaps += 5;
         Pump(minMs: 1500);
-        Same("after a change");
-        Check(before != hub.Facts.Fuel.Value, "and the fuel did change");
+        Same("at another race length");
         hub.Plans.SelectedRaceLength = length;
-        hub.Plans.RaceLaps -= 4;
-        hub.Fuel.RaceLaps = laps;
         Pump(minMs: 1000);
+        hub.Plans.RaceLaps = laps + 4;
+        Same("four laps longer");
+        Check(before != hub.Facts.Fuel.Value, "and the fuel did change");
+        hub.Plans.RaceLaps = 4;
+        Check(!hub.Plans.HasPlans && hub.Plans.Problem.Length > 0, $"four laps are too short for a plan: {hub.Plans.Problem}");
+        Same("without a plan");
+        hub.Plans.RaceLaps = laps;
+
+        // Another plan, more and less fuel, and back to the best once the picked plan can't be driven.
+        hub.Plans.SelectPlanCommand.Execute(hub.Plans.Plans[1]);
+        Same("on the second plan");
+        Check(hub.Facts.Plan.Label == "RACE PLAN #2", "the strip follows the picked plan");
+        foreach (var over in new[] { -1.0, 0.0, 2.5 })
+        {
+            hub.Plans.Fuel.OverLaps = over;
+            Same($"with {over} laps over the distance");
+        }
+
+        Pump(hub.LoadAsync());
+        Settle();
+        Check(hub.Plans.SelectedPlan?.Rank == 2 && hub.Plans.Fuel.OverLaps == 2.5, $"the plan stays picked when the track is read again ({hub.Facts.Plan.Label})");
+
+        // Another race set up, a look at a session and back: the hub is read again, and the race is still the same one.
+        (string, int, string?, string?, string) Setup() => ($"{hub.Plans.SelectedRaceLength?.Label}", hub.Plans.RaceLaps, hub.Plans.SelectedStart?.Label, hub.Plans.SelectedPlan?.Mix, hub.Facts.Fuel.Value + hub.Facts.Fuel.Note);
+        var other = hub.Plans.RaceLengthOptions.FirstOrDefault(o => o != hub.Plans.SelectedRaceLength) ?? new RaceLengthOption(F1Telemetry.Protocol.Lookups.RaceLengths.Medium, "MEDIUM");
+        if (!hub.Plans.RaceLengthOptions.Contains(other))
+        {
+            hub.Plans.RaceLengthOptions.Add(other); // the seeded sessions have no length
+        }
+
+        hub.Plans.SelectedRaceLength = other;
+        Pump(minMs: 1500);
+        hub.Plans.RaceLaps = laps + 8;
+        hub.Plans.SelectPlanCommand.Execute(hub.Plans.Plans[1]);
+        var asSet = Setup();
+        Pump(hub.LoadAsync());
+        Settle();
+        Check(Setup() == asSet, $"the race stays as set when the track is read again: {asSet}, then {Setup()}");
+        Same("read again");
+        hub.Plans.SelectedRaceLength = hub.Plans.RaceLengthOptions.First(o => o.Length == length!.Length);
+        Pump(minMs: 1500);
+        hub.Plans.RaceLaps = laps;
+        hub.Plans.Fuel.OverLaps = 1;
+        var last = hub.Plans.Plans[^1];
+        hub.Plans.SelectPlanCommand.Execute(last);
+        Same("on the last plan");
+        Check(hub.Plans.ShownPlans.Count == Math.Min(4, hub.Plans.Plans.Count) && hub.Plans.ShownPlans[^1] == last, $"the three best and the picked one are listed: {string.Join(" ", hub.Plans.ShownPlans.Select(p => p.RankText))}, {hub.Plans.MorePlansText}");
+        hub.Plans.ShowAllPlans = true;
+        Check(hub.Plans.ShownPlans.SequenceEqual(hub.Plans.Plans) && hub.Plans.MorePlansText == "SHOW FEWER", "and all of them when asked");
+        var (medium, hard) = (hub.Plans.MediumSets, hub.Plans.HardSets);
+        hub.Plans.MediumSets = last.Plan.Stints.Count(s => s.Compound == "Medium") > 1 ? 1 : medium;
+        hub.Plans.HardSets = last.Plan.Stints.Count(s => s.Compound == "Hard") > 1 ? 1 : hard;
+        Check(hub.Plans.SelectedPlan?.Rank == 1 && hub.Plans.Plans.All(p => p.Mix != last.Mix), $"with too few sets for {last.Mix} the best plan is picked");
+        Same("with fewer sets");
+        (hub.Plans.MediumSets, hub.Plans.HardSets, hub.Plans.ShowAllPlans) = (medium, hard, false);
+        Pump(minMs: 1000);
+
+        // A distance nobody touched is the longest race recorded, also once a longer one is.
+        Pump(hub.Plans.LoadTrackAsync(GameFormat.F1_26, 10, "Spa"));
+        var shorter = hub.Plans.RaceLaps;
+        var longer = SeedOtherTrack(laps: 11);
+        Pump(runtime.Store.FlushAsync());
+        Pump(hub.Plans.LoadTrackAsync(GameFormat.F1_26, 10, "Spa"));
+        Check((shorter, hub.Plans.RaceLaps) == (8, 11), $"a longer race recorded is the distance offered: {shorter}, then {hub.Plans.RaceLaps} laps");
+        Pump(runtime.Store.DeleteRecordingAsync(longer));
+        Pump(hub.Plans.LoadTrackAsync(GameFormat.F1_26, 11, "Monza"));
+        Same("back at the track");
         var pages = shown.GetVisualDescendants().OfType<Button>().Where(b => b.DataContext is HubFact && b.IsEffectivelyVisible).ToList();
         Check(pages.Count == 4 && pages.All(b => ReferenceEquals(b.Command, hub.SetPageCommand) && Equals(b.CommandParameter, ((HubFact)b.DataContext!).Page)), "each fact opens its page");
+    }
+}
+
+// The data guide: the next run, one line for every other one, and what is measured closed at the bottom.
+void CheckGuidePage(Window window, HubView view, string where)
+{
+    var hub = vm.Hub;
+    var panel = view.GetVisualDescendants().OfType<HubGuidePanel>().First();
+    var scroll = panel.FindAncestorOfType<ScrollViewer>()!;
+    int Pictures() => panel.GetVisualDescendants().OfType<GuideIllustration>().Count(p => p.IsEffectivelyVisible);
+    List<Button> Rows() => [.. panel.GetVisualDescendants().OfType<Button>().Where(b => b.DataContext is HubTodoRow && b.IsEffectivelyVisible)];
+    var next = hub.NextRun;
+    Check(next is not null && hub.TodoRest.Count + 1 == hub.Todo.Count && !hub.TodoRest.Contains(next!), $"{where}: the next run is {next?.Row.Title}, and {hub.TodoRest.Count} lines for the others");
+    var all = hub.TodoRest.Append(next!).Concat(hub.Optional).Concat(hub.MeasuredRows).ToList();
+    Check(all.Distinct().Count() == all.Count && all.Select(r => (r.Guide, r.Item.Title)).Distinct().Count() == all.Count, $"{where}: nothing is on the page twice ({all.Count} items)");
+    Check(!hub.ShowMeasured && Rows().Count == hub.TodoRest.Count + hub.Optional.Count && Pictures() == 1, $"{where}: {Rows().Count} lines, one picture, and what is measured is closed at first");
+    var first = Rows()[0];
+    var at = first.TranslatePoint(new Point(first.Bounds.Width / 2, first.Bounds.Height / 2), window)!.Value;
+    window.MouseMove(at, Avalonia.Input.RawInputModifiers.None);
+    window.MouseDown(at, Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None);
+    window.MouseUp(at, Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None);
+    Pump(minMs: 100);
+    Check(hub.TodoRest[0].IsOpen && Pictures() == 2, $"{where}: a click on a line opens its picture");
+    hub.ShowMeasured = true;
+    Pump(minMs: 100);
+    Check(Rows().Count == all.Count - 1, $"{where}: what is measured when asked");
+    CheckNothingCut(view, where + ", a line and what is measured open");
+    if (window.Width < 1440)
+    {
+        Capture(window, "28f-hub-data-guide-small");
+    }
+
+    // Nothing left to drive: one line in place of the next run.
+    GuideItem Item(string title, GuideState state, bool optional = false) => new(title, state, "2 stints", "Drive it.", "Why.", GuideSession.Practice, optional);
+    hub.ShowGuides(new DataGuide([Item("One", GuideState.Done), Item("Two", GuideState.Missing, true)]), new DataGuide([Item("Three", GuideState.Done)]));
+    Pump(minMs: 100);
+    Check(hub.NextRun is null && hub.Todo.Count == 0 && hub.Optional.Count == 1 && hub.GuideScore == "2 / 2" && Pictures() == 0
+          && panel.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Name == "AllMeasured" && t.IsEffectivelyVisible), $"{where}: with everything measured one line says so");
+    hub.ShowGuides();
+    (hub.ShowMeasured, scroll.Offset) = (false, default);
+    foreach (var row in hub.TodoRest)
+    {
+        row.IsOpen = false;
+    }
+
+    Pump(minMs: 100);
+}
+
+// The strategy page: the plans and their fuel on the first screen, a plan picked with a click or the keyboard.
+void CheckStrategyPage(Window window, HubView view, string where)
+{
+    var plans = vm.Hub.Plans;
+    var panel = view.GetVisualDescendants().OfType<RacePlansPanel>().First();
+    var scroll = panel.FindAncestorOfType<ScrollViewer>()!;
+    var card = panel.GetVisualDescendants().OfType<StartFuelCard>().Single();
+    List<Button> Rows() => [.. panel.GetVisualDescendants().OfType<Button>().Where(b => b.DataContext is PlanRowViewModel && b.IsEffectivelyVisible)];
+    bool OnScreen(Visual v) => v.TranslatePoint(new Point(0, v.Bounds.Height), scroll)!.Value.Y <= scroll.Viewport.Height + 0.5;
+    Check(Rows().Count == 3 && card.IsEffectivelyVisible && (window.Width < 1440 || (Rows().All(OnScreen) && OnScreen(card))), $"{where}: {Rows().Count} plans and the start fuel{(window.Width < 1440 ? "" : " on the first screen")}");
+    bool Edge(Button row) => row.GetVisualDescendants().OfType<Border>().Any(b => b.Name == "PART_Edge" && b.IsEffectivelyVisible);
+
+    var second = Rows()[1];
+    var at = second.TranslatePoint(new Point(second.Bounds.Width - 20, second.Bounds.Height / 2), window)!.Value;
+    window.MouseMove(at, Avalonia.Input.RawInputModifiers.None);
+    window.MouseDown(at, Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None);
+    window.MouseUp(at, Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None);
+    Pump(minMs: 100);
+    bool Open(Button row) => row.GetVisualDescendants().OfType<TextBlock>().Any(t => t.DataContext is PlanStopViewModel && t.IsEffectivelyVisible);
+    Check(plans.SelectedPlan?.Rank == 2 && Open(Rows()[1]) && !Open(Rows()[0]) && !Open(Rows()[2]), $"{where}: a click anywhere on the second plan picks it and opens its stops");
+    Check(Edge(Rows()[1]) && !Edge(Rows()[0]) && !Edge(Rows()[2]), $"{where}: and gives it alone the red edge");
+    var chart = plans.PlanChart!;
+    Check(chart.Series.Count == 3 && chart.Series.Count(s => s.Line == ChartLine.Solid) == 1 && chart.Series[1].Line == ChartLine.Solid && chart.Series[1].LineWidth > chart.Series[0].LineWidth,
+        $"{where}: the chart draws the picked plan solid, the others dashed");
+    Rows()[0].Focus(Avalonia.Input.NavigationMethod.Tab);
+    window.KeyPress(Avalonia.Input.Key.Enter, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.Enter, null);
+    window.KeyRelease(Avalonia.Input.Key.Enter, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.Enter, null);
+    Pump(minMs: 100);
+    Check(plans.SelectedPlan?.Rank == 1, $"{where}: and Enter picks the plan in focus");
+
+    var sources = panel.GetVisualDescendants().OfType<FuelSourcesPanel>().Single();
+    bool SourcesOpen() => sources.GetVisualDescendants().OfType<TextBlock>().Any(t => t.DataContext is FuelBurnCardViewModel && t.IsEffectivelyVisible);
+    Check(sources.IsEffectivelyVisible && !SourcesOpen(), $"{where}: where the fuel comes from is closed at first");
+    plans.ShowAllPlans = true;
+    sources.IsOpen = true;
+    Pump(minMs: 100);
+    Check(Rows().Count == plans.Plans.Count && SourcesOpen(), $"{where}: every plan and the fuel's sources when asked");
+    plans.SelectPlanCommand.Execute(plans.Plans[^1]);
+    Pump(minMs: 100);
+    Check(plans.PlanChart!.Series.Count == 4 && plans.PlanChart.Series[3].Line == ChartLine.Solid, $"{where}: a plan further down joins the chart when picked");
+    CheckNothingCut(view, where + ", everything open");
+    scroll.Offset = scroll.Offset.WithY(10_000);
+    if (window.Width < 1440)
+    {
+        Capture(window, "27d-hub-strategy-small-end");
+    }
+
+    (plans.ShowAllPlans, sources.IsOpen, scroll.Offset) = (false, false, default);
+    plans.SelectPlanCommand.Execute(plans.Plans[0]);
+    Pump(minMs: 100);
+    if (window.Width < 1440)
+    {
+        Capture(window, "27c-hub-strategy-small");
+    }
+}
+
+// The energy page: all of it on one screen, a tag on every zone and a popup for every stretch, pointed at with the mouse.
+void CheckEnergyPage(Window window, HubView view, string where)
+{
+    var plan = vm.Hub.EnergyPlan;
+    var map = view.GetVisualDescendants().OfType<DeployMap>().First();
+    var scroll = map.FindAncestorOfType<ScrollViewer>()!;
+    Check(plan.HasPlan && map.IsEffectivelyVisible && map.Bounds.Height >= 290, $"{where}: a map {map.Bounds.Width:0} x {map.Bounds.Height:0} px");
+    Check(window.Width < 1440 || scroll.Extent.Height <= scroll.Viewport.Height + 0.5, $"{where}: all of it without scrolling ({scroll.Extent.Height:0} of {scroll.Viewport.Height:0} px)");
+    scroll.Offset = scroll.Offset.WithY(10_000);
+    Pump(minMs: 50);
+    CheckMap(map, where);
+    CheckNothingCut(view, where + ", scrolled to its end");
+    string[] Texts() => [.. view.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text ?? "")];
+    Check(!Texts().Any(t => t.Contains("MJ")), $"{where}: the battery in % everywhere");
+
+    // With the mouse: over a zone it shows, off it goes; a click keeps it until the next one elsewhere.
+    var zones = map.Stretches!.Where(s => s.Stretch.Zone is not null).ToList();
+    var on = map.TranslatePoint(map.TagRects[0].Center, window)!.Value;
+    var off = map.TranslatePoint(new Point(3, 3), window)!.Value;
+    window.MouseMove(on, Avalonia.Input.RawInputModifiers.None);
+    Pump(minMs: 50);
+    Check(map.Shown == zones[0] && map.Child!.IsEffectivelyVisible, $"{where}: pointing at {zones[0].Tag} shows {map.Shown?.Title}");
+    CheckNothingCut(view, where + ", with a zone's details");
+    if (window.Width < 1440)
+    {
+        Capture(window, "28d-hub-energy-small");
+    }
+
+    window.MouseMove(off, Avalonia.Input.RawInputModifiers.None);
+    Check(map.Shown is null && !map.Child!.IsVisible, $"{where}: and leaving it hides them");
+    Tap(on);
+    window.MouseMove(off, Avalonia.Input.RawInputModifiers.None);
+    Check(map.Shown == zones[0], $"{where}: a click keeps them");
+    Tap(off);
+    Check(map.Shown is null, $"{where}: until the next click elsewhere");
+    scroll.Offset = default;
+
+    void Tap(Point at)
+    {
+        window.MouseMove(at, Avalonia.Input.RawInputModifiers.None);
+        window.MouseDown(at, Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None);
+        window.MouseUp(at, Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None);
+    }
+}
+
+// A map's tags stay on it and apart; every stretch's details stay on it and off the stretch.
+void CheckMap(DeployMap map, string where)
+{
+    var area = new Rect(map.Bounds.Size);
+    var tags = map.TagRects;
+    var zones = map.Stretches!.Count(s => s.Stretch.Zone is not null);
+    Check(tags.Count == zones && zones > 0 && tags.All(area.Contains) && !tags.Where((t, i) => tags.Skip(i + 1).Any(t.Intersects)).Any(),
+        $"{where}: {tags.Count} tags for {zones} zones, on the map and apart");
+    var bad = new List<string>();
+    foreach (var stretch in map.Stretches!)
+    {
+        map.Show(stretch);
+        Pump();
+        var covered = map.PointsOf(stretch).Count(map.PopupRect.Contains);
+        if (map.PopupRect.Width < 100 || !area.Contains(map.PopupRect) || covered > 0)
+        {
+            bad.Add($"{stretch.Title} at {map.PopupRect} covers {covered} points");
+        }
+    }
+
+    map.Show(null);
+    Check(bad.Count == 0, $"{where}: {map.Stretches!.Count} popups on the map and off their stretch{(bad.Count > 0 ? ", but not " + string.Join(" | ", bad) : "")}");
+}
+
+// The deploy map on a long, a round and a crowded track, with seven zones spread over the lap and one across the line.
+void CheckDeployMap()
+{
+    foreach (var (id, name) in new[] { (11, "monza"), (10, "spa"), (5, "monaco") })
+    {
+        var outline = runtime.Tracks.ForTrackId(id)!;
+        var centre = outline.Centerline;
+        var length = Enumerable.Range(0, centre.Count).Sum(i => Math.Sqrt(Math.Pow(centre[(i + 1) % centre.Count].X - centre[i].X, 2) + Math.Pow(centre[(i + 1) % centre.Count].Z - centre[i].Z, 2)));
+        var count = (int)(length / F1Telemetry.Core.Energy.LapProfile.Step);
+        var lap = count * F1Telemetry.Core.Energy.LapProfile.Step;
+        var (x, z) = outline.AlongCenterline(F1Telemetry.Core.Energy.LapProfile.Step, count + 1)!.Value;
+        var modes = new int[count];
+        var zones = Enumerable.Range(0, 7).Select(i =>
+        {
+            var from = (int)((i + 0.4) * count / 7);
+            var to = from + count / 11 + (i == 6 ? count / 30 : 0);
+            var choice = new F1Telemetry.Core.Energy.DeployOption(1 + i % 3, 0, UntilFraction: i % 2 == 0 ? null : 2 / 3.0);
+            for (var s = from; s < to; s++)
+            {
+                modes[s % count] = choice.UntilFraction is null || s - from < (to - from) * 2 / 3 ? choice.First : 0;
+            }
+
+            const double step = F1Telemetry.Core.Energy.LapProfile.Step;
+            return new F1Telemetry.Core.Energy.ZonePlan(i + 1, from * step, to * step, choice, 2_000_000, 800_000, 10, 10.1) { LapLength = lap };
+        }).ToList();
+        var stores = Enumerable.Repeat(800_000.0, count).ToArray();
+        var plan = new F1Telemetry.Core.Energy.LapPlan(F1Telemetry.Core.Energy.PlanKind.Race, 2_000_000, 2_000_000, 80, zones, modes, stores) { StartsAtLine = false };
+        var stretches = F1Telemetry.Core.Energy.PlanStretches.Of(plan, lap).Select(s => new StretchViewModel(s, lap)).ToList();
+        var line = Enumerable.Range(0, count + 1).Select(i => new TelemetrySample { LapDistance = i * F1Telemetry.Core.Energy.LapProfile.Step, WorldPosX = x[i], WorldPosZ = z[i] }).ToList();
+        foreach (var (width, height) in new[] { (1016, 450), (676, 300) })
+        {
+            var popup = new ZonePopup();
+            var map = new DeployMap { Outline = outline, Line = line, Stretches = stretches, Child = popup };
+            var window = new Window { Width = width, Height = height, Content = map };
+            window.Show();
+            Pump(minMs: 50);
+            CheckMap(map, $"{name} at {width} x {height}");
+            map.Show(stretches.First(s => s.Stretch.Zone?.Number == 7));
+            Capture(window, $"36-map-{name}{(width < 1000 ? "-small" : "")}");
+
+            // Zoomed in round its middle, then back with a double click.
+            var before = map.TagRects.ToList();
+            for (var i = 0; i < 8; i++)
+            {
+                window.MouseWheel(new Point(width / 2.0, height / 2.0), new Vector(0, 1), Avalonia.Input.RawInputModifiers.None);
+            }
+
+            Pump();
+            Check(map.TagRects.Count < before.Count || !map.TagRects.SequenceEqual(before), $"{name} at {width} px: the wheel zooms ({map.TagRects.Count} tags in view)");
+            for (var i = 0; i < 2; i++)
+            {
+                window.MouseDown(new Point(3, 3), Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None);
+                window.MouseUp(new Point(3, 3), Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None);
+            }
+
+            Pump();
+            Check(map.TagRects.SequenceEqual(before) && map.Shown is null, $"{name} at {width} px: a double click shows all of it again");
+            window.Close();
+        }
     }
 }
 
@@ -1141,6 +1524,7 @@ if (lapOnly)
 CheckPalette();
 CheckTower();
 CheckOverlays();
+CheckDeployMap();
 
 // Overlays in preview state, on the worst-case bright background used in the design's overlay board.
 overlays.LapTiming.LoadPreview();

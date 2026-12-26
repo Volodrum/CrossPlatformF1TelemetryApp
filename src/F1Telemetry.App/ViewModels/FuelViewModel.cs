@@ -2,15 +2,14 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
-using F1Telemetry.App.Services;
 using F1Telemetry.Core.Analytics;
-using F1Telemetry.Protocol;
 using F1Telemetry.Protocol.Lookups;
 
 namespace F1Telemetry.App.ViewModels;
 
 /// <summary>What one kind of lap burns at the track, as a card.</summary>
-public sealed record FuelBurnCardViewModel(string Title, string Subtitle, FuelBurn? Burn, string Tip, string UsedFor)
+/// <param name="IsUsed">The race fuel is worked out from it.</param>
+public sealed record FuelBurnCardViewModel(string Title, string Subtitle, FuelBurn? Burn, string Tip, bool IsUsed = false)
 {
     public string Value => Burn is null ? "—" : Inv($"{Burn.KgPerLap:0.00}");
 
@@ -24,8 +23,6 @@ public sealed record FuelBurnCardViewModel(string Title, string Subtitle, FuelBu
 
     public bool HasBurn => Burn is not null;
 
-    public bool IsUsed => UsedFor.Length > 0;
-
     public IBrush ValueBrush => Burn is null ? Palette.TextLo : Palette.TextHi;
 
     internal static string Count(int n, string what) => n == 1 ? $"1 {what}" : $"{n} {what}s";
@@ -33,7 +30,7 @@ public sealed record FuelBurnCardViewModel(string Title, string Subtitle, FuelBu
     internal static string Inv(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
 }
 
-/// <summary>A run at the track and what it was read as.</summary>
+/// <summary>A race run or a practice race run at the track.</summary>
 public sealed record FuelRunRowViewModel(FuelRun Run)
 {
     public string Session => $"{SessionTypes.Name(Run.Session.Recording.SessionType)} · {Run.Session.Recording.StartTime.LocalDateTime.ToString("d MMM · HH:mm", CultureInfo.InvariantCulture)}";
@@ -42,16 +39,7 @@ public sealed record FuelRunRowViewModel(FuelRun Run)
 
     public string Compound => Run.Compound;
 
-    public Chip Kind => Run.Kind switch
-    {
-        FuelRunKind.Race => Chip.Filled("RACE", Palette.Info),
-        FuelRunKind.RaceSim => Chip.Outlined("RACE SIM", Palette.Info),
-        FuelRunKind.Qualifying => Chip.Filled("QUALIFYING", Palette.SessionBest),
-        FuelRunKind.QualiSim => Chip.Outlined("QUALI SIM", Palette.SessionBest),
-        _ => Chip.Outlined("OTHER", Palette.TextLo),
-    };
-
-    /// <summary>The run's laps by kind: "OUT · 3 PUSH · 1 COOL-DOWN · IN".</summary>
+    /// <summary>What its laps were: "OUT · 8 RACE PACE · 1 SC · IN".</summary>
     public string Laps
     {
         get
@@ -63,7 +51,7 @@ public sealed record FuelRunRowViewModel(FuelRun Run)
                 parts.Add("OUT");
             }
 
-            parts.Add($"{Of(FuelLapKind.Push)} {(Run.Kind is FuelRunKind.Race or FuelRunKind.RaceSim ? "RACE PACE" : "PUSH")}");
+            parts.Add($"{Of(FuelLapKind.Push)} RACE PACE");
             if (Of(FuelLapKind.CoolDown) is > 0 and var cool)
             {
                 parts.Add($"{cool} COOL-DOWN");
@@ -88,282 +76,118 @@ public sealed record FuelRunRowViewModel(FuelRun Run)
     public string Burn => Run.PushKgPerLap > 0 ? FuelBurnCardViewModel.Inv($"{Run.PushKgPerLap:0.00}") : "—";
 
     public string Why => Run.Why;
-
-    public IBrush Foreground => Run.Kind == FuelRunKind.Other ? Palette.TextLo : Palette.TextHi;
-}
-
-/// <summary>One line of a fuel calculation: what, how much, and where it comes from.</summary>
-public sealed record FuelLineViewModel(string Label, string Detail, string Kg, string Note, bool Total = false, bool Assumed = false)
-{
-    public IBrush KgBrush => Total ? Palette.TextHi : Palette.TextMid;
-
-    public bool HasNote => Note.Length > 0;
 }
 
 /// <summary>
-/// The hub's fuel page: what each kind of lap burns at the track, read from every run of its sessions as a race, a race
-/// simulation, a qualifying run or a qualifying simulation, and the race and qualifying fuel worked out from them.
+/// The start fuel of the race plan picked on <see cref="RacePlansViewModel"/>, and the burns it is worked out from. It has
+/// no track, race length or race laps of its own: everything is read from the plans, so the two can't disagree.
 /// </summary>
-public sealed partial class FuelViewModel(TelemetryRuntime runtime) : ObservableObject
+public sealed partial class FuelViewModel(RacePlansViewModel plans) : ObservableObject
 {
-    private IReadOnlyList<RaceInput> _sessions = [];
-    private (GameFormat Format, int TrackId)? _track;
-    private FuelModel? _model;
-    private double _fuelEffect = new Core.Engine.StrategyOptions().FuelEffectSecondsPerKg;
-    private string _fuelEffectBasis = "";
-    private bool _loading;
-    private int _version;
+    private FuelModel? _listed;
 
-    public ObservableCollection<RaceLengthOption> RaceLengthOptions { get; } = [];
+    /// <summary>Laps of fuel over the race distance; below zero, laps' worth to save on the way.</summary>
+    [ObservableProperty] public partial double OverLaps { get; set; } = 1;
 
-    [ObservableProperty] public partial RaceLengthOption? SelectedRaceLength { get; set; }
+    [ObservableProperty] public partial bool HasFuel { get; private set; }
 
-    public bool HasRaceLengths => RaceLengthOptions.Count > 1;
+    /// <summary>"START FUEL · PLAN #2".</summary>
+    [ObservableProperty] public partial string Title { get; private set; } = "START FUEL";
 
-    [ObservableProperty] public partial int RaceLaps { get; set; } = 20;
+    [ObservableProperty] public partial string StartLaps { get; private set; } = "—";
+    [ObservableProperty] public partial string StartKg { get; private set; } = "";
 
-    /// <summary>Laps of fuel carried on top of what the race needs.</summary>
-    [ObservableProperty] public partial double MarginLaps { get; set; } = 1;
+    /// <summary>What is left at the flag, what to save on the way, or what to drive when nothing is measured.</summary>
+    [ObservableProperty] public partial string Message { get; private set; } = "";
 
-    /// <summary>Push laps in a qualifying run.</summary>
-    [ObservableProperty] public partial int PushLaps { get; set; } = 1;
+    [ObservableProperty] public partial IBrush MessageBrush { get; private set; } = Palette.TextMid;
 
-    [ObservableProperty] public partial bool QualiInLap { get; set; } = true;
+    /// <summary>Set when the burn isn't from races at the length planned for.</summary>
+    [ObservableProperty] public partial string Source { get; private set; } = "";
 
-    [ObservableProperty] public partial bool IsBusy { get; set; }
-    [ObservableProperty] public partial bool HasModel { get; set; }
-    [ObservableProperty] public partial string Empty { get; set; } = "";
-    [ObservableProperty] public partial string Summary { get; set; } = "";
-    [ObservableProperty] public partial string Insight { get; set; } = "";
-
-    [ObservableProperty] public partial bool HasRacePlan { get; set; }
-    [ObservableProperty] public partial string RaceStart { get; set; } = "—";
-    [ObservableProperty] public partial string RaceBasis { get; set; } = "";
-    [ObservableProperty] public partial string RaceEmpty { get; set; } = "";
-
-    [ObservableProperty] public partial bool HasQualiPlan { get; set; }
-    [ObservableProperty] public partial string QualiTotal { get; set; } = "—";
-    [ObservableProperty] public partial string QualiBasis { get; set; } = "";
+    /// <summary>Where the figure comes from, for the page's ⓘ.</summary>
+    [ObservableProperty] public partial string Basis { get; private set; } = "";
 
     public ObservableCollection<FuelBurnCardViewModel> Cards { get; } = [];
-    public ObservableCollection<FuelLineViewModel> RaceLines { get; } = [];
-    public ObservableCollection<FuelLineViewModel> Lighter { get; } = [];
-    public ObservableCollection<FuelLineViewModel> QualiLines { get; } = [];
+
+    /// <summary>The races and practice race runs, newest first.</summary>
     public ObservableCollection<FuelRunRowViewModel> Runs { get; } = [];
 
-    public bool HasLighter => Lighter.Count > 0;
-    public bool HasInsight => Insight.Length > 0;
+    [ObservableProperty] public partial bool HasRuns { get; private set; }
 
     private static string Inv(FormattableString text) => FuelBurnCardViewModel.Inv(text);
 
-    private static string Kg(double kg) => Inv($"{kg:0.0} kg");
+    partial void OnOverLapsChanged(double value) => Update();
 
-    /// <summary>Reads every session at the track (saved and unsaved) and works the fuel out.</summary>
-    public async Task LoadTrackAsync(GameFormat format, int trackId)
+    /// <summary>Works the fuel out again; the plans call it whenever they, or the plan picked, changed.</summary>
+    internal void Update()
     {
-        var version = ++_version;
-        IsBusy = true;
-        try
+        List(plans.FuelModel);
+        var picked = plans.SelectedPlan;
+        var fuel = plans.FuelModel?.PlanRace(plans.RaceLaps, picked?.Plan.StopCount ?? 0, OverLaps);
+        Title = picked is null ? "START FUEL" : $"START FUEL · PLAN {picked.RankText}";
+        if (fuel is null)
         {
-            var sessions = await runtime.Analysis.LoadTrackAsync(format, trackId);
-            if (version != _version)
-            {
-                return;
-            }
-
-            var newTrack = _track != (format, trackId);
-            _track = (format, trackId);
-            _sessions = sessions;
-
-            // Each race length any session counts for; the one most sessions do picked first on a new track.
-            var lengths = sessions.Select(s => s.RaceLength).Where(RaceLengths.IsKnown).ToList();
-            var keep = newTrack ? null : SelectedRaceLength?.Length;
-            _loading = true;
-            RaceLengthOptions.Clear();
-            RaceLengthOptions.Add(new RaceLengthOption(0, "ANY LENGTH"));
-            foreach (var length in lengths.Distinct().Order())
-            {
-                RaceLengthOptions.Add(new RaceLengthOption(length, RaceLengths.Name(length).ToUpperInvariant()));
-            }
-
-            var common = lengths.GroupBy(l => l).OrderByDescending(g => g.Count()).ThenByDescending(g => g.Key).Select(g => g.Key).FirstOrDefault();
-            SelectedRaceLength = RaceLengthOptions.FirstOrDefault(o => o.Length == (keep ?? common)) ?? RaceLengthOptions[0];
-            _loading = false;
-            OnPropertyChanged(nameof(HasRaceLengths));
-            await RebuildAsync(newTrack);
+            (StartLaps, StartKg, Source, Basis) = ("—", "", "", "");
+            Message = "No race pace recorded here yet. Drive 5 laps or more at race pace in practice.";
+            MessageBrush = Palette.Slower;
+            HasFuel = false;
+            return;
         }
-        finally
+
+        StartLaps = Inv($"{fuel.StartLaps:0.0} laps");
+        StartKg = Inv($"{fuel.StartKg:0.0} kg");
+        Message = fuel.SaveKgPerLap > 0 ? Inv($"Save {fuel.SaveKgPerLap:0.00} kg every lap ({fuel.SavePercent:0} %) to reach the flag.")
+            : OverLaps > 0 ? Inv($"Reaches the flag with {fuel.SpareKg:0.0} kg spare.")
+            : "Exactly to the flag, nothing spare.";
+        MessageBrush = fuel.SaveKgPerLap > 0 ? Palette.Slower : Palette.TextMid;
+        Source = (fuel.FromRaceSims, fuel.FromOtherLengths) switch
         {
-            _loading = false;
-            if (version == _version)
-            {
-                IsBusy = false;
-            }
-        }
+            (true, true) => "From practice race runs at other race lengths: no race recorded here yet.",
+            (true, false) => "From practice race runs: no race recorded here yet.",
+            (false, true) => "From other race lengths: none driven at this one.",
+            _ => "",
+        };
+        Basis = Inv($"Fuel: a lap at race pace burns {fuel.BurnKgPerLap:0.00} kg here.") + " " + (
+            fuel.StopSavingKg > 0 ? Inv($"A pit stop saves {fuel.StopSavingKg:0.00} kg, as the laps into and out of the pits burn less.")
+            : plans.FuelModel is { RaceInLap: not null, RaceOutLap: not null } ? "The pit laps recorded here burnt no less than race laps, so a stop saves nothing."
+            : "No race with a stop recorded here yet, so every plan shows the same fuel.");
+        HasFuel = true;
     }
 
-    partial void OnSelectedRaceLengthChanged(RaceLengthOption? value)
+    /// <summary>The cards and the runs of a model, once.</summary>
+    private void List(FuelModel? model)
     {
-        if (!_loading && value is not null)
-        {
-            _ = RebuildAsync(true);
-        }
-    }
-
-    partial void OnRaceLapsChanged(int value) => Recalculate();
-
-    partial void OnMarginLapsChanged(double value) => Recalculate();
-
-    partial void OnPushLapsChanged(int value) => Recalculate();
-
-    partial void OnQualiInLapChanged(bool value) => Recalculate();
-
-    /// <summary>The fuel model for the length picked; <paramref name="suggestLaps"/> takes the race distance from its races.</summary>
-    private async Task RebuildAsync(bool suggestLaps)
-    {
-        var sessions = _sessions;
-        var length = SelectedRaceLength?.Length ?? 0;
-        var (model, library) = await Task.Run(() =>
-            (runtime.Analysis.BuildFuelModel(sessions, length), runtime.Analysis.BuildTrackKnowledge(sessions, null, length).Library));
-        if (!ReferenceEquals(sessions, _sessions))
+        if (ReferenceEquals(model, _listed))
         {
             return;
         }
 
-        _model = model;
-        _fuelEffect = library.FuelEffect.SecondsPerKg;
-        _fuelEffectBasis = library.FuelEffect.Basis;
-        if (suggestLaps && library.RaceLaps is { } laps)
-        {
-            _loading = true;
-            RaceLaps = Math.Max(3, laps);
-            _loading = false;
-        }
-
-        HasModel = model.HasData;
-        Empty = model.HasData ? "" : "No timed laps at this track yet. Record practice, qualifying or a race here and the fuel fills in.";
-        FillCards(model);
-        FillRuns(model);
-        Recalculate();
-    }
-
-    private void FillCards(FuelModel model)
-    {
-        var raceSource = model.Race is not null ? "RACE FUEL" : "";
-        var simSource = model.Race is null && model.RaceSim is not null ? "RACE FUEL" : "";
-        var pushSource = model.Push is not null ? "QUALIFYING FUEL" : "";
+        _listed = model;
         Cards.Clear();
-        Cards.Add(new("RACE PACE", "RACES", model.Race,
-            "Green-flag laps of the races: what the race fuel is planned with. Safety car laps and pit laps are left out.", raceSource));
-        Cards.Add(new("RACE PACE", "PRACTICE RACE SIMS", model.RaceSim,
-            "Laps at race pace of the practice runs read as race simulations (a long run, or a few laps on a heavy tank). They plan the race fuel until a race is recorded here.", simSource));
-        Cards.Add(new("PUSH LAP", "QUALIFYING", model.Qualifying,
-            "Push laps driven in qualifying. Pooled with the practice qualifying simulations for the qualifying fuel.", pushSource));
-        Cards.Add(new("PUSH LAP", "PRACTICE QUALI SIMS", model.QualiSim,
-            "Push laps of the practice runs read as qualifying simulations (a short run on a light tank, or as fast as the session's best). Pooled with qualifying for the qualifying fuel.", pushSource));
-        Cards.Add(new("OUT-LAP", "QUALIFYING & PRACTICE", model.OutLap,
-            "The lap out of the pits or the garage, from qualifying runs when there are some. The qualifying fuel's out-lap.", ""));
-        Cards.Add(new("IN-LAP", "QUALIFYING & PRACTICE", model.InLap,
-            "The lap back into the pits after a run. Out- and in-laps with fuel changed in the garage on them are left out.", ""));
-        Cards.Add(new("COOL-DOWN LAP", "QUALIFYING & PRACTICE", model.CoolDown,
-            Inv($"A timed lap more than {(FuelModel.CoolDownRatio - 1) * 100:0} % slower than its run's best: a lap to cool the tyres or charge the battery between pushes."), ""));
-        Cards.Add(new("SAFETY CAR LAP", "SC & VSC", model.SafetyCar,
-            "A lap behind a safety car or virtual safety car: what one saves against a racing lap.", ""));
-    }
-
-    private void FillRuns(FuelModel model)
-    {
         Runs.Clear();
-        foreach (var run in model.Runs.OrderByDescending(r => r.Session.Recording.StartTime).ThenBy(r => r.StartLap))
+        foreach (var run in (model?.Runs ?? []).Where(r => r.Kind is FuelRunKind.Race or FuelRunKind.RaceSim)
+                     .OrderByDescending(r => r.Session.Recording.StartTime).ThenBy(r => r.StartLap))
         {
             Runs.Add(new FuelRunRowViewModel(run));
         }
 
-        int Of(FuelRunKind kind) => model.Runs.Count(r => r.Kind == kind);
-        Summary = model.HasData
-            ? $"{FuelBurnCardViewModel.Count(model.Runs.Count, "run")} at this track: {Of(FuelRunKind.Race)} race, {Of(FuelRunKind.RaceSim)} race sim, "
-              + $"{Of(FuelRunKind.Qualifying)} qualifying, {Of(FuelRunKind.QualiSim)} quali sim, {Of(FuelRunKind.Other)} other."
-            : "";
-
-        // How much more a push lap burns than a racing lap: the reason the two are kept apart.
-        Insight = model is { Push: { } push, RaceBurn: { } race } && race.KgPerLap > 0
-            ? Inv($"A push lap here burns {(push.KgPerLap / race.KgPerLap - 1) * 100:+0;-0} % against a lap at race pace ({push.KgPerLap:0.00} against {race.KgPerLap:0.00} kg).")
-            : "";
-        OnPropertyChanged(nameof(HasInsight));
-    }
-
-    private void Recalculate()
-    {
-        if (_loading || _model is not { } model)
+        HasRuns = Runs.Count > 0;
+        if (model is null)
         {
             return;
         }
 
-        RecalculateRace(model);
-        RecalculateQualifying(model);
-    }
-
-    private void RecalculateRace(FuelModel model)
-    {
-        RaceLines.Clear();
-        Lighter.Clear();
-        var plan = model.PlanRace(RaceLaps, MarginLaps, _fuelEffect);
-        HasRacePlan = plan is not null;
-        if (plan is null)
-        {
-            RaceStart = "—";
-            RaceBasis = "";
-            RaceEmpty = "No race or race simulation recorded here yet. Drive a long run in practice (5 laps or more at race pace) and the race fuel fills in.";
-            OnPropertyChanged(nameof(HasLighter));
-            return;
-        }
-
-        RaceEmpty = "";
-        RaceStart = Kg(plan.StartKg);
-        var source = plan.FromRaceSims ? "practice race simulations" : "races";
-        RaceBasis = Inv($"{plan.BurnKgPerLap:0.00} kg a lap at race pace, from the {source}")
-                    + (plan.FromOtherLengths ? " at other race lengths: none was driven at the length picked." : ".");
-        RaceLines.Add(new("RACE LAPS", Inv($"{plan.Laps} × {plan.BurnKgPerLap:0.00} kg"), Kg(plan.Laps * plan.BurnKgPerLap), ""));
-        RaceLines.Add(new("FUEL NEEDED", "to see the flag", Kg(plan.NeededKg), "", Total: true));
-        if (plan.MarginKg > 0)
-        {
-            RaceLines.Add(new("MARGIN", Inv($"{plan.MarginLaps:0.#} × {plan.BurnKgPerLap:0.00} kg"), Kg(plan.MarginKg),
-                Inv($"Carried the whole race: about {plan.MarginCostSeconds:0.0} s at {_fuelEffect:0.000} s/kg ({_fuelEffectBasis}).")));
-        }
-
-        foreach (var option in plan.Lighter)
-        {
-            Lighter.Add(new(Inv($"−{option.LapsLess:0} {(option.LapsLess == 1 ? "LAP" : "LAPS")}"),
-                Inv($"save {option.SaveKgPerLap:0.00} kg a lap ({option.SavePercent:0.0} %)"),
-                Kg(option.StartKg),
-                Inv($"The lighter car gains about {option.GainSeconds:0.0} s, before what lifting and coasting costs.")));
-        }
-
-        OnPropertyChanged(nameof(HasLighter));
-    }
-
-    private void RecalculateQualifying(FuelModel model)
-    {
-        QualiLines.Clear();
-        var plan = model.PlanQualifying(PushLaps, QualiInLap);
-        HasQualiPlan = plan is not null;
-        if (plan is null)
-        {
-            QualiTotal = "—";
-            QualiBasis = "No push lap recorded here yet. Drive a qualifying simulation in practice (a short run on a light tank) or qualifying.";
-            return;
-        }
-
-        QualiTotal = Kg(plan.TotalKg);
-        QualiBasis = plan.PushFromRace
-            ? "No push lap recorded here yet: push laps take the race-pace burn, which is likely too low. Drive a qualifying simulation to measure it."
-            : "Out-lap, push laps with a cool-down lap between each, and the in-lap. ASSUMED parts were never driven here and take "
-              + Inv($"{FuelModel.SlowLapShare * 100:0} % of a push lap.");
-        foreach (var part in plan.Parts)
-        {
-            QualiLines.Add(new(part.Name.ToUpperInvariant(), Inv($"{part.Laps} × {part.KgPerLap:0.00} kg"), Kg(part.Kg), "", Assumed: !part.Measured));
-        }
-
-        QualiLines.Add(new("FUEL FOR THE RUN", "", Kg(plan.TotalKg), "", Total: true));
+        Cards.Add(new("RACE PACE", "RACES", model.Race,
+            "Green-flag laps of the races: what the race fuel is planned with. Safety car laps and pit laps are left out.", IsUsed: model.Race is not null));
+        Cards.Add(new("RACE PACE", "PRACTICE RACE RUNS", model.RaceSim,
+            "Laps at race pace of the practice runs driven like a race: 5 laps or more at a steady pace, or 3 or more on a heavy tank. They plan the race fuel until a race is recorded here.",
+            IsUsed: model.Race is null && model.RaceSim is not null));
+        Cards.Add(new("SAFETY CAR LAP", "SC & VSC", model.SafetyCar,
+            "A lap behind a safety car or virtual safety car: what one saves against a racing lap."));
+        Cards.Add(new("LAP INTO THE PITS", "RACES", model.RaceInLap,
+            "The lap that ends in the pits in a race. Stops under a safety car are left out."));
+        Cards.Add(new("LAP OUT OF THE PITS", "RACES", model.RaceOutLap,
+            "The first lap after a stop in a race. Stops under a safety car are left out."));
     }
 }

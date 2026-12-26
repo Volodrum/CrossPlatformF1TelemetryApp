@@ -2,64 +2,127 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:F1Telemetry.App.ViewModels"
              xmlns:controls="using:F1Telemetry.App.Controls"
-             xmlns:views="using:F1Telemetry.App.Views"
              x:Class="F1Telemetry.App.Views.HubGuidePanel"
              x:DataType="vm:HubViewModel">
-  <!-- Both data guides of the open track, one score over them, and a checklist of what is left by session -->
-  <StackPanel Spacing="16">
+  <!-- What the open track's race and ERS plans rest on: the next run to drive large, a line for every other one, and what is measured closed at the end -->
+  <UserControl.Resources>
+    <!-- One item: a line that opens on a click -->
+    <DataTemplate x:Key="GuideLine" x:DataType="vm:HubTodoRow">
+      <StackPanel>
+        <Border Height="1" Background="{StaticResource DividerBrush}" />
+        <Button Classes="line" Classes.open="{Binding IsOpen}" Command="{Binding ToggleCommand}" AutomationProperties.Name="{Binding Row.Title}">
+          <Grid ColumnDefinitions="112,200,*,Auto" ColumnSpacing="14" controls:Narrow.Below="760" controls:Narrow.Columns="112,150,*,Auto">
+            <Border Classes="pill" BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="1" VerticalAlignment="Center">
+              <TextBlock Text="{Binding Session}" FontFamily="{StaticResource DataFont}" FontSize="11" FontWeight="Bold" LetterSpacing="0.6"
+                         Foreground="{StaticResource TextMidBrush}" HorizontalAlignment="Center" />
+            </Border>
+            <TextBlock Grid.Column="1" Classes="h2" FontSize="14" Text="{Binding Row.Title}" TextWrapping="Wrap" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="2" Classes="body" FontSize="13.5" Text="{Binding Line}" TextWrapping="Wrap" VerticalAlignment="Center" />
+            <Border Grid.Column="3" Height="24" BorderThickness="1" Padding="8,0" VerticalAlignment="Center"
+                    Background="{Binding Row.StateBackground}" BorderBrush="{Binding Row.StateBorder}">
+              <TextBlock Text="{Binding Row.State}" FontFamily="{StaticResource DataFont}" FontSize="11" FontWeight="Bold" LetterSpacing="0.6"
+                         Foreground="{Binding Row.StateForeground}" VerticalAlignment="Center" />
+            </Border>
+          </Grid>
+        </Button>
+        <ContentControl Content="{Binding Details}" IsVisible="{Binding IsOpen}">
+          <ContentControl.ContentTemplate>
+            <DataTemplate x:DataType="vm:HubTodoRow">
+              <Grid ColumnDefinitions="240,*" ColumnSpacing="20" Margin="16,6,16,18">
+                <controls:GuideIllustration Kind="{Binding Row.Kind}" Compound="{Binding Row.Compound}" Mode="{Binding Row.Mode}" IsAnimating="True" VerticalAlignment="Top" />
+                <StackPanel Grid.Column="1" Spacing="8">
+                  <TextBlock Classes="body" Foreground="{StaticResource TextHiBrush}" Text="{Binding Row.Do}" TextWrapping="Wrap" IsVisible="{Binding Row.HasDo}" />
+                  <TextBlock Classes="body" FontSize="13" Text="{Binding Row.Why}" TextWrapping="Wrap" />
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" MaxWidth="360" HorizontalAlignment="Left" IsVisible="{Binding Row.IsOpen}">
+                    <ProgressBar Classes="bar" Height="8" MinHeight="8" Minimum="0" Maximum="1" Value="{Binding Row.Progress}"
+                                 Foreground="{Binding Row.ProgressBrush}" MinWidth="200" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Classes="mono" FontSize="12" Foreground="{StaticResource TextMidBrush}" Text="{Binding Row.Count}"
+                               IsVisible="{Binding Row.HasCount}" VerticalAlignment="Center" />
+                  </Grid>
+                  <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding Row.IsOpen}"><Run Text="Recorded:" /><Run Text=" " /><Run Text="{Binding Item.Have}" /></TextBlock>
+                </StackPanel>
+              </Grid>
+            </DataTemplate>
+          </ContentControl.ContentTemplate>
+        </ContentControl>
+      </StackPanel>
+    </DataTemplate>
+  </UserControl.Resources>
+  <UserControl.Styles>
+    <Style Selector="Button.line">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="FocusAdorner" Value="{x:Null}" />
+      <Setter Property="Template">
+        <ControlTemplate TargetType="Button">
+          <Border Background="{TemplateBinding Background}" Padding="16,10">
+            <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="Button.line:pointerover">
+      <Setter Property="Background" Value="{StaticResource RaisedBrush}" />
+    </Style>
+    <Style Selector="Button.line:focus-visible">
+      <Setter Property="Background" Value="{StaticResource SelectedBrush}" />
+    </Style>
+  </UserControl.Styles>
+  <Panel>
     <TextBlock Classes="body" Text="Reading every session at this track…" IsVisible="{Binding GuideLoading}" />
 
-    <Border Classes="panel" Padding="16" IsVisible="{Binding !GuideLoading}">
-      <StackPanel Spacing="12">
-        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
-          <TextBlock Classes="label strong" FontSize="14" Text="{Binding GuideScore}" VerticalAlignment="Center" />
-          <ProgressBar Grid.Column="1" Classes="bar" Minimum="0" Maximum="1" Value="{Binding GuideProgress}" Foreground="{StaticResource FasterBrush}"
-                       MaxWidth="420" HorizontalAlignment="Left" MinWidth="240" VerticalAlignment="Center" />
-        </Grid>
-        <TextBlock Classes="body" Text="{Binding GuideSummary}" TextWrapping="Wrap" />
-
-        <!-- What is left: one line per item, by the session to drive it in -->
-        <ItemsControl ItemsSource="{Binding Todo}" IsVisible="{Binding HasTodo}">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="vm:HubTodoRow">
-              <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,1,0,0" Padding="0,10" Background="Transparent" ToolTip.Tip="{Binding Tip}">
-                <Grid ColumnDefinitions="128,*,Auto" ColumnSpacing="14">
-                  <StackPanel Spacing="6">
-                    <Border Classes="pill" BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="1" HorizontalAlignment="Left">
-                      <TextBlock Text="{Binding Session}" FontFamily="{StaticResource DataFont}" FontSize="11" FontWeight="Bold" LetterSpacing="0.6"
-                                 Foreground="{StaticResource TextMidBrush}" />
-                    </Border>
-                    <TextBlock Classes="label" Text="{Binding Guide}" TextWrapping="Wrap" />
+    <StackPanel Spacing="12" IsVisible="{Binding !GuideLoading}">
+      <!-- The next run: its picture always moving, and one sentence -->
+      <ContentControl Content="{Binding NextRun}" IsVisible="{Binding NextRun, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <ContentControl.ContentTemplate>
+          <DataTemplate x:DataType="vm:HubTodoRow">
+            <Border Classes="panel" Padding="0" BorderBrush="{StaticResource LineStrongBrush}" ToolTip.Tip="{Binding Row.Why}">
+              <Panel>
+                <controls:Hatch />
+                <Grid ColumnDefinitions="240,*" ColumnSpacing="20" Margin="16">
+                  <controls:GuideIllustration Kind="{Binding Row.Kind}" Compound="{Binding Row.Compound}" Mode="{Binding Row.Mode}" IsAnimating="True" VerticalAlignment="Center" />
+                  <StackPanel Grid.Column="1" Spacing="10" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                      <Border Classes="plate"><TextBlock Text="NEXT RUN" /></Border>
+                      <Border Classes="pill" BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="1" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Session}" FontFamily="{StaticResource DataFont}" FontSize="11" FontWeight="Bold" LetterSpacing="0.6"
+                                   Foreground="{StaticResource TextMidBrush}" />
+                      </Border>
+                    </StackPanel>
+                    <TextBlock Classes="h1" FontSize="24" Text="{Binding Row.Title}" TextWrapping="Wrap" />
+                    <TextBlock Classes="body" Foreground="{StaticResource TextHiBrush}" Text="{Binding Row.Do}" TextWrapping="Wrap" />
                   </StackPanel>
-                  <StackPanel Grid.Column="1" Spacing="2">
-                    <TextBlock Classes="h2" FontSize="14" Text="{Binding Row.Title}" TextWrapping="Wrap" />
-                    <TextBlock Classes="body" FontSize="13" Text="{Binding Item.Do}" TextWrapping="Wrap" />
-                  </StackPanel>
-                  <Border Grid.Column="2" Height="24" CornerRadius="{StaticResource ControlRadius}" BorderThickness="1" Padding="8,0" VerticalAlignment="Top"
-                          Background="{Binding Row.StateBackground}" BorderBrush="{Binding Row.StateBorder}">
-                    <TextBlock Text="{Binding Row.State}" FontFamily="{StaticResource DataFont}" FontSize="11" FontWeight="Bold" LetterSpacing="0.6"
-                               Foreground="{Binding Row.StateForeground}" VerticalAlignment="Center" />
-                  </Border>
                 </Grid>
-              </Border>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-      </StackPanel>
-    </Border>
+              </Panel>
+            </Border>
+          </DataTemplate>
+        </ContentControl.ContentTemplate>
+      </ContentControl>
+      <Border Classes="panel" Padding="16" IsVisible="{Binding IsAllMeasured}">
+        <TextBlock Name="AllMeasured" Classes="body" Foreground="{StaticResource TextHiBrush}" Text="Everything both plans use is measured at this track." TextWrapping="Wrap" />
+      </Border>
 
-    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
-      <TextBlock Classes="section" Text="Race strategy data guide" VerticalAlignment="Center" />
-      <controls:HelpTip Width="18" Height="18"
-                        Text="What the race plans rest on at this track: each compound's pace and degradation, the fuel effect, the tyre cliff and the pit stop. Each card's tooltip says what is recorded, what to do and why it matters." />
-    </StackPanel>
-    <views:DataGuidePanel DataContext="{Binding StrategyGuide}" />
+      <!-- A line for every other run still to drive, then the optional ones -->
+      <Border Classes="panel" Padding="0" IsVisible="{Binding HasTodoList}">
+        <StackPanel>
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14" Margin="16,13" HorizontalAlignment="Left">
+            <TextBlock Classes="h2" FontSize="17" Text="{Binding TodoTitle}" VerticalAlignment="Center" />
+            <ProgressBar Grid.Column="1" Classes="bar" Height="10" MinHeight="10" Minimum="0" Maximum="1" Value="{Binding GuideProgress}"
+                         Foreground="{StaticResource FasterBrush}" Width="240" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="2" Classes="data-s" FontSize="15" Text="{Binding GuideScore}" VerticalAlignment="Center" />
+          </Grid>
+          <ItemsControl ItemsSource="{Binding TodoRest}" ItemTemplate="{StaticResource GuideLine}" />
+          <ItemsControl ItemsSource="{Binding Optional}" ItemTemplate="{StaticResource GuideLine}" />
+        </StackPanel>
+      </Border>
 
-    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
-      <TextBlock Classes="section" Text="Energy data guide" VerticalAlignment="Center" />
-      <controls:HelpTip Width="18" Height="18"
-                        Text="What the car model and the ERS plans rest on at this track, measured from every session here, and what to drive in practice and qualifying to measure the rest. Each card's tooltip says what is recorded, what to do and why it matters." />
+      <Border Classes="panel" Padding="0" IsVisible="{Binding HasMeasured}">
+        <StackPanel>
+          <Button Theme="{StaticResource FoldButton}" Classes.open="{Binding ShowMeasured}" Command="{Binding ToggleMeasuredCommand}" Content="WHAT IS MEASURED" />
+          <ItemsControl ItemsSource="{Binding MeasuredRows}" ItemTemplate="{StaticResource GuideLine}" IsVisible="{Binding ShowMeasured}" />
+        </StackPanel>
+      </Border>
     </StackPanel>
-    <views:DataGuidePanel DataContext="{Binding EnergyGuide}" />
-  </StackPanel>
+  </Panel>
 </UserControl>

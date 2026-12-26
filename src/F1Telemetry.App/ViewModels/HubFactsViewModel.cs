@@ -10,7 +10,7 @@ public sealed partial class HubFact(string label, HubPage page) : ObservableObje
     public const string Loading = "…";
     public const string None = "—";
 
-    public string Label { get; } = label;
+    [ObservableProperty] public partial string Label { get; internal set; } = label;
 
     public HubPage Page { get; } = page;
 
@@ -30,28 +30,26 @@ public sealed partial class HubFact(string label, HubPage page) : ObservableObje
 
 /// <summary>
 /// The key facts of the open track. Each is read from the view model of its page whenever that changes, so a race length
-/// picked there changes it here too; until its page is loaded for the track it shows "…".
+/// or a plan picked there changes it here too; until its page is loaded for the track it shows "…".
 /// </summary>
 public sealed class HubFactsViewModel
 {
     private readonly RacePlansViewModel _plans;
-    private readonly FuelViewModel _fuel;
     private readonly EnergyPlanViewModel _energy;
     private readonly HashSet<HubFact> _ready = [];
     private (int Done, int Total, int Left) _measured;
 
-    public HubFactsViewModel(RacePlansViewModel plans, FuelViewModel fuel, EnergyPlanViewModel energy)
+    public HubFactsViewModel(RacePlansViewModel plans, EnergyPlanViewModel energy)
     {
-        (_plans, _fuel, _energy) = (plans, fuel, energy);
+        (_plans, _energy) = (plans, energy);
         All = [Plan, Fuel, Ers, Measured];
-        plans.Plans.CollectionChanged += (_, _) => Refresh(Plan);
         Follow(plans, Plan);
-        Follow(fuel, Fuel);
+        Follow(plans.Fuel, Fuel);
         Follow(energy, Ers);
     }
 
-    public HubFact Plan { get; } = new("BEST RACE PLAN", HubPage.Strategy);
-    public HubFact Fuel { get; } = new("RACE FUEL", HubPage.Fuel);
+    public HubFact Plan { get; } = new("RACE PLAN", HubPage.Strategy);
+    public HubFact Fuel { get; } = new("RACE FUEL", HubPage.Strategy);
     public HubFact Ers { get; } = new("ERS PLAN", HubPage.Energy);
     public HubFact Measured { get; } = new("MEASURED", HubPage.Guide);
 
@@ -65,6 +63,7 @@ public sealed class HubFactsViewModel
     public void Clear()
     {
         _ready.Clear();
+        Plan.Label = "RACE PLAN";
         foreach (var fact in All)
         {
             fact.ShowLoading();
@@ -102,9 +101,10 @@ public sealed class HubFactsViewModel
 
         if (fact == Plan)
         {
-            if (_plans.HasPlans && _plans.Plans.FirstOrDefault() is { } best)
+            fact.Label = _plans.SelectedPlan is { } plan ? $"RACE PLAN {plan.RankText}" : "RACE PLAN";
+            if (_plans.SelectedPlan is { } picked)
             {
-                fact.Show(best.Time, string.Join(" · ", best.Plan.Stints.Select(s => $"{Palette.CompoundLetter(s.Compound)}{s.Laps}")));
+                fact.Show(picked.Time, string.Join(" · ", picked.Plan.Stints.Select(s => $"{Palette.CompoundLetter(s.Compound)}{s.Laps}")));
             }
             else
             {
@@ -113,13 +113,13 @@ public sealed class HubFactsViewModel
         }
         else if (fact == Fuel)
         {
-            if (_fuel.HasRacePlan)
+            if (_plans.Fuel is { HasFuel: true } fuel)
             {
-                fact.Show(_fuel.RaceStart, _fuel.RaceLaps == 1 ? "1 lap" : $"{_fuel.RaceLaps} laps");
+                fact.Show(fuel.StartLaps, fuel.StartKg);
             }
             else
             {
-                fact.ShowNone(_fuel.RaceEmpty.Length > 0 ? _fuel.RaceEmpty : _fuel.Empty);
+                fact.ShowNone(_plans.Fuel.Message);
             }
         }
         else if (fact == Ers)

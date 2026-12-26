@@ -10,7 +10,7 @@ using F1Telemetry.Protocol.Lookups;
 namespace F1Telemetry.Core.Recording;
 
 /// <summary>A track's compound library and the data guide built on it.</summary>
-public sealed record TrackKnowledge(CompoundLibrary Library, DataGuide Guide);
+public sealed record TrackKnowledge(CompoundLibrary Library, DataGuide Guide, FuelModel Fuel);
 
 /// <summary>
 /// Read-side facade: loads a recording from the store and runs classification and stint analysis.
@@ -222,11 +222,11 @@ public sealed class SessionAnalysisService(ITelemetryStore store, StrategyOption
         return BuildTrackKnowledge(sessions, anchor, raceLength);
     }
 
-    /// <summary>The compound library and data guide of these sessions (see <see cref="BuildTrackKnowledgeAsync"/>).</summary>
+    /// <summary>The compound library, data guide and fuel of these sessions (see <see cref="BuildTrackKnowledgeAsync"/>).</summary>
     public TrackKnowledge BuildTrackKnowledge(IReadOnlyList<RaceInput> sessions, long? anchorRecordingId, int raceLength = 0)
     {
         var library = CompoundLibraryBuilder.Build(sessions, anchorRecordingId, options, raceLength);
-        return new TrackKnowledge(library, DataGuideBuilder.Build(library, sessions, options));
+        return new TrackKnowledge(library, DataGuideBuilder.Build(library, sessions, options), FuelModelBuilder.Build(sessions, raceLength, options));
     }
 
     /// <summary>
@@ -253,7 +253,4 @@ public sealed class SessionAnalysisService(ITelemetryStore store, StrategyOption
             : SetupLapReader.Correction(CompoundLibraryBuilder.Build([.. sessions.Select(s => s.Race)], null, options));
         return SetupComparer.Compare(before, after, correction);
     }
-
-    /// <summary>The fuel these sessions burn, by what each run was driven as (see <see cref="FuelModelBuilder"/>).</summary>
-    public FuelModel BuildFuelModel(IReadOnlyList<RaceInput> sessions, int raceLength = 0) => FuelModelBuilder.Build(sessions, raceLength, options);
 }

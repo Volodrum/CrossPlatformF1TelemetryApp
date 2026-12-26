@@ -37,10 +37,10 @@
   <Color x:Key="WarningTintColor">#3A1F00</Color>
 
   <!-- ERS deploy modes: one blue ramp, lighter = more power. Always shown with the mode letter (N M H O). -->
-  <Color x:Key="ErsNoneColor">#3A404C</Color>
-  <Color x:Key="ErsMediumColor">#1F6FB2</Color>
-  <Color x:Key="ErsHotlapColor">#4DB5FF</Color>
-  <Color x:Key="ErsOvertakeColor">#B5E2FF</Color>
+  <Color x:Key="ErsNoneColor">#3A3A42</Color>
+  <Color x:Key="ErsMediumColor">#1F5FD0</Color>
+  <Color x:Key="ErsHotlapColor">#3DA5F5</Color>
+  <Color x:Key="ErsOvertakeColor">#EAF7FF</Color>
 
   <SolidColorBrush x:Key="Bg0Brush" Color="{StaticResource Bg0Color}" />
   <SolidColorBrush x:Key="ChromeBrush" Color="{StaticResource ChromeColor}" />

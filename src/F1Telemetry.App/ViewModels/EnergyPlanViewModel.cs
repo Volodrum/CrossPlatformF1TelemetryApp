@@ -71,7 +71,16 @@ public sealed partial class EnergyPlanViewModel(ILogger<EnergyPlanViewModel> log
 
     [ObservableProperty] public partial string MapTitle { get; set; } = "";
 
+    /// <summary>The plan's deploy zones and the recharging between them, in the order they are driven.</summary>
+    [ObservableProperty] public partial IReadOnlyList<StretchViewModel> Stretches { get; set; } = [];
+
+    /// <summary>The battery at the line in %: what every race lap crosses it with, or a qualifying lap from its start to its end.</summary>
+    [ObservableProperty] public partial string LineBattery { get; set; } = "—";
+
     public bool HasMap => MapLine is { Count: > 1 };
+
+    /// <summary>There is a plan, but nothing to draw it on.</summary>
+    public bool IsWithoutMap => HasPlan && !HasMap;
 
     /// <summary>
     /// The track's map: where the lap a plan is built on kept no racing line (hub sessions saved before it was), the plan
@@ -105,11 +114,16 @@ public sealed partial class EnergyPlanViewModel(ILogger<EnergyPlanViewModel> log
         Render(Result);
     }
 
-    partial void OnMapLineChanged(IReadOnlyList<TelemetrySample>? value) => OnPropertyChanged(nameof(HasMap));
+    partial void OnMapLineChanged(IReadOnlyList<TelemetrySample>? value)
+    {
+        OnPropertyChanged(nameof(HasMap));
+        OnPropertyChanged(nameof(IsWithoutMap));
+    }
 
     partial void OnResultChanged(PlanResult? value)
     {
         OnPropertyChanged(nameof(HasPlan));
+        OnPropertyChanged(nameof(IsWithoutMap));
         PlanChanged?.Invoke(value);
     }
 
@@ -210,8 +224,7 @@ public sealed partial class EnergyPlanViewModel(ILogger<EnergyPlanViewModel> log
         if (shown is not { } result || _shownLap is not { } lap)
         {
             Basis = "";
-            MapLine = null;
-            MapTitle = "";
+            (MapLine, MapTitle, Stretches, LineBattery) = (null, "", [], "—");
             return;
         }
 
@@ -223,6 +236,9 @@ public sealed partial class EnergyPlanViewModel(ILogger<EnergyPlanViewModel> log
         Predicted = TimeFormat.Lap(result.PredictedSeconds(lap.ActualSeconds) * 1000);
         MapLine = Line(lap, plan, Outline);
         MapTitle = $"{(plan.Kind == PlanKind.Race ? "RACE" : "QUALIFYING")} PLAN · {Predicted}";
+        Stretches = [.. PlanStretches.Of(plan, lap.Length).Select(s => new StretchViewModel(s, lap.Length))];
+        string Percent(double joules) => EnergyText.Format(joules, EnergyUnit.Percent);
+        LineBattery = plan.Kind == PlanKind.Race ? $"{Percent(plan.LineStore)} %" : $"{Percent(plan.StartStore)} → {Percent(plan.EndStore)} %";
         Gain = (result.Gain >= 0 ? "−" : "+") + Math.Abs(result.Gain).ToString("0.000", CultureInfo.InvariantCulture) + " s";
         Battery = plan.StartsAtLine
             ? $"{EnergyText.Format(plan.StartStore, unit)} → {EnergyText.Format(plan.EndStore, unit)}"

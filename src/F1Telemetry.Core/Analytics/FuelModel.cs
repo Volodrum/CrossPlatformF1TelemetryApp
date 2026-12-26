@@ -79,67 +79,61 @@ public sealed record FuelRun(
 /// <param name="FromOtherLengths">No session at the race length planned for had one: taken from every length.</param>
 public sealed record FuelBurn(double KgPerLap, double Low, double High, int Laps, int Runs, int Sessions, bool FromOtherLengths);
 
-/// <summary>A lighter start than the fuel the race needs: what saving it takes and what the lighter car gains.</summary>
-/// <param name="LapsLess">Laps of fuel left out.</param>
-/// <param name="StartKg">Fuel to start with.</param>
-/// <param name="SaveKgPerLap">Fuel to save every lap to finish.</param>
-/// <param name="SavePercent">That saving against the race burn, %.</param>
-/// <param name="GainSeconds">Race time the lighter car gains (before the saving's own cost).</param>
-public sealed record LighterStart(double LapsLess, double StartKg, double SaveKgPerLap, double SavePercent, double GainSeconds);
-
+/// <summary>The fuel a race plan starts with.</summary>
+/// <param name="OverLaps">Laps of fuel on top of what the race needs; below zero, laps' worth to save on the way.</param>
 /// <param name="BurnKgPerLap">The race burn planned with.</param>
 /// <param name="FromRaceSims">No race was recorded: the burn is the practice race simulations'.</param>
-/// <param name="MarginKg">The margin carried on top.</param>
-/// <param name="MarginCostSeconds">What carrying the margin the whole race costs.</param>
+/// <param name="FromOtherLengths">No session at the race length planned for: the burn is the other lengths'.</param>
+/// <param name="StopSavingKg">What one stop saves (see <see cref="FuelModel.StopSavingKg"/>).</param>
+/// <param name="NeededKg">Fuel to the flag at race pace.</param>
 public sealed record RaceFuelPlan(
     int Laps,
+    int Stops,
+    double OverLaps,
     double BurnKgPerLap,
     bool FromRaceSims,
     bool FromOtherLengths,
-    double MarginLaps,
-    double MarginKg,
-    double MarginCostSeconds,
+    double StopSavingKg,
     double NeededKg,
-    double StartKg,
-    IReadOnlyList<LighterStart> Lighter);
-
-/// <summary>One part of a qualifying run's fuel.</summary>
-/// <param name="Measured">Whether its burn is measured at the track (or assumed).</param>
-public sealed record QualiFuelPart(string Name, int Laps, double KgPerLap, bool Measured)
+    double StartKg)
 {
-    public double Kg => Laps * KgPerLap;
-}
+    /// <summary>The start fuel in laps at the race burn: what the game's fuel setting counts in.</summary>
+    public double StartLaps => StartKg / BurnKgPerLap;
 
-public sealed record QualiFuelPlan(int PushLaps, IReadOnlyList<QualiFuelPart> Parts, bool PushFromRace)
-{
-    public double TotalKg => Parts.Sum(p => p.Kg);
+    /// <summary>What is left at the flag.</summary>
+    public double SpareKg => Math.Max(0, StartKg - NeededKg);
+
+    /// <summary>What to save every lap to see the flag.</summary>
+    public double SaveKgPerLap => Math.Max(0, NeededKg - StartKg) / Laps;
+
+    /// <summary>That saving against the race burn, %.</summary>
+    public double SavePercent => 100 * SaveKgPerLap / BurnKgPerLap;
 }
 
 /// <summary>
 /// The fuel a track's sessions burn, split by what each run was driven as: a race, a practice race simulation, a
-/// qualifying run or a practice qualifying simulation (see <see cref="FuelModelBuilder"/>). The race and qualifying
-/// calculators each use the laps driven the way they plan for, so a light, flat-out qualifying simulation doesn't skew
-/// the race fuel, nor a heavy long run the qualifying fuel.
+/// qualifying run or a practice qualifying simulation (see <see cref="FuelModelBuilder"/>). The race fuel uses only the
+/// laps driven at race pace, so a light, flat-out qualifying simulation doesn't skew it.
 /// </summary>
 public sealed record FuelModel(IReadOnlyList<FuelRun> Runs, int RaceLength)
 {
     /// <summary>A timed lap slower than the run's best by more than this ratio is a cool-down lap.</summary>
     public const double CoolDownRatio = 1.05;
 
-    /// <summary>A lap's share of the race burn assumed for laps never measured (out-lap, in-lap, cool-down).</summary>
-    public const double SlowLapShare = 0.6;
-
     public FuelBurn? Race { get; init; }
     public FuelBurn? RaceSim { get; init; }
-    public FuelBurn? Qualifying { get; init; }
-    public FuelBurn? QualiSim { get; init; }
-    public FuelBurn? OutLap { get; init; }
-    public FuelBurn? InLap { get; init; }
-    public FuelBurn? CoolDown { get; init; }
     public FuelBurn? SafetyCar { get; init; }
 
-    /// <summary>Qualifying push laps: those of qualifying and of the practice qualifying simulations, pooled.</summary>
-    public FuelBurn? Push { get; init; }
+    /// <summary>A race's lap into the pits and its lap out of them, at racing speed: no safety car, no first or last lap.</summary>
+    public FuelBurn? RaceInLap { get; init; }
+
+    public FuelBurn? RaceOutLap { get; init; }
+
+    /// <summary>
+    /// What a stop saves: how much less its two pit laps burn than two laps at race pace; 0 until a race with a stop is
+    /// recorded, and when they burnt more. Taken as a share of its own race's lap, as the burn differs from race to race.
+    /// </summary>
+    public double StopSavingKg { get; init; }
 
     /// <summary>The race burn to plan with: the races', else the race simulations'.</summary>
     public FuelBurn? RaceBurn => Race ?? RaceSim;
@@ -147,62 +141,20 @@ public sealed record FuelModel(IReadOnlyList<FuelRun> Runs, int RaceLength)
     public bool HasData => Runs.Count > 0;
 
     /// <summary>
-    /// The fuel to start a race of <paramref name="laps"/> laps with: every lap at the race burn and
-    /// <paramref name="marginLaps"/> laps' more (the game burns no fuel on the formation lap); with lighter starts (1, 2 and 3 laps less than the fuel needed) and what
-    /// they take and give. Null when no race or race simulation was measured.
+    /// The fuel to start a race of <paramref name="laps"/> laps with: every lap at the race burn, less what the
+    /// <paramref name="stops"/> save, and <paramref name="overLaps"/> laps' more or less (the game burns no fuel on the
+    /// formation lap). Null when no race or race simulation was measured.
     /// </summary>
-    /// <param name="fuelEffect">Lap time cost of fuel, s/kg.</param>
-    public RaceFuelPlan? PlanRace(int laps, double marginLaps, double fuelEffect)
+    public RaceFuelPlan? PlanRace(int laps, int stops, double overLaps)
     {
         if (RaceBurn is not { KgPerLap: > 0 } burn || laps <= 0)
         {
             return null;
         }
 
-        var perLap = burn.KgPerLap;
-        var needed = laps * perLap;
-        var margin = Math.Max(0, marginLaps) * perLap;
-
-        // Starting Δ lighter and saving it evenly, the car is Δ lighter at the start and level at the flag: Δ / 2 a lap on
-        // average. A margin left in the tank at the flag is carried the whole race.
-        var lighter = new[] { 1.0, 2.0, 3.0 }
-            .Select(k => (Laps: k, Kg: k * perLap))
-            .Where(x => x.Kg < needed)
-            .Select(x => new LighterStart(x.Laps, needed - x.Kg, x.Kg / laps, 100.0 * x.Kg / laps / perLap, fuelEffect * x.Kg / 2 * laps))
-            .ToList();
-        return new RaceFuelPlan(laps, perLap, Race is null, burn.FromOtherLengths, marginLaps, margin,
-            fuelEffect * margin * laps, needed, needed + margin, lighter);
-    }
-
-    /// <summary>
-    /// The fuel a qualifying run takes: the out-lap, <paramref name="pushLaps"/> push laps with a cool-down lap between
-    /// each, and the in-lap when <paramref name="inLap"/>. Parts never measured take <see cref="SlowLapShare"/> of the push
-    /// burn; push laps never measured take the race burn. Null without either.
-    /// </summary>
-    public QualiFuelPlan? PlanQualifying(int pushLaps, bool inLap)
-    {
-        var push = Push?.KgPerLap ?? RaceBurn?.KgPerLap;
-        if (push is not > 0 || pushLaps <= 0)
-        {
-            return null;
-        }
-
-        var parts = new List<QualiFuelPart>
-        {
-            new("Out-lap", 1, OutLap?.KgPerLap ?? SlowLapShare * push.Value, OutLap is not null),
-            new("Push laps", pushLaps, push.Value, Push is not null),
-        };
-        if (pushLaps > 1)
-        {
-            parts.Add(new("Cool-down laps", pushLaps - 1, CoolDown?.KgPerLap ?? SlowLapShare * push.Value, CoolDown is not null));
-        }
-
-        if (inLap)
-        {
-            parts.Add(new("In-lap", 1, InLap?.KgPerLap ?? SlowLapShare * push.Value, InLap is not null));
-        }
-
-        return new QualiFuelPlan(pushLaps, parts, Push is null);
+        var needed = laps * burn.KgPerLap - stops * StopSavingKg;
+        return new RaceFuelPlan(laps, stops, overLaps, burn.KgPerLap, Race is null, burn.FromOtherLengths, StopSavingKg, needed,
+            Math.Max(0, needed + overLaps * burn.KgPerLap));
     }
 }
 
@@ -238,6 +190,12 @@ public static class FuelModelBuilder
     /// <summary>A short run whose best lap is within this share of the session's best is a qualifying simulation.</summary>
     public const double QualiSimPace = 0.01;
 
+    /// <summary>
+    /// A pit lap burning less than this share of its race's lap at race pace was driven behind a safety car, whatever the
+    /// recording says: those from before v0.6 don't tell.
+    /// </summary>
+    public const double RacingPitLapShare = 0.8;
+
     /// <param name="sessions">Every analysed session at the track, in one game format.</param>
     /// <param name="raceLength">
     /// The race length planned for: each burn comes from the sessions counted for it, and from every length when none of
@@ -249,34 +207,78 @@ public static class FuelModelBuilder
         var target = RaceLengths.IsKnown(raceLength) ? raceLength : 0;
         var runs = sessions.Where(s => s.Recording.SessionType != SessionTypes.TimeTrial).SelectMany(s => Runs(s, options)).ToList();
 
-        FuelBurn? Burn(Func<FuelRun, bool> runFilter, params FuelLapKind[] kinds)
+        FuelBurn? Burn(Func<FuelRun, IEnumerable<FuelLap>> laps)
         {
-            var picked = runs.Where(runFilter).ToList();
-            var atTarget = target == 0 ? picked : picked.Where(r => r.Session.RaceLength == target).ToList();
-            return Stats(atTarget, kinds, false) ?? (target == 0 ? null : Stats(picked, kinds, true));
+            var picked = runs.SelectMany(r => laps(r).Select(l => (Run: r, l.Kg))).ToList();
+            var atTarget = target == 0 ? picked : picked.Where(l => l.Run.Session.RaceLength == target).ToList();
+            return Stats(atTarget, false) ?? (target == 0 ? null : Stats(picked, true));
         }
 
-        static bool QualiRun(FuelRun r) => r.Kind is FuelRunKind.QualiSim or FuelRunKind.Qualifying;
-        var qualifyingRuns = runs.Any(r => QualiRun(r) && r.Measured(FuelLapKind.OutLap).Any());
-        return new FuelModel(runs, target)
+        IEnumerable<FuelLap> Pushes(FuelRun run, FuelRunKind kind) => run.Kind == kind ? run.Measured(FuelLapKind.Push) : [];
+        // A pit lap against the laps at race pace of its own race.
+        var pace = runs.Where(r => r.Kind == FuelRunKind.Race).GroupBy(r => r.Session)
+            .Select(g => (Session: g.Key, Kg: g.SelectMany(r => r.Measured(FuelLapKind.Push)).Select(l => l.Kg).ToList()))
+            .Where(p => p.Kg.Count > 0).ToDictionary(p => p.Session, p => PaceModel.Median(p.Kg));
+        var (into, outOf) = PitLaps(runs, pace);
+        IEnumerable<FuelLap> Of(IReadOnlyDictionary<FuelRun, FuelLap> pits, FuelRun run) => pits.TryGetValue(run, out var lap) ? [lap] : [];
+        double? Share(IReadOnlyDictionary<FuelRun, FuelLap> pits)
         {
-            Race = Burn(r => r.Kind == FuelRunKind.Race, FuelLapKind.Push),
-            RaceSim = Burn(r => r.Kind == FuelRunKind.RaceSim, FuelLapKind.Push),
-            Qualifying = Burn(r => r.Kind == FuelRunKind.Qualifying, FuelLapKind.Push),
-            QualiSim = Burn(r => r.Kind == FuelRunKind.QualiSim, FuelLapKind.Push),
-            Push = Burn(QualiRun, FuelLapKind.Push),
+            var atTarget = pits.Where(p => target != 0 && p.Key.Session.RaceLength == target).ToList();
+            var shares = (atTarget.Count > 0 ? atTarget : [.. pits]).Select(p => p.Value.Kg / pace[p.Key.Session]).ToList();
+            return shares.Count > 0 ? PaceModel.Median(shares) : null;
+        }
 
-            // A qualifying run's out-lap is what the qualifying plan needs; a race's out-lap after a stop is driven flat out.
-            OutLap = Burn(r => qualifyingRuns ? QualiRun(r) : r.Kind != FuelRunKind.Race, FuelLapKind.OutLap) ?? Burn(_ => true, FuelLapKind.OutLap),
-            InLap = Burn(r => r.Kind != FuelRunKind.Race, FuelLapKind.InLap) ?? Burn(_ => true, FuelLapKind.InLap),
-            CoolDown = Burn(r => r.Kind != FuelRunKind.Race, FuelLapKind.CoolDown),
-            SafetyCar = Burn(_ => true, FuelLapKind.SafetyCar),
+        var model = new FuelModel(runs, target)
+        {
+            Race = Burn(r => Pushes(r, FuelRunKind.Race)),
+            RaceSim = Burn(r => Pushes(r, FuelRunKind.RaceSim)),
+            SafetyCar = Burn(r => r.Measured(FuelLapKind.SafetyCar)),
+            RaceInLap = Burn(r => Of(into, r)),
+            RaceOutLap = Burn(r => Of(outOf, r)),
         };
+        return Share(into) is { } inShare && Share(outOf) is { } outShare && model.RaceBurn is { } race
+            ? model with { StopSavingKg = Math.Max(0, 2 - inShare - outShare) * race.KgPerLap }
+            : model;
     }
 
-    private static FuelBurn? Stats(IReadOnlyList<FuelRun> runs, FuelLapKind[] kinds, bool fromOtherLengths)
+    /// <summary>
+    /// The laps into the pits (the last of a race's run that another follows) and out of them (the first of a race's later
+    /// runs), as far as they were measured at racing speed.
+    /// </summary>
+    private static (Dictionary<FuelRun, FuelLap> Into, Dictionary<FuelRun, FuelLap> OutOf) PitLaps(
+        IReadOnlyList<FuelRun> runs, IReadOnlyDictionary<RaceInput, double> pace)
     {
-        var laps = runs.SelectMany(r => kinds.SelectMany(r.Measured).Select(l => (Run: r, l.Kg))).ToList();
+        var (into, outOf) = (new Dictionary<FuelRun, FuelLap>(), new Dictionary<FuelRun, FuelLap>());
+        foreach (var race in runs.Where(r => r.Kind == FuelRunKind.Race && pace.ContainsKey(r.Session)).GroupBy(r => r.Session))
+        {
+            var least = RacingPitLapShare * pace[race.Key];
+            var stops = race.Key.Laps.Where(l => l.LapType == LapType.Pit && l.Neutralisation == Neutralisation.None).Select(l => l.LapNumber).ToHashSet();
+            var ordered = race.OrderBy(r => r.StartLap).ToList();
+            for (var i = 0; i < ordered.Count; i++)
+            {
+                var laps = ordered[i].Laps;
+                if (laps.Count < 2)
+                {
+                    continue; // both out of the pits and back into them
+                }
+
+                if (i < ordered.Count - 1 && laps[^1] is var last && last.Kg >= least && stops.Contains(last.LapNumber))
+                {
+                    into[ordered[i]] = last;
+                }
+
+                if (i > 0 && laps[0] is var first && first.Kg >= least && stops.Contains(first.LapNumber))
+                {
+                    outOf[ordered[i]] = first;
+                }
+            }
+        }
+
+        return (into, outOf);
+    }
+
+    private static FuelBurn? Stats(IReadOnlyList<(FuelRun Run, double Kg)> laps, bool fromOtherLengths)
+    {
         if (laps.Count == 0)
         {
             return null;

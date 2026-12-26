@@ -37,13 +37,8 @@ public sealed class TrackThumb : Control
             return;
         }
 
-        List<Point> line = [.. outline.Centerline.Select(p => new Point(p.X, p.Z))];
-        if (Flat)
-        {
-            // The turn that leaves the least height, in steps of 3°.
-            line = Enumerable.Range(-30, 60).Select(step => Turned(line, step * Math.PI / 60)).MinBy(turned => Box(turned).Height)!;
-        }
-
+        var angle = Flat ? FlatTurn.Angle(outline.Centerline) : 0;
+        List<Point> line = [.. outline.Centerline.Select(p => FlatTurn.Turn(p, angle)).Select(p => new Point(p.X, p.Z))];
         var box = Box(line);
         var room = new Rect(Bounds.Size).Deflate(Edge);
         var scale = Math.Min(room.Width / Math.Max(1, box.Width), room.Height / Math.Max(1, box.Height));
@@ -67,12 +62,6 @@ public sealed class TrackThumb : Control
         }
 
         context.DrawGeometry(null, new Pen(Stroke, Thickness, lineJoin: PenLineJoin.Round), shape);
-    }
-
-    private static List<Point> Turned(List<Point> line, double angle)
-    {
-        var (sin, cos) = Math.SinCos(angle);
-        return [.. line.Select(p => new Point(p.X * cos - p.Y * sin, p.X * sin + p.Y * cos))];
     }
 
     private static Rect Box(List<Point> line) =>

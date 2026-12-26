@@ -153,7 +153,7 @@ public static class TraceCatalog
                 b.Lap("ERS store", "MJ", GroupHeight, Amber, s => s.ErsStoreEnergy / 1_000_000, "0.00"),
                 b.BatteryDelta(),
                 b.Group("ERS this lap", "MJ", "0.00", [("Deployed", Amber, s => s.ErsDeployed / 1_000_000), ("Harvested", Green, s => s.ErsHarvestedMguk / 1_000_000)]),
-                b.Lap("Deploy mode", "", GroupHeight, "#B5E2FF", s => s.ErsDeployMode, v => DeployModes.Letter((int)v), (-0.3, 3.3),
+                b.Lap("Deploy mode", "", GroupHeight, Palette.DeployModeHex[3], s => s.ErsDeployMode, v => DeployModes.Letter((int)v), (-0.3, 3.3),
                     [.. Enumerable.Range(0, 4).Select(m => ((double)m, DeployModes.Letter(m)))], step: true),
                 b.Group("Power", "kW", "0", [("MGU-K", Blue, s => s.EnginePowerMguk / 1000), ("ICE", White, s => s.EnginePowerIce / 1000)]),
                 b.Group("Overtake / aero", "", "0", [("Overtake", Red, s => s.OvertakeActive), ("Aero mode", Blue, s => s.ActiveAeroMode)], step: true))),

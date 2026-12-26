@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using F1Telemetry.App.Services;
 using F1Telemetry.Core.Analytics;
 using F1Telemetry.Core.Engine;
@@ -44,8 +45,9 @@ public sealed record CompoundRowViewModel(CompoundModel Model, double FastestBas
     public bool HasNote => Note.Length > 0;
 }
 
-/// <summary>A stint on a plan's bar, as wide as its share of the race.</summary>
-public sealed record PlanSegmentViewModel(string Compound, double Width, string Laps, string Tip)
+/// <summary>A stint on a plan's bar.</summary>
+/// <param name="Share">Its laps: the part of the bar it takes.</param>
+public sealed record PlanSegmentViewModel(string Compound, double Share, string Laps, string Tip)
 {
     public IBrush Brush => Palette.Compound(Compound);
 
@@ -57,8 +59,8 @@ public sealed record PlanStopViewModel(PlannedStop Stop)
 {
     public string Pit => $"PIT L{Stop.InLap}";
 
-    /// <summary>"  (L4–7)": the in-laps that cost at most the window more; empty when there is no choice.</summary>
-    public string Window => Stop.WindowFirst == Stop.WindowLast ? "" : $"  (L{Stop.WindowFirst}–{Stop.WindowLast})";
+    /// <summary>"  L4–7": the in-laps that cost at most the window more; empty when there is no choice.</summary>
+    public string Window => Stop.WindowFirst == Stop.WindowLast ? "" : $"  L{Stop.WindowFirst}–{Stop.WindowLast}";
 
     /// <summary>The window, the undercut and the safety-car windows in full, for the tooltip.</summary>
     public string Tip => string.Join(" ", new[]
@@ -69,12 +71,10 @@ public sealed record PlanStopViewModel(PlannedStop Stop)
             : string.Create(CultureInfo.InvariantCulture, $"Overcut: staying out a lap longer than a car on the same plan gains {-Stop.UndercutSeconds:0.00} s."),
         Stop.SafetyCar is null && Stop.VirtualSafetyCar is null ? "" : SafetyCarTip,
     }.Where(t => t.Length > 0));
-    public string Undercut => Stop.UndercutSeconds >= 0 ? $"undercut +{Stop.UndercutSeconds:0.00} s" : $"overcut +{-Stop.UndercutSeconds:0.00} s";
-    public IBrush UndercutBrush => Stop.UndercutSeconds >= 0 ? Palette.Faster : Palette.Slower;
 
     /// <summary>Laps on which a safety car (SC) or virtual safety car (VSC) makes pitting under it pay.</summary>
     public string SafetyCar => string.Join(" · ", new[] { LapRange("SC", Stop.SafetyCar), LapRange("VSC", Stop.VirtualSafetyCar) }.Where(w => w.Length > 0)) is { Length: > 0 } text
-        ? $"  ·  {text}"
+        ? $"   {text}"
         : "";
 
     public string SafetyCarTip =>
@@ -90,18 +90,22 @@ public sealed record PlanStopViewModel(PlannedStop Stop)
     };
 }
 
-public sealed record PlanRowViewModel(int Rank, RacePlan Plan, IReadOnlyList<PlanSegmentViewModel> Segments, IBrush RankBrush)
+public sealed partial class PlanRowViewModel(int rank, RacePlan plan, IReadOnlyList<PlanSegmentViewModel> segments) : ObservableObject
 {
+    public int Rank { get; } = rank;
+    public RacePlan Plan { get; } = plan;
+    public IReadOnlyList<PlanSegmentViewModel> Segments { get; } = segments;
+
+    /// <summary>The plan the page, its fuel and the strip on top are about: drawn open, with its stops.</summary>
+    [ObservableProperty] public partial bool IsPicked { get; internal set; }
+
     public string RankText => $"#{Rank}";
 
-    /// <summary>The plan to run: drawn as the page's answer, above the others.</summary>
-    public bool IsBest => Rank == 1;
-    public string StopsText => Plan.StopCount == 1 ? "1 STOP" : $"{Plan.StopCount} STOPS";
     public string Mix => string.Join(" → ", Plan.Stints.Select(s => $"{Palette.CompoundLetter(s.Compound)}{s.Laps}{(s.StartWear > 0 ? $" ({s.StartWear:0} %)" : "")}"));
     public string Time => RaceTime(Plan.RaceSeconds);
     public string Gap => Plan.GapSeconds < 0.05 ? "BEST" : $"+{Plan.GapSeconds:0.0} s";
     public IBrush GapBrush => Plan.GapSeconds < 0.05 ? Palette.SessionBest : Palette.Slower;
-    public IReadOnlyList<PlanStopViewModel> Stops { get; } = Plan.Stops.Select(s => new PlanStopViewModel(s)).ToList();
+    public IReadOnlyList<PlanStopViewModel> Stops { get; } = plan.Stops.Select(s => new PlanStopViewModel(s)).ToList();
 
     private static string RaceTime(double seconds)
     {
@@ -194,9 +198,11 @@ public sealed partial class RacePlansViewModel(TelemetryRuntime runtime, Setting
     /// <summary>A live session's library is rebuilt at most this often (each build reads every recording at the track).</summary>
     private static readonly TimeSpan LiveRebuild = TimeSpan.FromMinutes(1);
 
-    private const double BarWidth = 420;
-    private static readonly IBrush[] PlanBrushes = [Palette.RaceA, Palette.RaceB, Palette.SessionBest];
-    private static readonly string[] PlanHex = [Palette.RaceAHex, Palette.RaceBHex, "#C77DFF"];
+    /// <summary>The chart's colours: the three best plans, then the picked one when it is further down.</summary>
+    private static readonly string[] PlanHex = [Palette.RaceAHex, Palette.RaceBHex, "#C77DFF", Palette.TextHiHex];
+
+    /// <summary>How much of its colour a plan that isn't picked keeps on the chart.</summary>
+    private const double UnpickedShare = 0.55;
 
     private CompoundLibrary? _library;
     private TyreSetsChange? _gameSets;
@@ -245,6 +251,64 @@ public sealed partial class RacePlansViewModel(TelemetryRuntime runtime, Setting
 
     public ObservableCollection<CompoundRowViewModel> Compounds { get; } = [];
     public ObservableCollection<PlanRowViewModel> Plans { get; } = [];
+
+    /// <summary>The plans listed: the best <see cref="PlansListed"/> and the one picked, or every plan.</summary>
+    public ObservableCollection<PlanRowViewModel> ShownPlans { get; } = [];
+
+    private const int PlansListed = 3;
+
+    [ObservableProperty] public partial bool ShowAllPlans { get; set; }
+
+    /// <summary>"SHOW 5 MORE", "SHOW FEWER"; empty when there are no more.</summary>
+    public string MorePlansText => Plans.Count <= PlansListed ? ""
+        : ShowAllPlans ? "SHOW FEWER"
+        : Plans.Count > ShownPlans.Count ? $"SHOW {Plans.Count - ShownPlans.Count} MORE" : "";
+
+    partial void OnShowAllPlansChanged(bool value) => ListPlans();
+
+    /// <summary>The plan driven: the best one until another is picked; null without a plan.</summary>
+    [ObservableProperty] public partial PlanRowViewModel? SelectedPlan { get; private set; }
+
+    [RelayCommand]
+    private void SelectPlan(PlanRowViewModel row) => SelectedPlan = row;
+
+    partial void OnSelectedPlanChanged(PlanRowViewModel? oldValue, PlanRowViewModel? newValue)
+    {
+        if (oldValue is not null)
+        {
+            oldValue.IsPicked = false;
+        }
+
+        if (newValue is not null)
+        {
+            newValue.IsPicked = true;
+        }
+
+        ListPlans();
+        BuildCharts();
+        Fuel.Update();
+    }
+
+    private void ListPlans()
+    {
+        var shown = Plans.Where(p => ShowAllPlans || p.Rank <= PlansListed || p == SelectedPlan).ToList();
+        if (!shown.SequenceEqual(ShownPlans))
+        {
+            ShownPlans.Clear();
+            foreach (var plan in shown)
+            {
+                ShownPlans.Add(plan);
+            }
+        }
+
+        OnPropertyChanged(nameof(MorePlansText));
+    }
+
+    /// <summary>What the track's sessions burn, for the race length planned for; read together with the compounds.</summary>
+    public FuelModel? FuelModel { get; private set; }
+
+    /// <summary>The start fuel of the plan picked.</summary>
+    public FuelViewModel Fuel => field ??= new FuelViewModel(this);
 
     /// <summary>What the race can start on: the plan's pick, the sets the game listed, or a used set of each compound.</summary>
     public ObservableCollection<StartChoice> StartChoices { get; } = [];
@@ -322,6 +386,8 @@ public sealed partial class RacePlansViewModel(TelemetryRuntime runtime, Setting
         _library = null;
         _gameSets = null;
         _loadedFor = null;
+        _builtFor = null;
+        FuelModel = null;
         Compounds.Clear();
         Plans.Clear();
         HasLibrary = HasPlans = HasGameSets = HasGuide = false;
@@ -330,6 +396,9 @@ public sealed partial class RacePlansViewModel(TelemetryRuntime runtime, Setting
         PlanChart = null;
         PlanCharts.Clear();
         _shownPlans = null;
+        SelectedPlan = null;
+        ListPlans();
+        Fuel.Update();
         GuideData = null;
         Guide.Clear();
         PracticeGuide.Clear();
@@ -361,19 +430,27 @@ public sealed partial class RacePlansViewModel(TelemetryRuntime runtime, Setting
 
     /// <summary>
     /// Builds the library of a track on its own, with no session on screen (the hub): paces in the conditions of the
-    /// session with the most laps, the sets typed in.
+    /// session with the most laps, the sets typed in. Read again (back at the hub, a session saved), the race stays as it
+    /// was set up.
     /// </summary>
     public async Task LoadTrackAsync(GameFormat format, int trackId, string trackName)
     {
         _loadedFor = null;
         _target = new PlanTarget(format, trackId, trackName, null, 0);
-        await BuildAsync(firstLoad: true);
+        await BuildAsync(firstLoad: _builtFor != (format, trackId));
     }
 
     /// <summary>What the plans are for: a recording's track (the strategy tab), or a track on its own (the hub).</summary>
     private sealed record PlanTarget(GameFormat Format, int TrackId, string TrackName, RecordingInfo? Recording, int SessionLaps);
 
     private PlanTarget? _target;
+
+    /// <summary>The track the plans on show are for.</summary>
+    private (GameFormat Format, int TrackId)? _builtFor;
+
+    /// <summary>The race length and laps last offered: a track read again offers anew what was left at them.</summary>
+    private int? _offeredLength;
+    private int? _offeredLaps;
 
     /// <summary>The race lengths to plan for: every length pooled, then each length a session at the track was run at.</summary>
     public ObservableCollection<RaceLengthOption> RaceLengthOptions { get; } = [];
@@ -402,7 +479,9 @@ public sealed partial class RacePlansViewModel(TelemetryRuntime runtime, Setting
         try
         {
             var sessions = await runtime.Analysis.LoadTrackSessionsAsync(target.Format, target.TrackId);
-            var length = firstLoad
+            var again = recording is null && !firstLoad && !lengthChanged;
+            var offerLength = firstLoad || (again && SelectedRaceLength?.Length == _offeredLength);
+            var length = offerLength
                 ? DefaultLength(sessions, recording)
                 : SelectedRaceLength?.Length ?? 0;
             var knowledge = await runtime.Analysis.BuildTrackKnowledgeAsync(target.Format, target.TrackId, recording?.Id, length);
@@ -416,11 +495,13 @@ public sealed partial class RacePlansViewModel(TelemetryRuntime runtime, Setting
             // Every input below would build the plans again as it is set: hold that until they are all in.
             _replanHeld = true;
             _library = library;
+            FuelModel = knowledge.Fuel;
             _gameSets = recording is null ? null : RaceTyreSets.ForPlanning(snapshots, recording.SessionType);
             _gameSetsFromRace = recording is not null && SessionTypes.IsRace(recording.SessionType);
             LoadGameSets(firstLoad);
             LoadGuide(knowledge.Guide, target.TrackName);
             LoadRaceLengths(library, length);
+            _offeredLength = offerLength ? SelectedRaceLength?.Length : _offeredLength;
             var saved = sessions.Count(s => s.IsSaved);
             Context = ($"RACE PLANS · {target.TrackName} · {Core.Games.GameCatalog.FormatName(target.Format)} · "
                        + $"FROM {library.Sessions} {(library.Sessions == 1 ? "SESSION" : "SESSIONS")} AT THIS TRACK"
@@ -447,19 +528,28 @@ public sealed partial class RacePlansViewModel(TelemetryRuntime runtime, Setting
             BasisShort = string.Create(CultureInfo.InvariantCulture,
                 $"PIT {library.PitLossSeconds:0.0} s · SC {StrategyPlanner.SafetyCarPitLoss(library, defaults):0.0} s · VSC {StrategyPlanner.VirtualSafetyCarPitLoss(library, defaults):0.0} s · FUEL {library.FuelPerLap:0.00} kg/lap");
 
-            if (firstLoad || (lengthChanged && library.RaceLaps is not null))
+            if (firstLoad || (lengthChanged && library.RaceLaps is not null) || (again && RaceLaps == _offeredLaps))
             {
                 // Suggest the longest race recorded here (at this race length), else this session's length.
-                RaceLaps = Math.Max(6, library.RaceLaps ?? (target.SessionLaps > 0 ? target.SessionLaps : RaceLaps));
+                RaceLaps = library.RaceLaps is { } raced ? Math.Max(MinRaceLaps, raced) : Math.Max(6, target.SessionLaps > 0 ? target.SessionLaps : RaceLaps);
+                _offeredLaps = RaceLaps;
             }
 
             _replanHeld = false;
-            Replan();
+            var picked = _builtFor == (target.Format, target.TrackId) && !lengthChanged ? SelectedPlan?.Mix : null;
+            _builtFor = (target.Format, target.TrackId);
+            Replan(picked);
         }
         catch (Exception ex)
         {
             Problem = $"Could not build the compound library: {ex.Message}";
             HasPlans = false;
+            _builtFor = null;
+            FuelModel = null;
+            Plans.Clear();
+            SelectedPlan = null;
+            ListPlans();
+            Fuel.Update();
             GuideData = null;
         }
         finally
@@ -567,7 +657,11 @@ public sealed partial class RacePlansViewModel(TelemetryRuntime runtime, Setting
         return $"NEW {string.Join(" · ", fresh.DefaultIfEmpty("NONE"))}{(used.Count > 0 ? $" · USED {string.Join(", ", used)}" : "")}";
     }
 
-    private void Replan()
+    /// <summary>The shortest race the game has; one under 6 laps has no plan, only fuel.</summary>
+    public const int MinRaceLaps = 3;
+
+    /// <param name="picked">The plan (its stints) to stay on when it is still there, after the track was read again; else the best one.</param>
+    private void Replan(string? picked = null)
     {
         if (_replanHeld || _library is not { } library)
         {
@@ -591,15 +685,17 @@ public sealed partial class RacePlansViewModel(TelemetryRuntime runtime, Setting
         for (var i = 0; i < result.Plans.Count; i++)
         {
             var plan = result.Plans[i];
-            var segments = plan.Stints.Select(s => new PlanSegmentViewModel(s.Compound, Math.Max(24, BarWidth * s.Laps / result.RaceLaps - 4),
+            var segments = plan.Stints.Select(s => new PlanSegmentViewModel(s.Compound, s.Laps,
                 s.StartWear > 0 ? $"{s.Laps} U" : $"{s.Laps}",
                 string.Create(CultureInfo.InvariantCulture, $"{s.Compound} · laps {s.FirstLap}–{s.LastLap}{(s.StartWear > 0 ? $" · used set, {s.StartWear:0} % worn" : " · new set")}"))).ToList();
-            Plans.Add(new PlanRowViewModel(i + 1, plan, segments, i < PlanBrushes.Length ? PlanBrushes[i] : Palette.TextMid));
+            Plans.Add(new PlanRowViewModel(i + 1, plan, segments));
         }
 
         HasPlans = Plans.Count > 0;
         _shownPlans = result;
-        BuildCharts();
+        SelectedPlan = Plans.FirstOrDefault(p => p.Mix == picked) ?? Plans.FirstOrDefault();
+        ListPlans();
+        Fuel.Update();
     }
 
     private const string ChartTitle = "Predicted lap times · fuel load included, stops not";
@@ -623,45 +719,49 @@ public sealed partial class RacePlansViewModel(TelemetryRuntime runtime, Setting
         BuildCharts();
     }
 
-    /// <summary>The three best plans on one chart, or (<see cref="SplitChart"/>) each on its own.</summary>
+    /// <summary>The best plans and the picked one on one chart, or (<see cref="SplitChart"/>) each on its own.</summary>
     private void BuildCharts()
     {
         PlanCharts.Clear();
         ChartSync.Reset();
-        if (!HasPlans || _shownPlans is not { } result)
+        if (!HasPlans || _shownPlans is null)
         {
             PlanChart = null;
             return;
         }
 
-        var top = result.Plans.Take(PlanHex.Length).ToList();
+        var top = Plans.Where(p => p.Rank <= PlansListed || p == SelectedPlan).ToList();
         if (!SplitChart)
         {
             PlanChart = new ChartModel(ChartTitle, [.. top.Select(PlanSeries)], XLabel: "Lap", IntegerX: true,
-                Timeline: [.. top.Select(PlanRow)], YIsTime: true);
+                Timeline: [.. top.Select(PlanTimeline)], YIsTime: true);
             return;
         }
 
         // One value axis for them all, so the charts compare at a glance.
-        var times = top.SelectMany(p => PlanSeries(p, 0).Y).ToList();
+        var times = top.SelectMany(p => PlanSeries(p).Y).ToList();
         var pad = Math.Max(0.2, (times.Max() - times.Min()) * 0.06);
         var range = (times.Min() - pad, times.Max() + pad);
         PlanChart = null;
-        for (var i = 0; i < top.Count; i++)
+        foreach (var row in top)
         {
-            var plan = top[i];
-            var gap = plan.GapSeconds < 0.05 ? "" : string.Create(CultureInfo.InvariantCulture, $" · +{plan.GapSeconds:0.0} s");
-            PlanCharts.Add(new ChartModel($"#{i + 1}{gap}", [PlanSeries(plan, i)], XLabel: "Lap", IntegerX: true,
-                Timeline: [PlanRow(plan, i)], YIsTime: true, YRange: range, TimelineRow: 0.32));
+            var gap = row.Plan.GapSeconds < 0.05 ? "" : string.Create(CultureInfo.InvariantCulture, $" · +{row.Plan.GapSeconds:0.0} s");
+            PlanCharts.Add(new ChartModel($"{row.RankText}{gap}", [PlanSeries(row)], XLabel: "Lap", IntegerX: true,
+                Timeline: [PlanTimeline(row)], YIsTime: true, YRange: range, TimelineRow: 0.32));
         }
     }
+
+    /// <summary>The picked plan in its full colour; the others stand back, unless each has a chart of its own.</summary>
+    private string ChartHex(PlanRowViewModel row) =>
+        PlanHex[Math.Min(row.Rank, PlanHex.Length) - 1] is var hex && (row.IsPicked || SplitChart) ? hex : Palette.FadedHex(hex, UnpickedShare);
 
     /// <summary>
     /// A plan's predicted lap times as one line: each stint runs on half a lap to the stop, where the line steps to the
     /// next stint's pace, so the stop reads as a step on the PIT line rather than a gap or a slope across it.
     /// </summary>
-    private static ChartSeries PlanSeries(RacePlan plan, int index)
+    private ChartSeries PlanSeries(PlanRowViewModel row)
     {
+        var plan = row.Plan;
         var (x, y) = (new List<double>(), new List<double>());
         var stints = plan.Stints;
         for (var s = 0; s < stints.Count; s++)
@@ -689,16 +789,17 @@ public sealed partial class RacePlansViewModel(TelemetryRuntime runtime, Setting
             }
         }
 
-        return new ChartSeries($"#{index + 1} {string.Join("-", stints.Select(st => Palette.CompoundLetter(st.Compound)))}", PlanHex[index],
-            [.. x], [.. y], Line: index == 0 ? ChartLine.Solid : ChartLine.Dashed, LineWidth: index == 0 ? 2.75f : 2);
+        return new ChartSeries($"{row.RankText} {string.Join("-", stints.Select(st => Palette.CompoundLetter(st.Compound)))}", ChartHex(row),
+            [.. x], [.. y], Line: row.IsPicked ? ChartLine.Solid : ChartLine.Dashed, LineWidth: row.IsPicked ? 2.75f : 1.75f);
     }
 
     /// <summary>A plan's stints as a timeline row under the plot, a PIT chip at each stop.</summary>
-    private static ChartTimelineRow PlanRow(RacePlan plan, int index)
+    private ChartTimelineRow PlanTimeline(PlanRowViewModel row)
     {
+        var plan = row.Plan;
         var segments = plan.Stints.Select(st => new ChartTimelineSegment(st.FirstLap - 0.5 + 0.08, st.LastLap + 0.5 - 0.08,
             Palette.CompoundLetter(st.Compound), $"{st.Compound.ToUpperInvariant()} · {st.Laps} LAPS", "", Hex(Palette.Compound(st.Compound)))).ToList();
-        return new ChartTimelineRow($"#{index + 1}", PlanHex[index], segments, [.. plan.Stops.Select(p => p.InLap + 0.5)]);
+        return new ChartTimelineRow(row.RankText, ChartHex(row), segments, [.. plan.Stops.Select(p => p.InLap + 0.5)]);
     }
 
     private static string Hex(IBrush brush) => brush is ISolidColorBrush solid ? $"#{solid.Color.R:X2}{solid.Color.G:X2}{solid.Color.B:X2}" : Palette.TextHiHex;

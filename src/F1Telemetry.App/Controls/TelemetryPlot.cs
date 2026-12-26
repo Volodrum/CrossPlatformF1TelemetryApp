@@ -651,7 +651,7 @@ public sealed class TelemetryPlot : ContentControl
 
             if (row.Label.Length > 0)
             {
-                plot.Add.Plottable(new BarChip(left, mid, y1 - y0, 4, Loc.T(row.Label), 14, Panel, raceColor, null, centred: false));
+                plot.Add.Plottable(new BarChip(left, mid, y1 - y0, 4, Loc.T(row.Label), 14, raceColor.Luminance < 0.48 ? TextHi : Panel, raceColor, null, centred: false));
             }
 
             for (var s = 0; s < row.Segments.Count; s++)

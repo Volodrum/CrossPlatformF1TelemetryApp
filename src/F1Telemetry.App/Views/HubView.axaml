@@ -24,10 +24,7 @@
                     ToolTip.Tip="What is saved at this track, what isn't yet, and the recordings that can go" />
             <Button Classes="tab" Theme="{StaticResource UnderlineTab}" Content="STRATEGY" Classes.selected="{Binding IsStrategyPage}"
                     Command="{Binding SetPageCommand}" CommandParameter="{x:Static vm:HubPage.Strategy}"
-                    ToolTip.Tip="The track's compounds and race plans, by race length" />
-            <Button Classes="tab" Theme="{StaticResource UnderlineTab}" Content="FUEL" Classes.selected="{Binding IsFuelPage}"
-                    Command="{Binding SetPageCommand}" CommandParameter="{x:Static vm:HubPage.Fuel}"
-                    ToolTip.Tip="Fuel burn by kind of lap (race, race sim, qualifying, quali sim), and the fuel for the race and for a qualifying run" />
+                    ToolTip.Tip="The track's race plans with the fuel each needs, and its compounds" />
             <Button Classes="tab" Theme="{StaticResource UnderlineTab}" Content="ENERGY" Classes.selected="{Binding IsEnergyPage}"
                     Command="{Binding SetPageCommand}" CommandParameter="{x:Static vm:HubPage.Energy}"
                     ToolTip.Tip="The track's ERS plan: a deploy mode per zone, for the race and for qualifying" />
@@ -53,13 +50,10 @@
       <Panel>
         <views:HubSessionsPanel IsVisible="{Binding IsSessionsPage}" />
         <ScrollViewer IsVisible="{Binding IsStrategyPage}">
-          <views:RacePlansPanel DataContext="{Binding Plans}" />
-        </ScrollViewer>
-        <ScrollViewer IsVisible="{Binding IsFuelPage}">
-          <views:FuelPanel DataContext="{Binding Fuel}" />
+          <views:RacePlansPanel DataContext="{Binding Plans}" ShowsFuel="True" />
         </ScrollViewer>
         <ScrollViewer IsVisible="{Binding IsEnergyPage}">
-          <views:HubEnergyPanel />
+          <views:HubEnergyPanel MinHeight="{Binding $parent[ScrollViewer].Viewport.Height}" />
         </ScrollViewer>
         <ScrollViewer IsVisible="{Binding IsGuidePage}">
           <views:HubGuidePanel />

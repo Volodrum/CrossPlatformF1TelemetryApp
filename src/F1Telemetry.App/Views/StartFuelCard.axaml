@@ -1,0 +1,28 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:F1Telemetry.App.ViewModels"
+             x:Class="F1Telemetry.App.Views.StartFuelCard"
+             x:DataType="vm:FuelViewModel">
+  <!-- The fuel to start the picked plan with, and how much over (or under) the race distance it is -->
+  <Border Classes="panel" Padding="16,14">
+    <StackPanel Spacing="10">
+      <WrapPanel ItemSpacing="28" LineSpacing="12">
+        <StackPanel Spacing="2" Background="Transparent" ToolTip.Tip="{Binding Basis}">
+          <TextBlock Classes="label" Text="{Binding Title}" TextWrapping="Wrap" />
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Classes="data-l" FontSize="34" Text="{Binding StartLaps}" />
+            <TextBlock Classes="data-s" FontSize="16" Foreground="{StaticResource TextMidBrush}" Text="{Binding StartKg}" VerticalAlignment="Bottom" Margin="0,0,0,7" />
+          </StackPanel>
+        </StackPanel>
+        <Grid ColumnDefinitions="150,Auto" ColumnSpacing="12" VerticalAlignment="Center" IsVisible="{Binding HasFuel}"
+              ToolTip.Tip="Laps of fuel carried on top of what the plan needs, for a fight or a safety car you don't get. Below zero the car starts lighter, and the difference has to be saved on the way.">
+          <TextBlock Classes="label" Text="OVER THE RACE DISTANCE · LAPS" TextWrapping="Wrap" VerticalAlignment="Center" />
+          <NumericUpDown Grid.Column="1" Name="Over" Classes="compact" Value="{Binding OverLaps}" Minimum="-3" Maximum="5" Increment="0.5" FormatString="+0.0;-0.0;0.0" Width="122" />
+        </Grid>
+      </WrapPanel>
+      <TextBlock Classes="body" FontSize="13.5" Text="{Binding Message}" Foreground="{Binding MessageBrush}" TextWrapping="Wrap" />
+      <TextBlock Classes="body" FontSize="13" Text="{Binding Source}" Foreground="{StaticResource SlowerBrush}" TextWrapping="Wrap"
+                 IsVisible="{Binding Source, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+    </StackPanel>
+  </Border>
+</UserControl>

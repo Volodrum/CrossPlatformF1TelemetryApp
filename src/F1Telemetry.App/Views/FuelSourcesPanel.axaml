@@ -1,0 +1,81 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:F1Telemetry.App.ViewModels"
+             xmlns:controls="using:F1Telemetry.App.Controls"
+             xmlns:views="using:F1Telemetry.App.Views"
+             x:Class="F1Telemetry.App.Views.FuelSourcesPanel"
+             x:DataType="vm:FuelViewModel">
+  <!-- Where the start fuel comes from: what each kind of lap burns here, and the runs it was measured on. Closed until asked for -->
+  <UserControl.Styles>
+    <!-- A kind of lap not driven yet steps back, so the measured ones read first -->
+    <Style Selector="Border.burn.empty">
+      <Setter Property="Opacity" Value="0.5" />
+    </Style>
+  </UserControl.Styles>
+  <Border Classes="panel" Padding="0" IsVisible="{Binding HasRuns}">
+    <StackPanel>
+      <Button Theme="{StaticResource FoldButton}" Classes.open="{Binding $parent[views:FuelSourcesPanel].IsOpen}" Click="OnFold"
+              Content="WHERE THE FUEL NUMBERS COME FROM" />
+      <StackPanel Spacing="16" Margin="16,4,16,16" IsVisible="{Binding $parent[views:FuelSourcesPanel].IsOpen}">
+        <ItemsControl ItemsSource="{Binding Cards}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel ItemSpacing="10" LineSpacing="10" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:FuelBurnCardViewModel">
+              <Border Classes="burn" Classes.empty="{Binding !HasBurn}" Background="{StaticResource RaisedBrush}" Padding="13,11" Width="186" ToolTip.Tip="{Binding Tip}">
+                <StackPanel Spacing="3">
+                  <TextBlock Classes="label strong" Text="{Binding Title}" TextWrapping="Wrap" />
+                  <TextBlock Classes="label" Text="{Binding Subtitle}" TextWrapping="Wrap" />
+                  <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,3,0,0">
+                    <TextBlock Classes="data-m" FontSize="24" Text="{Binding Value}" Foreground="{Binding ValueBrush}" />
+                    <TextBlock Classes="label" Text="KG/LAP" VerticalAlignment="Bottom" Margin="0,0,0,5" IsVisible="{Binding HasBurn}" />
+                  </StackPanel>
+                  <TextBlock Classes="mono" FontSize="12" Text="{Binding Range}" Foreground="{StaticResource TextMidBrush}" IsVisible="{Binding HasBurn}" />
+                  <TextBlock Classes="muted" FontSize="12" Text="{Binding Detail}" TextWrapping="Wrap" />
+                  <WrapPanel ItemSpacing="6" LineSpacing="4" Margin="0,4,0,0">
+                    <Border Classes="pill" BorderBrush="{StaticResource FasterBrush}" BorderThickness="1" IsVisible="{Binding IsUsed}">
+                      <TextBlock Text="RACE FUEL" FontFamily="{StaticResource DataFont}" FontSize="11" FontWeight="Bold" LetterSpacing="0.6" Foreground="{StaticResource FasterBrush}" />
+                    </Border>
+                    <Border Classes="pill" BorderBrush="{StaticResource SlowerBrush}" BorderThickness="1" IsVisible="{Binding FromOtherLengths}"
+                            ToolTip.Tip="No session at the race length picked had this kind of lap: taken from the other lengths.">
+                      <TextBlock Text="OTHER LENGTHS" FontFamily="{StaticResource DataFont}" FontSize="11" FontWeight="Bold" LetterSpacing="0.6" Foreground="{StaticResource SlowerBrush}" />
+                    </Border>
+                  </WrapPanel>
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <StackPanel Spacing="4">
+          <Grid ColumnDefinitions="*,72,28,*,86,64" ColumnSpacing="10">
+            <TextBlock Classes="label" Text="SESSION" />
+            <TextBlock Grid.Column="1" Classes="label" Text="LAPS" />
+            <TextBlock Grid.Column="3" Classes="label" Text="LAPS BY KIND" />
+            <TextBlock Grid.Column="4" Classes="label" Text="START · KG" HorizontalAlignment="Right" />
+            <TextBlock Grid.Column="5" Classes="label" Text="KG/LAP" HorizontalAlignment="Right" />
+          </Grid>
+          <ItemsControl ItemsSource="{Binding Runs}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:FuelRunRowViewModel">
+                <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,1,0,0" Padding="0,6" Background="Transparent" ToolTip.Tip="{Binding Why}">
+                  <Grid ColumnDefinitions="*,72,28,*,86,64" ColumnSpacing="10">
+                    <TextBlock Classes="body" FontSize="13" Text="{Binding Session}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                    <TextBlock Grid.Column="1" Classes="mono" FontSize="13" Text="{Binding LapRange}" VerticalAlignment="Center" />
+                    <controls:CompoundBadge Grid.Column="2" Compound="{Binding Compound}" Width="24" Height="24" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="3" Classes="mono" FontSize="12" Text="{Binding Laps}" Foreground="{StaticResource TextMidBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                    <TextBlock Grid.Column="4" Classes="mono" FontSize="13" Text="{Binding StartFuel}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="5" Classes="mono" FontSize="13" FontWeight="Bold" Text="{Binding Burn}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</UserControl>

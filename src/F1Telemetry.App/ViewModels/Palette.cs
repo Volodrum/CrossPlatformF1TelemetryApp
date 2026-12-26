@@ -41,7 +41,11 @@ public static class Palette
     public static readonly IBrush Orange = Brush("#FF8A3D");
 
     /// <summary>ERS deploy modes None, Medium, Hotlap, Overtake: one blue ramp, lighter = more power.</summary>
-    public static readonly string[] DeployModeHex = ["#3A404C", "#1F6FB2", "#4DB5FF", "#B5E2FF"];
+    public static readonly string[] DeployModeHex = ["#3A3A42", "#1F5FD0", "#3DA5F5", "#EAF7FF"];
+
+    /// <summary>None drawn as a thin line: its fill would vanish into the tarmac.</summary>
+    public const string DeployNoneLineHex = "#5C5C66";
+    public static readonly IBrush DeployNoneLine = Brush(DeployNoneLineHex);
     private static readonly IBrush[] DeployModeBrushes = [.. DeployModeHex.Select(Brush)];
 
     public static IBrush DeployMode(int mode) => mode is >= 0 and < 4 ? DeployModeBrushes[mode] : LineStrong;
@@ -50,6 +54,14 @@ public static class Palette
     public static IBrush OnDeployMode(int mode) => mode is 2 or 3 ? OnColor : TextHi;
 
     /// <summary>Race A / race B in the comparison tab (validated colour-blind safe on the dark panel).</summary>
+    /// <summary>A colour faded into a panel: <paramref name="share"/> of it (0–1), the rest the panel's.</summary>
+    public static string FadedHex(string hex, double share)
+    {
+        var (color, panel) = (Color.Parse(hex), Color.Parse(PanelHex));
+        byte Mix(byte a, byte b) => (byte)Math.Round(a * share + b * (1 - share));
+        return $"#{Mix(color.R, panel.R):X2}{Mix(color.G, panel.G):X2}{Mix(color.B, panel.B):X2}";
+    }
+
     public const string RaceAHex = "#3593DA";
     public const string RaceBHex = "#E06A1F";
     public static readonly IBrush RaceA = Brush(RaceAHex);

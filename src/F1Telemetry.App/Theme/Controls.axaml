@@ -276,6 +276,41 @@
         </Style>
       </ControlTheme>
 
+      <!-- The line that opens and closes a part of a page; "open" turns its arrow. -->
+      <ControlTheme x:Key="FoldButton" TargetType="Button">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{StaticResource TextMidBrush}" />
+        <Setter Property="FontFamily" Value="{StaticResource DataFont}" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="LetterSpacing" Value="1" />
+        <Setter Property="Padding" Value="16,0" />
+        <Setter Property="MinHeight" Value="44" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusAdorner" Value="{x:Null}" />
+        <Setter Property="Template">
+          <ControlTemplate>
+            <Border Name="PART_Root" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                <PathIcon Name="PART_Arrow" Width="10" Height="10" Foreground="{TemplateBinding Foreground}" Data="M2,0 L8,5 L2,10 Z" VerticalAlignment="Center" />
+                <ContentPresenter Grid.Column="1" c:Caps.On="True" Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" VerticalAlignment="Center" />
+              </Grid>
+            </Border>
+          </ControlTemplate>
+        </Setter>
+        <Style Selector="^:pointerover">
+          <Setter Property="Foreground" Value="{StaticResource TextHiBrush}" />
+        </Style>
+        <Style Selector="^:focus-visible">
+          <Setter Property="Background" Value="{StaticResource SelectedBrush}" />
+          <Setter Property="Foreground" Value="{StaticResource TextHiBrush}" />
+        </Style>
+        <Style Selector="^.open /template/ PathIcon#PART_Arrow">
+          <Setter Property="RenderTransform" Value="rotate(90deg)" />
+        </Style>
+      </ControlTheme>
+
       <!-- Main section tabs: the selected one is white, over a red bar on the row's hairline.
            Capitals on the header only: the page under the tab inherits what the tab itself sets. -->
       <ControlTheme x:Key="SectionTab" TargetType="TabItem">
@@ -702,6 +737,15 @@
   </Style>
 
   <!-- Inputs -->
+  <!-- A number box low and narrow enough to stand in a row of settings -->
+  <Style Selector="NumericUpDown.compact">
+    <Setter Property="MinHeight" Value="36" />
+    <Setter Property="FontSize" Value="16" />
+    <Setter Property="Padding" Value="10,0,4,0" />
+  </Style>
+  <Style Selector="NumericUpDown.compact /template/ ButtonSpinner /template/ RepeatButton">
+    <Setter Property="Width" Value="28" />
+  </Style>
   <Style Selector="ComboBox">
     <Setter Property="MinHeight" Value="44" />
     <Setter Property="Background" Value="{StaticResource RaisedBrush}" />

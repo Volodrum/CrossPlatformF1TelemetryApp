@@ -671,7 +671,7 @@ public sealed partial class EnergyViewModel : ObservableObject
         static List<ChartTimelineSegment> Row(IEnumerable<ModeRun> runs) =>
         [
             .. runs.Select(m => new ChartTimelineSegment(m.From, m.To, DeployModes.Letter(m.Mode), "", "",
-                m.Mode == DeployModes.None ? Palette.TextLoHex : Palette.DeployModeHex[Math.Clamp(m.Mode, 0, 3)],
+                m.Mode == DeployModes.None ? Palette.DeployNoneLineHex : Palette.DeployModeHex[Math.Clamp(m.Mode, 0, 3)],
                 Palette.DeployModeHex[Math.Clamp(m.Mode, 0, 3)])),
         ];
     }
@@ -695,7 +695,7 @@ public sealed partial class EnergyViewModel : ObservableObject
     /// <summary>The key to a deploy-mode map: each mode's colour, and the battery labels at each switch.</summary>
     public static IReadOnlyList<LegendEntry> ModeLegend() =>
     [
-        new("N · NONE", Palette.TextLo, 2),
+        new("N · NONE", Palette.DeployNoneLine, 2),
         .. new[] { DeployModes.Medium, DeployModes.Hotlap, DeployModes.Overtake }
             .Select(mode => new LegendEntry($"{DeployModes.Letter(mode)} · {DeployModes.Name(mode).ToUpperInvariant()}", Palette.DeployMode(mode))),
         new("% · BATTERY AT EACH SWITCH", Palette.TextHi, 2),
