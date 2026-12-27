@@ -96,7 +96,17 @@
   "Could not delete every recording: {0}": "Не вдалося видалити всі записи: {0}",
   "Car model from {0} laps with engine power at this track (the hub's and every unsaved recording's).": "Модель боліда з {0} {0|кола|кіл|кіл} із потужністю двигуна на цій трасі (з хабу та всіх незбережених записів).",
   "Car model from 1 lap with engine power at this track (the hub's and every unsaved recording's).": "Модель боліда з 1 кола з потужністю двигуна на цій трасі (з хабу та всіх незбережених записів).",
-  "The ERS plan of the track: race plans on the typical laps of every session here (saved and unsaved) averaged, qualifying plans on the fastest of their laps, simulated on the car model learned from all of them.": "План ERS траси: плани гонки – на усереднених типових колах кожної сесії тут (збереженої й незбереженої), плани кваліфікації – на найшвидшому з їхніх кіл, змодельовані на моделі боліда, вивченій за всіма ними.",
+  "The ERS plan of the track: race plans on the typical laps of the ticked sessions averaged, qualifying plans on the fastest of their laps, simulated on the car model learned from every session here (saved and unsaved). With fewer than 3 typical laps in the ticked sessions it takes the session being driven. The ERS plan overlay plans on the same laps.": "План ERS траси: плани гонки – на усереднених типових колах позначених сесій, плани кваліфікації – на найшвидшому з їхніх кіл, змодельовані на моделі боліда, вивченій за всіма сесіями тут (збереженими й незбереженими). Якщо в позначених сесіях менше ніж 3 типові кола, береться сесія, яку ви зараз їдете. Оверлей плану ERS планує на тих самих колах.",
+  "{0} OF {1} SESSIONS": "СЕСІЇ: {0}/{1}",
+  "{0} LAPS · THIS SESSION": "{0} {0|КОЛО|КОЛА|КІЛ} · ЦЯ СЕСІЯ",
+  "1 LAP · THIS SESSION": "1 КОЛО · ЦЯ СЕСІЯ",
+  "The sessions the ERS plan is built on, here and on the overlay": "Сесії, на яких побудовано план ERS, тут і в оверлеї",
+  "SESSIONS IN THE ERS PLAN": "СЕСІЇ В ПЛАНІ ERS",
+  "The plan here and the ERS plan overlay use the typical laps of the ticked sessions. The car model learns from every session.": "План тут і оверлей плану ERS беруть типові кола позначених сесій. Модель боліда вчиться на кожній сесії.",
+  "The plan needs at least one session.": "Плану потрібна принаймні одна сесія.",
+  "joins when it ends": "додасться, коли закінчиться",
+  "no lap to plan on": "немає кола для плану",
+  "WHAT THE CAR MODEL LEARNED": "ЧОГО НАВЧИЛАСЯ МОДЕЛЬ БОЛІДА",
   "The track's compound library and race plans from the sessions saved to the hub and every recording here not saved to it. Pick the race length to plan for: wear, degradation, cliff and fuel come from the sessions run at it.": "Бібліотека сумішей і плани гонки траси із сесій, збережених у хабі, та всіх тутешніх записів, що в ньому не збережені. Виберіть довжину гонки для планування: знос, деградація, обрив і пальне беруться із сесій, проїханих на ній.",
 
   // TUNE page

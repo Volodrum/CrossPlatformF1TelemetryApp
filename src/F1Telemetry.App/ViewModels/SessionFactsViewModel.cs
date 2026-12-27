@@ -70,7 +70,14 @@ public sealed class SessionFactsViewModel
         }
 
         _fourth.Label = "PIT STOPS";
-        _fourth.Show($"{facts.Stops}", facts.StopLossSeconds is { } loss ? $"{loss:0.0} s lost" : "");
+        if (facts.Stops is { } stops)
+        {
+            _fourth.Show($"{stops}", facts.StopLossSeconds is { } loss ? $"{loss:0.0} s lost" : "");
+        }
+        else
+        {
+            _fourth.ShowNone("No lap has a time");
+        }
     }
 
     private void ShowRun(SessionFacts facts)

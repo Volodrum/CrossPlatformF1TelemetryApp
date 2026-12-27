@@ -29,13 +29,27 @@
     <Style Selector="Grid.narrow StackPanel.fact > TextBlock.label">
       <Setter Property="MaxWidth" Value="100" />
     </Style>
+    <!-- What the plan is built on goes under the figures there -->
+    <Style Selector="StackPanel.from">
+      <Setter Property="Grid.Column" Value="2" />
+      <Setter Property="Spacing" Value="4" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Grid.narrow > StackPanel.from">
+      <Setter Property="Grid.Row" Value="1" />
+      <Setter Property="Grid.Column" Value="0" />
+      <Setter Property="Grid.ColumnSpan" Value="4" />
+      <Setter Property="Orientation" Value="Horizontal" />
+      <Setter Property="Spacing" Value="12" />
+      <Setter Property="Margin" Value="0,10,0,0" />
+    </Style>
     <Style Selector="Grid.narrow Border.segmented Button">
       <Setter Property="Padding" Value="9,0" />
     </Style>
   </UserControl.Styles>
-  <Grid RowDefinitions="Auto,*" RowSpacing="12" DataContext="{Binding EnergyPlan}" x:DataType="vm:EnergyPlanViewModel">
+  <Grid RowDefinitions="Auto,*,Auto" RowSpacing="12" DataContext="{Binding EnergyPlan}" x:DataType="vm:EnergyPlanViewModel">
     <Border Classes="panel" Padding="16,11">
-      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16" controls:Narrow.Below="800">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="16" controls:Narrow.Below="800">
         <Border Classes="segmented" VerticalAlignment="Center" IsVisible="{Binding CanPlan}">
           <StackPanel Orientation="Horizontal">
             <Button Theme="{StaticResource ModeToggle}" Content="RACE" Classes.selected="{Binding IsRace}"
@@ -60,14 +74,19 @@
             <TextBlock Classes="figure" Text="{Binding LineBattery}" />
           </StackPanel>
         </Grid>
-        <ContentControl Grid.Column="2" Content="{Binding Confidence}" VerticalAlignment="Center" IsVisible="{Binding HasPlan}"
+        <StackPanel Classes="from">
+          <views:ErsSessionsButton DataContext="{Binding $parent[views:HubEnergyPanel].((vm:HubViewModel)DataContext), FallbackValue={x:Null}}" />
+          <TextBlock Classes="label" Text="{Binding LapsText}" HorizontalAlignment="Center" VerticalAlignment="Center" ToolTip.Tip="{Binding Basis}"
+                     IsVisible="{Binding HasPlan}" />
+        </StackPanel>
+        <ContentControl Grid.Column="3" Content="{Binding Confidence}" VerticalAlignment="Center" IsVisible="{Binding HasPlan}"
                         ToolTip.Tip="{Binding ConfidenceNote}" />
         <TextBlock Grid.Column="1" Classes="body" Text="{Binding Note}" Foreground="{StaticResource SlowerBrush}" VerticalAlignment="Center"
                    IsVisible="{Binding Note, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
       </Grid>
     </Border>
 
-    <Border Grid.Row="1" Classes="panel" Padding="0" MinHeight="330">
+    <Border Name="Map" Grid.Row="1" Classes="panel" Padding="0" MinHeight="330">
       <Panel>
         <DockPanel IsVisible="{Binding HasMap}">
           <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,1,0,0" Padding="16,9">
@@ -103,5 +122,7 @@
         <TextBlock Classes="muted" Text="Planning…" Margin="16,12" HorizontalAlignment="Left" VerticalAlignment="Top" IsVisible="{Binding IsBusy}" />
       </Panel>
     </Border>
+
+    <views:CarModelPanel Name="Learned" Grid.Row="2" DataContext="{Binding $parent[views:HubEnergyPanel].((vm:HubViewModel)DataContext).CarModel, FallbackValue={x:Null}}" />
   </Grid>
 </UserControl>

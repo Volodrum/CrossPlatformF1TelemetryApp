@@ -16,6 +16,10 @@ public static class HubPlanInputs
     public static async Task<(PlanInputs? Inputs, string Unavailable)> PlanInputsAsync(this TrackHubService hub, ErsCarModel model, IReadOnlyList<TrackSession> sessions) =>
         Wrap(model, await hub.PlanLapsAsync(model, sessions));
 
+    /// <summary>The ERS plan's laps (see <see cref="TrackHubService.ErsPlanLapsAsync"/>); null when there are none.</summary>
+    public static PlanInputs? ToInputs(this ErsPlanLaps laps, ErsCarModel model) =>
+        Wrap(model, (laps.Laps, "")).Item1 is { } inputs ? inputs with { IsDriven = laps.From is ErsLapsFrom.Driven or ErsLapsFrom.FewDriven } : null;
+
     private static (PlanInputs?, string) Wrap(ErsCarModel model, (HubPlanLaps? Laps, string Unavailable) result) =>
         result.Laps is { } laps
             ? (new PlanInputs(model, laps.Race, laps.RaceLaps, laps.RaceBasis, laps.Qualifying, laps.QualifyingBasis), "")

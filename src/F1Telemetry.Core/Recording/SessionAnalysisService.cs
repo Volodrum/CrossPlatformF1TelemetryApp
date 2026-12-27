@@ -145,6 +145,31 @@ public sealed class SessionAnalysisService(ITelemetryStore store, StrategyOption
     }
 
     /// <summary>
+    /// The tyre sets for the race of the weekend under way: what the newest practice or qualifying with sets left, or what
+    /// the race being recorded (<paramref name="live"/>) started with. Null once a race has been run since.
+    /// </summary>
+    public async Task<WeekendSets?> LoadWeekendSetsAsync(GameFormat format, int trackId, long? live, CancellationToken ct = default)
+    {
+        foreach (var session in (await LoadTrackSessionsAsync(format, trackId, ct)).Reverse())
+        {
+            var type = session.SessionType;
+            var isLive = session.Recording is { } r && r.Id == live;
+            if (SessionTypes.IsRace(type) && !isLive)
+            {
+                return null;
+            }
+
+            if (session.Recording is { } recording && (SessionTypes.IsRace(type) || SessionTypes.IsPractice(type) || SessionTypes.IsQualifying(type))
+                && RaceTyreSets.ForPlanning(await store.GetTyreSetsAsync(recording.Id, ct), type) is { } sets)
+            {
+                return new WeekendSets(recording, sets);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// A session's laps and analysis: a saved session's from what the hub kept (whether or not its recording is still
     /// there: the hub is what it was saved as), an unsaved one's from its recording. Null when it has no laps.
     /// </summary>
@@ -193,28 +218,16 @@ public sealed class SessionAnalysisService(ITelemetryStore store, StrategyOption
     }
 
     /// <summary>
-    /// The compound library of <paramref name="anchor"/>'s track and game format, from every session there, with paces
-    /// in <paramref name="anchor"/>'s conditions (see <see cref="CompoundLibraryBuilder"/>).
-    /// </summary>
-    public async Task<CompoundLibrary> BuildCompoundLibraryAsync(RecordingInfo anchor, CancellationToken ct = default) =>
-        (await BuildTrackKnowledgeAsync(anchor.Format, anchor.TrackId, anchor.Id, ct: ct)).Library;
-
-    /// <summary>
     /// The compound library of a track with the data guide for it: what the plans know there and what to drive next.
-    /// Built on the track hub's sessions and every recording there not saved to it.
-    /// </summary>
-    /// <param name="anchorRecordingId">
-    /// The session whose conditions the paces are in: a recording's id, or a hub session's as its
-    /// <see cref="HubSession.AsRecording"/> gives it. Null (the session being driven now has no recording, say) takes the
+    /// Built on the track hub's sessions and every recording there not saved to it, with paces in the conditions of the
     /// session with the most laps.
-    /// </param>
+    /// </summary>
     /// <param name="raceLength">The race length to plan for (see <see cref="CompoundLibraryBuilder.Build"/>); 0 pools them.</param>
-    public async Task<TrackKnowledge> BuildTrackKnowledgeAsync(GameFormat format, int trackId, long? anchorRecordingId, int raceLength = 0,
+    public async Task<TrackKnowledge> BuildTrackKnowledgeAsync(GameFormat format, int trackId, int raceLength = 0,
         Func<TrackSession, bool>? include = null, CancellationToken ct = default)
     {
-        var all = await LoadTrackSessionsAsync(format, trackId, ct);
         var sessions = new List<RaceInput>();
-        foreach (var session in all.Where(s => include is null || include(s)))
+        foreach (var session in (await LoadTrackSessionsAsync(format, trackId, ct)).Where(s => include is null || include(s)))
         {
             if (await LoadRaceAsync(session, ct) is { } race)
             {
@@ -222,15 +235,13 @@ public sealed class SessionAnalysisService(ITelemetryStore store, StrategyOption
             }
         }
 
-        // A saved recording is analysed as its hub copy: anchor on that.
-        var anchor = all.FirstOrDefault(s => s.Recording?.Id == anchorRecordingId && s.Saved is not null) is { Saved: { } copy } ? -copy.Id : anchorRecordingId;
-        return BuildTrackKnowledge(sessions, anchor, raceLength);
+        return BuildTrackKnowledge(sessions, raceLength);
     }
 
     /// <summary>The compound library, data guide and fuel of these sessions (see <see cref="BuildTrackKnowledgeAsync"/>).</summary>
-    public TrackKnowledge BuildTrackKnowledge(IReadOnlyList<RaceInput> sessions, long? anchorRecordingId, int raceLength = 0)
+    public TrackKnowledge BuildTrackKnowledge(IReadOnlyList<RaceInput> sessions, int raceLength = 0)
     {
-        var library = CompoundLibraryBuilder.Build(sessions, anchorRecordingId, options, raceLength);
+        var library = CompoundLibraryBuilder.Build(sessions, null, options, raceLength);
         return new TrackKnowledge(library, DataGuideBuilder.Build(library, sessions, options), FuelModelBuilder.Build(sessions, raceLength, options));
     }
 

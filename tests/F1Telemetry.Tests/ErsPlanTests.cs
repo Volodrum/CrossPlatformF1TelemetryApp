@@ -279,6 +279,33 @@ public class ErsPlanTests
         Assert.True(attack.EndStore >= steady - ErsOptimizer.OneMj - ErsOptimizer.Quantum);
     }
 
+    /// <summary>
+    /// The hub's page shows the lap a race repeats; the overlay plans from the battery the car has. With the battery the
+    /// hub's plan starts with, both are the same lap: of a session's typical lap, with a full race reserve.
+    /// </summary>
+    [Fact]
+    public void From_the_battery_the_hubs_plan_starts_with_the_overlay_plans_the_same_lap()
+    {
+        var session = LapProfile.Average([.. new[] { 1_500_000.0, 2_000_000, 2_500_000 }.Select(store => LapProfile.From(DriveLap(store), GameFormat.F1_26)!)])!;
+        var simulator = LapSimulator.Create(session, Model, LapSimulator.RaceReserve)!;
+        var hub = ErsOptimizer.Plan(simulator, PlanKind.Race).Plan;
+
+        var overlay = new ErsPlanner(simulator, PlanKind.Race).PlanFrom(PlanKind.Race, hub.StartStore, hub.StartStore);
+
+        Assert.True(hub.Zones.Count > 1 && hub.Deployed > 0);
+        Assert.Equal(hub.Zones.Select(z => (z.Number, z.From, z.To, z.Choice)), overlay.Zones.Select(z => (z.Number, z.From, z.To, z.Choice)));
+        Assert.Equal(hub.Modes, overlay.Modes);
+
+        // Where the line is on a straight, the hub's lap starts at the first corner exit and its last zone runs on across
+        // the line. The overlay plans at the line, from the battery there: what is left of that zone, then the same zones.
+        var straight = Simulator(2_000_000, reserve: LapSimulator.RaceReserve, line: LineOnStraight);
+        var repeated = ErsOptimizer.Plan(straight, PlanKind.Race).Plan;
+        var fromLine = new ErsPlanner(straight, PlanKind.Race).PlanFrom(PlanKind.Race, repeated.LineStore, repeated.StartStore);
+        Assert.True(repeated.CrossesLine);
+        Assert.Equal(0, fromLine.Zones[0].From);
+        Assert.Equal(repeated.Zones.Select(z => (z.From, z.To, z.Choice)), fromLine.Zones.Skip(1).Select(z => (z.From, z.To, z.Choice)));
+    }
+
     [Fact]
     public void The_coach_reads_the_plan_at_the_cars_position()
     {

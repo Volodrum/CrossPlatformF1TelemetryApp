@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using System.Globalization;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -11,29 +10,10 @@ using Microsoft.Extensions.Logging;
 
 namespace F1Telemetry.App.ViewModels;
 
-/// <summary>One deploy zone of the plan, next to what the session ran there.</summary>
-public sealed record ZoneRowViewModel(ZonePlan Zone, IReadOnlyList<ModeShare> Driven, EnergyUnit Unit)
-{
-    public string Number => $"Z{Zone.Number}";
-    public string Range => $"{(Zone.From / 1000).ToString("0.00", CultureInfo.InvariantCulture)}–{(Zone.EndOnLap / 1000).ToString("0.00", CultureInfo.InvariantCulture)} km";
-
-    public IReadOnlyList<ModeShare> Plan => Zone.Choice.First == Zone.Choice.Then
-        ? [Share(Zone.Choice.First, "")]
-        : [Share(Zone.Choice.First, ""), Share(Zone.Choice.Then, "")];
-
-    public string Description => Zone.CrossesLine ? $"{Zone.Choice.Describe()}, across the line" : Zone.Choice.Describe();
-    public string Battery => $"{EnergyText.Format(Zone.EntryStore, Unit)} → {EnergyText.Format(Zone.ExitStore, Unit)}";
-    public string Gain => Math.Abs(Zone.Gain) < 0.0005 ? "0.000" : (Zone.Gain > 0 ? "−" : "+") + Math.Abs(Zone.Gain).ToString("0.000", CultureInfo.InvariantCulture);
-    public IBrush GainBrush => Zone.Gain >= 0.0005 ? Palette.Faster : Zone.Gain <= -0.0005 ? Palette.Slower : Palette.TextMid;
-
-    public static ModeShare Share(int mode, string text) =>
-        new(DeployModes.Letter(mode), DeployModes.Name(mode).ToUpperInvariant(), text, Palette.DeployMode(mode), Palette.OnDeployMode(mode));
-}
-
 /// <summary>
-/// The ERS lap plan for the session on the energy tab: qualifying (one fast lap from a full battery, built on the
-/// session's fastest lap) or race (a lap that deploys what it harvests, so every lap of the race can run it, built on the
-/// session's typical lap), simulated on the track's car model.
+/// The ERS lap plan of the hub's energy page: qualifying (one fast lap from a full battery, built on the ticked sessions'
+/// fastest lap) or race (a lap that deploys what it harvests, so every lap of the race can run it, built on their typical
+/// lap), simulated on the track's car model. Energies are in percent of the battery.
 /// </summary>
 public sealed partial class EnergyPlanViewModel(ILogger<EnergyPlanViewModel> log) : ObservableObject
 {
@@ -46,19 +26,19 @@ public sealed partial class EnergyPlanViewModel(ILogger<EnergyPlanViewModel> log
     private int _version;
 
     [ObservableProperty] public partial PlanKind Kind { get; set; } = PlanKind.Race;
-    [ObservableProperty] public partial EnergyUnit Unit { get; set; } = EnergyUnit.Mj;
     [ObservableProperty] public partial PlanResult? Result { get; set; }
     [ObservableProperty] public partial bool IsBusy { get; set; }
     [ObservableProperty] public partial bool CanPlan { get; set; }
     [ObservableProperty] public partial string Note { get; set; } = "";
     [ObservableProperty] public partial string Basis { get; set; } = "";
+
+    /// <summary>How many typical laps the plan is built on, and that they are of the session being driven when they are.</summary>
+    [ObservableProperty] public partial string LapsText { get; set; } = "";
+
     [ObservableProperty] public partial string Predicted { get; set; } = "—";
     [ObservableProperty] public partial string Gain { get; set; } = "—";
-    [ObservableProperty] public partial string Battery { get; set; } = "—";
     [ObservableProperty] public partial string BatteryNote { get; set; } = "";
-    [ObservableProperty] public partial string Energy { get; set; } = "—";
     [ObservableProperty] public partial string EnergyNote { get; set; } = "";
-    [ObservableProperty] public partial string Budget { get; set; } = "—";
     [ObservableProperty] public partial string BudgetNote { get; set; } = "";
     [ObservableProperty] public partial Chip? Confidence { get; set; }
     [ObservableProperty] public partial string ConfidenceNote { get; set; } = "";
@@ -68,8 +48,6 @@ public sealed partial class EnergyPlanViewModel(ILogger<EnergyPlanViewModel> log
     /// deploy mode and battery there, for the track map; null without a plan or a line (laps kept before the line was).
     /// </summary>
     [ObservableProperty] public partial IReadOnlyList<TelemetrySample>? MapLine { get; set; }
-
-    [ObservableProperty] public partial string MapTitle { get; set; } = "";
 
     /// <summary>The plan's deploy zones and the recharging between them, in the order they are driven.</summary>
     [ObservableProperty] public partial IReadOnlyList<StretchViewModel> Stretches { get; set; } = [];
@@ -88,12 +66,9 @@ public sealed partial class EnergyPlanViewModel(ILogger<EnergyPlanViewModel> log
     /// </summary>
     public Core.Tracks.TrackOutline? Outline { get; set; }
 
-    public ObservableCollection<ZoneRowViewModel> Zones { get; } = [];
-
     public bool HasPlan => Result is not null;
     public bool IsQualifying => Kind == PlanKind.Qualifying;
     public bool IsRace => Kind == PlanKind.Race;
-    public string UnitLabel => EnergyText.Unit(Unit);
 
     /// <summary>The lap the current plan is built on.</summary>
     public LapProfile? Lap => _inputs is not { } inputs ? null : Kind == PlanKind.Race ? inputs.Race : inputs.Qualifying;
@@ -106,12 +81,6 @@ public sealed partial class EnergyPlanViewModel(ILogger<EnergyPlanViewModel> log
         OnPropertyChanged(nameof(IsQualifying));
         OnPropertyChanged(nameof(IsRace));
         _ = RecomputeAsync();
-    }
-
-    partial void OnUnitChanged(EnergyUnit value)
-    {
-        OnPropertyChanged(nameof(UnitLabel));
-        Render(Result);
     }
 
     partial void OnMapLineChanged(IReadOnlyList<TelemetrySample>? value)
@@ -196,7 +165,7 @@ public sealed partial class EnergyPlanViewModel(ILogger<EnergyPlanViewModel> log
             log.LogError(ex, "ERS plan failed");
             if (version == _version)
             {
-                Show(null, $"Could not plan this session: {ex.Message}");
+                Show(null, $"Could not make a plan: {ex.Message}");
             }
         }
         finally
@@ -217,51 +186,45 @@ public sealed partial class EnergyPlanViewModel(ILogger<EnergyPlanViewModel> log
         Result = result;
     }
 
-    /// <summary>Fills the texts and zone rows from <paramref name="shown"/> in the current <see cref="Unit"/>.</summary>
+    /// <summary>Fills the texts and the map from <paramref name="shown"/>.</summary>
     private void Render(PlanResult? shown)
     {
-        Zones.Clear();
         if (shown is not { } result || _shownLap is not { } lap)
         {
-            Basis = "";
-            (MapLine, MapTitle, Stretches, LineBattery) = (null, "", [], "—");
+            (Basis, LapsText) = ("", "");
+            (MapLine, Stretches, LineBattery) = (null, [], "—");
             return;
         }
 
         var plan = result.Plan;
-        var unit = Unit;
-        string E(double joules) => EnergyText.WithUnit(joules, unit);
+        string E(double joules) => EnergyText.WithUnit(joules, EnergyUnit.Percent);
 
         Basis = _shownBasis;
+        LapsText = _inputs is { } inputs ? (inputs.RaceLaps == 1 ? "1 LAP" : $"{inputs.RaceLaps} LAPS") + (inputs.IsDriven ? " · THIS SESSION" : "") : "";
         Predicted = TimeFormat.Lap(result.PredictedSeconds(lap.ActualSeconds) * 1000);
         MapLine = Line(lap, plan, Outline);
-        MapTitle = $"{(plan.Kind == PlanKind.Race ? "RACE" : "QUALIFYING")} PLAN · {Predicted}";
-        Stretches = [.. PlanStretches.Of(plan, lap.Length).Select(s => new StretchViewModel(s, lap.Length))];
+        Stretches = [.. PlanStretches.Of(plan, lap.Length).Select(s => new StretchViewModel(s, lap.Length, s.Zone is { } zone ? Driven(lap, zone) : ""))];
         string Percent(double joules) => EnergyText.Format(joules, EnergyUnit.Percent);
         LineBattery = plan.Kind == PlanKind.Race ? $"{Percent(plan.LineStore)} %" : $"{Percent(plan.StartStore)} → {Percent(plan.EndStore)} %";
         Gain = (result.Gain >= 0 ? "−" : "+") + Math.Abs(result.Gain).ToString("0.000", CultureInfo.InvariantCulture) + " s";
-        Battery = plan.StartsAtLine
-            ? $"{EnergyText.Format(plan.StartStore, unit)} → {EnergyText.Format(plan.EndStore, unit)}"
-            : EnergyText.Format(plan.LineStore, unit);
         BatteryNote = plan.Kind == PlanKind.Qualifying
             ? "Charge the battery full on the out-lap; the lap may end empty."
             : plan.CrossesLine
                 ? $"Cross the line with {E(plan.LineStore)} every lap. The last zone runs on across the line: the speed built out of the last corner carries down the straight, so the plan counts it on the next lap, with what is left in the battery there. The plan never takes the battery below {E(LapSimulator.RaceReserve)}: room for a lap not driven exactly to plan."
                 : $"Cross the line with {E(plan.StartStore)} every lap. The plan never takes the battery below {E(LapSimulator.RaceReserve)}: room for a lap not driven exactly to plan.";
-        Energy = $"{EnergyText.Format(plan.Harvested, unit)} / {EnergyText.Format(plan.Deployed, unit)}";
         EnergyNote = plan.Kind == PlanKind.Qualifying
             ? $"Deploys {E(plan.Deployed)}: the full battery plus what the lap harvests."
             : $"Harvest {E(plan.Harvested)} and deploy {E(plan.Deployed)} on every lap: the same energy each lap, so every race lap runs this plan.";
 
         static string S(double seconds) => seconds.ToString("0.00", CultureInfo.InvariantCulture);
         var oneMj = E(ErsOptimizer.OneMj);
-        (Budget, BudgetNote) = (result.AttackGain, result.RecoverCost, plan.Kind) switch
+        BudgetNote = (result.AttackGain, result.RecoverCost, plan.Kind) switch
         {
-            (_, _, PlanKind.Qualifying) => ("—", "Qualifying spends everything: there is nothing to save for."),
-            ({ } attack, { } recover, _) => ($"{oneMj} ≈ {S(attack)} s", $"Spending {oneMj} more on one lap gains about {S(attack)} s; winning it back costs about {S(recover)} s."),
-            ({ } attack, null, _) => ($"{oneMj} ≈ {S(attack)} s", $"Spending {oneMj} more on one lap gains about {S(attack)} s."),
-            (null, { } recover, _) => ($"{oneMj} ≈ {S(recover)} s", $"The battery has no {oneMj} to spare at the line; winning {oneMj} back costs about {S(recover)} s."),
-            _ => ("—", $"Neither spending nor winning back {oneMj} fits this lap."),
+            (_, _, PlanKind.Qualifying) => "Qualifying spends everything: there is nothing to save for.",
+            ({ } attack, { } recover, _) => $"Spending {oneMj} more on one lap gains about {S(attack)} s; winning it back costs about {S(recover)} s.",
+            ({ } attack, null, _) => $"Spending {oneMj} more on one lap gains about {S(attack)} s.",
+            (null, { } recover, _) => $"The battery has no {oneMj} to spare at the line; winning {oneMj} back costs about {S(recover)} s.",
+            _ => $"Neither spending nor winning back {oneMj} fits this lap.",
         };
 
         var check = result.Check;
@@ -272,16 +235,12 @@ public sealed partial class EnergyPlanViewModel(ILogger<EnergyPlanViewModel> log
             : $"Your modes, with the deploy map's output, replay the lap {error} s {(check.Error > 0 ? "slow" : "fast")}: the map "
               + $"{(check.MapEndStore > check.ActualEndStore ? "credits your modes with less" : "credits your modes with more")} energy than they gave. "
               + "Treat the gains as a direction, and record more laps here.";
-
-        foreach (var zone in plan.Zones)
-        {
-            var segments = lap.Segments.Where(s => zone.Contains(s.From) && s.FullThrottle).ToList();
-            var driven = segments.GroupBy(s => s.Mode).OrderBy(g => g.Key)
-                .Select(g => ZoneRowViewModel.Share(g.Key, $"{g.Count() * 100 / Math.Max(1, segments.Count)}%"))
-                .ToList();
-            Zones.Add(new ZoneRowViewModel(zone, driven, unit));
-        }
     }
+
+    /// <summary>The deploy mode most of a zone was driven in; empty when none of it was flat out.</summary>
+    private static string Driven(LapProfile lap, ZonePlan zone) =>
+        lap.Segments.Where(s => s.FullThrottle && zone.Contains(s.From)).CountBy(s => s.Mode).OrderByDescending(m => m.Value).ThenBy(m => m.Key)
+            .Select(m => DeployModes.Name(m.Key)).FirstOrDefault() ?? "";
 
     /// <summary>
     /// The lap's racing line carrying the plan's mode and battery at every boundary, or the track map's centre line when

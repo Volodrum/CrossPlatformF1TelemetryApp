@@ -55,7 +55,7 @@ public sealed class TrackHubService(ITelemetryStore store, SessionAnalysisServic
     /// <summary>The same over only these of the track's sessions, for a race length (0 pools them).</summary>
     public async Task<TrackGuides> GuidesAsync(GameFormat format, int trackId, IReadOnlyList<TrackSession> sessions, int raceLength)
     {
-        var strategy = (await analysis.BuildTrackKnowledgeAsync(format, trackId, null, raceLength, s => sessions.Any(s.IsSameAs))).Guide;
+        var strategy = (await analysis.BuildTrackKnowledgeAsync(format, trackId, raceLength, s => sessions.Any(s.IsSameAs))).Guide;
         var model = await BuildErsModelAsync(format, trackId, sessions);
         var (laps, _) = await PlanLapsAsync(model, sessions);
         return new TrackGuides(strategy, await Task.Run(() => EnergyGuideBuilder.Build(model, laps?.Race, laps?.Qualifying)));
@@ -241,7 +241,7 @@ public sealed class TrackHubService(ITelemetryStore store, SessionAnalysisServic
             HubEnergyData? energy = session.Saved?.Energy;
             if (energy is null && session.Recording is { } recording)
             {
-                energy = await EnergyAsync(recording, await analysis.GetClassifiedLapsAsync(recording));
+                energy = await EnergyAsync(recording, await analysis.GetClassifiedLapsAsync(recording), withStats: recording.EndTime is not null);
             }
 
             if (energy is null)
@@ -273,15 +273,46 @@ public sealed class TrackHubService(ITelemetryStore store, SessionAnalysisServic
         return (new HubPlanLaps(race, race.LapCount, raceBasis, quickest.Profile, qualifyingBasis), "");
     }
 
+    /// <summary>
+    /// The laps the ERS plan is built on: those of the ticked sessions (see <see cref="ErsSessions.Ticked"/>) when they have
+    /// <see cref="ErsSessions.MinLaps"/> typical laps, else the session being driven once it has that many, else the few
+    /// there are. What is driven counts with the laps it has now, whatever its hub copy was saved with.
+    /// </summary>
+    /// <param name="live">The recording being made.</param>
+    public async Task<ErsPlanLaps> ErsPlanLapsAsync(ErsCarModel model, IReadOnlyList<TrackSession> sessions, IReadOnlyCollection<string> unticked, long? live)
+    {
+        var ticked = ErsSessions.Ticked(sessions, unticked, live);
+        var (laps, unavailable) = await PlanLapsAsync(model, ticked);
+        if (laps is { RaceLaps: >= ErsSessions.MinLaps })
+        {
+            return new ErsPlanLaps(laps, ErsLapsFrom.Ticked, ticked.Count, 0, "");
+        }
+
+        var driven = live is null ? null : sessions.FirstOrDefault(s => s.Recording?.Id == live);
+        var own = driven is null ? null : (await PlanLapsAsync(model, [driven with { Saved = null }])).Laps;
+        var drivenLaps = own?.RaceLaps ?? 0;
+        return (laps, own) switch
+        {
+            (_, { RaceLaps: >= ErsSessions.MinLaps }) => new ErsPlanLaps(own, ErsLapsFrom.Driven, 1, drivenLaps, ""),
+            ({ }, _) => new ErsPlanLaps(laps, ErsLapsFrom.FewTicked, ticked.Count, drivenLaps, ""),
+            (_, { }) => new ErsPlanLaps(own, ErsLapsFrom.FewDriven, 1, drivenLaps, ""),
+            _ => new ErsPlanLaps(null, ErsLapsFrom.None, 0, 0, unavailable),
+        };
+    }
+
     /// <summary>What a recording gives the energy planner: its car-model sums, its typical laps averaged, its fastest lap.</summary>
-    private async Task<HubEnergyData> EnergyAsync(RecordingInfo recording, IReadOnlyList<LapRecord> laps)
+    /// <param name="withStats">
+    /// False leaves the sums out: for one being recorded they take every sample of the track, read again each time, and
+    /// its laps don't need them.
+    /// </param>
+    private async Task<HubEnergyData> EnergyAsync(RecordingInfo recording, IReadOnlyList<LapRecord> laps, bool withStats = true)
     {
         if (recording.EndTime is not null && _energy.TryGetValue(recording.Id, out var kept) && kept.Recording == recording)
         {
             return kept.Energy;
         }
 
-        var stats = (await StatsAsync([recording]))[0];
+        var stats = withStats ? (await StatsAsync([recording]))[0] : null;
         var representative = SessionLaps.Representative(laps);
         var fastest = SessionLaps.Fastest(laps);
         var profiles = new List<LapProfile>();

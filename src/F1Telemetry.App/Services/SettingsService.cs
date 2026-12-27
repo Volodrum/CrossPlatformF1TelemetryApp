@@ -146,28 +146,19 @@ public sealed class AppSettings
     public bool RacePlanChartSplit { get; set; }
 
     /// <summary>
-    /// Recordings whose typical laps the energy tab's map, summary and plans (and the ERS PLAN overlay) add to the
-    /// session on screen, by track and game format (key: <see cref="EnergyPoolKey"/>).
+    /// Sessions the ERS plan leaves out, by track and game format (key: <see cref="EnergyPoolKey"/>): see
+    /// <see cref="ErsSessionPicks"/>.
+    /// </summary>
+    public Dictionary<string, List<string>> ErsUnticked { get; set; } = [];
+
+    /// <summary>
+    /// Recordings an earlier version planned on, by track and game format (key: <see cref="EnergyPoolKey"/>): read once,
+    /// then kept as <see cref="ErsUnticked"/>.
     /// </summary>
     public Dictionary<string, List<long>> EnergyPools { get; set; } = [];
 
     public static string EnergyPoolKey(GameFormat format, int trackId) => $"{format}:{trackId}";
 
-    /// <summary>The recordings picked for a track (empty when none are).</summary>
-    public IReadOnlyList<long> EnergyPool(GameFormat format, int trackId) => EnergyPools.GetValueOrDefault(EnergyPoolKey(format, trackId)) ?? [];
-
-    public void SetEnergyPool(GameFormat format, int trackId, IEnumerable<long> recordings)
-    {
-        var ids = recordings.Distinct().Order().ToList();
-        if (ids.Count == 0)
-        {
-            EnergyPools.Remove(EnergyPoolKey(format, trackId));
-        }
-        else
-        {
-            EnergyPools[EnergyPoolKey(format, trackId)] = ids;
-        }
-    }
     public Dictionary<OverlayKind, OverlaySettings> Overlays { get; set; } = Enum.GetValues<OverlayKind>().ToDictionary(k => k, _ => new OverlaySettings());
 
     public OverlaySettings Overlay(OverlayKind kind)

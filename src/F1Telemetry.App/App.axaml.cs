@@ -106,6 +106,7 @@ public partial class App : Application
         services.AddSingleton<SettingsService>();
         services.AddSingleton<TelemetryRuntime>();
         services.AddSingleton<LiveDataHub>();
+        services.AddSingleton<ErsSessionPicks>();
         services.AddSingleton<ErsPlanService>();
         services.AddSingleton<OverlayManager>();
         services.AddSingleton<HotkeyService>();
@@ -114,7 +115,6 @@ public partial class App : Application
         services.AddSingleton<ConnectionViewModel>();
         services.AddSingleton<SessionViewModel>();
         services.AddSingleton<LapDetailViewModel>();
-        services.AddSingleton<EnergyPlanViewModel>();
         services.AddSingleton<EnergyViewModel>();
         services.AddSingleton<SetupsViewModel>();
         services.AddSingleton<TuneViewModel>();

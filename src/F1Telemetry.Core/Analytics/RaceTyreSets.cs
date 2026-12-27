@@ -4,6 +4,9 @@ using F1Telemetry.Protocol.Packets;
 
 namespace F1Telemetry.Core.Analytics;
 
+/// <summary>The tyre sets a race at a track is planned on, and the recording they were read from.</summary>
+public sealed record WeekendSets(RecordingInfo Recording, TyreSetsChange Sets);
+
 /// <summary>The sets race plans can use, read from the tyre sets the game sent during a recording (packet 12).</summary>
 public static class RaceTyreSets
 {

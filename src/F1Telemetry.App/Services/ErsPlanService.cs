@@ -1,5 +1,8 @@
+using Avalonia.Threading;
 using F1Telemetry.Core.Energy;
+using F1Telemetry.Core.Hub;
 using F1Telemetry.Core.Models;
+using F1Telemetry.Core.Recording;
 using F1Telemetry.Protocol;
 using F1Telemetry.Protocol.Lookups;
 using Microsoft.Extensions.Logging;
@@ -7,13 +10,12 @@ using Microsoft.Extensions.Logging;
 namespace F1Telemetry.App.Services;
 
 /// <summary>
-/// The plan behind the live ERS PLAN overlay. It plans on a session's energy map, as the energy tab's ERS PLAN shows
-/// it: races on the session's typical lap, qualifying on its fastest lap, with the car model learned from every lap at
-/// the track. When sessions at the track are picked on the energy tab, it plans on their laps together, as the tab does.
-/// Otherwise the session is the newest earlier one at the track with <see cref="MinLaps"/> typical laps, or else the
-/// one being recorded once it has driven that many: the battery over a lap or two is a poor guide (out-laps, traffic,
-/// a car model learned from too little). Until then the overlay waits, and the plan is re-learned after every lap while
-/// it rests on the session being driven. Every lap at the line it plans from the battery the car actually has, and
+/// The plan behind the live ERS PLAN overlay. It plans on the laps the hub's ENERGY page does (see
+/// <see cref="TrackHubService.ErsPlanLapsAsync"/>): those of the sessions ticked there, races on their typical lap,
+/// qualifying on the fastest, with the car model learned from every lap at the track. When they have too few laps it plans
+/// on the session being driven, once it has <see cref="ErsSessions.MinLaps"/> typical laps: the battery over a lap or two
+/// is a poor guide (out-laps, traffic, a car model learned from too little). Until then the overlay waits, and the plan is
+/// re-learned after every lap while it rests on the session being driven. Every lap at the line it plans from the battery the car actually has, and
 /// entering every deploy zone it re-plans the rest of the lap from the battery and harvest the car has there: a lap
 /// that went off plan gets the best plan from where it is, never a mode the battery can't pay for. Where the line is on
 /// a straight, a race lap's plan runs on to the first corner exit of the next lap (see <see cref="ErsPlanner.CrossesLine"/>):
@@ -23,14 +25,8 @@ namespace F1Telemetry.App.Services;
 /// </summary>
 public sealed class ErsPlanService
 {
-    /// <summary>Typical laps a session needs before the overlay plans on it.</summary>
-    public const int MinLaps = 3;
-
     // Planning on the session being driven, the plan is re-learned after every lap until it averages this many laps.
     private const int SettledLaps = 10;
-
-    // Earlier sessions at the track looked at for one to plan on, newest first.
-    private const int SessionsToTry = 8;
 
     // The time of the lap just completed reaches the store a moment after the line.
     private static readonly TimeSpan LapTimeDelay = TimeSpan.FromSeconds(2);
@@ -48,7 +44,7 @@ public sealed class ErsPlanService
 
     private readonly TelemetryRuntime _runtime;
     private readonly LiveDataHub _hub;
-    private readonly SettingsService _settings;
+    private readonly ErsSessionPicks _picks;
     private readonly ILogger _log;
     private (GameFormat Format, int TrackId)? _track;
     private int _sessionType = -1;
@@ -62,18 +58,29 @@ public sealed class ErsPlanService
     private double _target;
     private int _zone;
 
-    // The plan rests on the session being driven (or on an earlier one with too few laps): re-learn after every lap.
+    // The plan rests on the session being driven, or on ticked ones with too few laps: re-learn after every lap.
     private bool _learning;
 
-    public ErsPlanService(TelemetryRuntime runtime, LiveDataHub hub, SettingsService settings, ILogger<ErsPlanService> log)
+    public ErsPlanService(TelemetryRuntime runtime, LiveDataHub hub, ErsSessionPicks picks, ILogger<ErsPlanService> log)
     {
         _runtime = runtime;
         _hub = hub;
-        _settings = settings;
+        _picks = picks;
         _log = log;
         hub.SessionChanged += OnSession;
         hub.LapCompleted += _ => OnLapCompleted();
         hub.Tick += OnTick;
+
+        // The laps to plan on may be others: a tick, a session saved, deleted or relabelled, or one that has ended (stopped, or the game went on to the next).
+        picks.Changed += OnSessionsChanged;
+        runtime.SessionsChanged += (format, trackId) => Dispatcher.UIThread.Post(() => OnSessionsChanged(format, trackId));
+        runtime.Recorder.StateChanged += state => Dispatcher.UIThread.Post(() =>
+        {
+            if (state.Change != RecordingChange.Started && _track is { } track)
+            {
+                OnSessionsChanged(track.Format, track.TrackId);
+            }
+        });
     }
 
     public PlanKind Kind { get; private set; } = PlanKind.Race;
@@ -125,12 +132,11 @@ public sealed class ErsPlanService
         }
     }
 
-    /// <summary>The energy tab's sessions for a track changed: plan on them, if that is the track being driven.</summary>
-    public void PoolChanged(GameFormat format, int trackId)
+    private void OnSessionsChanged(GameFormat format, int trackId)
     {
-        if (_track is { } track && track == (format, trackId) && !_loading)
+        if (_track is { } track && track == (format, trackId))
         {
-            _ = LoadAsync(track, fresh: false);
+            _ = LoadAsync(track);
         }
     }
 
@@ -139,17 +145,17 @@ public sealed class ErsPlanService
     {
         if (_track is { } track && (_race is null || _learning) && !_loading)
         {
-            _ = LoadAsync(track, fresh: false);
+            _ = LoadAsync(track, afterLap: true);
         }
 
         _ = ReplanAsync();
     }
 
     /// <summary>
-    /// Learns the car model and picks the session to plan on. A <paramref name="fresh"/> load (a new track) drops the
-    /// plan first; otherwise the plan on show stays until a new one is ready.
+    /// Learns the car model and reads the laps to plan on. A <paramref name="fresh"/> load (a new track) drops the plan
+    /// first; otherwise the plan on show stays until a new one is ready. The last load asked for is the one that counts.
     /// </summary>
-    private async Task LoadAsync((GameFormat Format, int TrackId) track, bool fresh)
+    private async Task LoadAsync((GameFormat Format, int TrackId) track, bool fresh = false, bool afterLap = false)
     {
         var version = ++_version;
         _loading = true;
@@ -161,14 +167,14 @@ public sealed class ErsPlanService
 
         try
         {
-            if (!fresh)
+            if (afterLap)
             {
                 await Task.Delay(LapTimeDelay);
             }
 
-            var store = _runtime.Store;
-            await store.FlushAsync();
-            var model = await _runtime.Hub.BuildErsModelAsync(track.Format, track.TrackId);
+            await _runtime.Store.FlushAsync();
+            var sessions = await _runtime.Hub.SessionsAsync(track.Format, track.TrackId);
+            var model = await _runtime.Hub.BuildErsModelAsync(track.Format, track.TrackId, sessions);
             if (version != _version)
             {
                 return;
@@ -176,23 +182,26 @@ public sealed class ErsPlanService
 
             if (!model.HasPowerData || model.StraightLine.Count == 0 || model.Deploy.Curves.Count == 0)
             {
-                Waiting($"No laps with ICE and MGU-K power at this track yet. Record here: the plan starts after {MinLaps} laps.");
+                Waiting($"No laps with ICE and MGU-K power at this track yet. Record here: the plan starts after {ErsSessions.MinLaps} laps.");
                 return;
             }
 
-            var (session, waiting) = await FindSessionAsync(track, model);
+            var live = _runtime.Recorder.ActiveRecordingId;
+            var laps = await _runtime.Hub.ErsPlanLapsAsync(model, sessions, _picks.Unticked(track.Format, track.TrackId, sessions), live);
             if (version != _version)
             {
                 return;
             }
 
-            if (session is not { } found)
+            if (laps.Laps is not { } found || laps.From == ErsLapsFrom.FewDriven)
             {
-                Waiting(waiting);
+                Waiting(live is null
+                    ? $"No earlier session at this track to plan on. Record this one: the plan starts after {ErsSessions.MinLaps} typical laps."
+                    : $"Learning the battery: {laps.DrivenLaps} of {ErsSessions.MinLaps} typical laps in this session.");
                 return;
             }
 
-            if (LapSimulator.Create(found.Inputs.Race, model, LapSimulator.RaceReserve) is not { } raceLap || LapSimulator.Create(found.Inputs.Qualifying, model) is not { } qualifyingLap)
+            if (LapSimulator.Create(found.Race, model, LapSimulator.RaceReserve) is not { } raceLap || LapSimulator.Create(found.Qualifying, model) is not { } qualifyingLap)
             {
                 Waiting("The laps at this track can't be simulated yet. Record a few more.");
                 return;
@@ -208,8 +217,12 @@ public sealed class ErsPlanService
                 return;
             }
 
-            (_race, _qualifying, _steadyStart, _learning) = (race, qualifying, steady, found.Learning);
-            Status = $"Based on {found.Label}.";
+            var learning = laps.From == ErsLapsFrom.FewTicked || (laps.From == ErsLapsFrom.Driven && found.RaceLaps < SettledLaps);
+            (_race, _qualifying, _steadyStart, _learning) = (race, qualifying, steady, learning);
+            var typical = found.RaceLaps == 1 ? "1 typical lap" : $"{found.RaceLaps} typical laps";
+            Status = laps.From == ErsLapsFrom.Driven
+                ? $"Based on this session ({typical}{(learning ? ", still learning" : "")})."
+                : $"Based on the hub's ENERGY page: {(laps.Sessions == 1 ? "1 session" : $"{laps.Sessions} sessions")}, {typical}.";
             await ReplanAsync();
         }
         catch (Exception ex)
@@ -228,95 +241,6 @@ public sealed class ErsPlanService
             }
         }
     }
-
-    /// <summary>
-    /// The session to plan on: the newest earlier one at the track with <see cref="MinLaps"/> typical laps, else the
-    /// one being recorded once it has that many, else the earlier one with the most. Null, with what the overlay is
-    /// waiting for, when there is none.
-    /// </summary>
-    private async Task<((PlanInputs Inputs, string Label, bool Learning)? Session, string Waiting)> FindSessionAsync(
-        (GameFormat Format, int TrackId) track, ErsCarModel model)
-    {
-        var live = _runtime.Recorder.ActiveRecordingId;
-        var recordings = (await _runtime.Store.GetRecordingsAsync())
-            .Where(r => r.Format == track.Format && r.TrackId == track.TrackId)
-            .OrderByDescending(r => r.StartTime)
-            .ToList();
-
-        // Sessions picked on the energy tab come first: the overlay plans on the same laps the tab shows.
-        var picked = _settings.Current.EnergyPool(track.Format, track.TrackId).ToHashSet();
-        var pool = recordings.Where(r => picked.Contains(r.Id) && r.Id != live).ToList();
-        if (pool.Count > 0)
-        {
-            var sessions = new List<PlanSession>();
-            foreach (var recording in pool)
-            {
-                var laps = await _runtime.Analysis.GetClassifiedLapsAsync(recording);
-                sessions.Add(new PlanSession(recording, SessionLaps.Representative(laps), SessionLaps.Fastest(laps)));
-            }
-
-            if ((await PlanInputs.LoadAsync(_runtime, sessions, model)).Inputs is { RaceLaps: >= MinLaps } pooled)
-            {
-                return ((pooled, $"{(pool.Count == 1 ? "1 session" : $"{pool.Count} sessions")} picked on the energy tab ({pooled.RaceLaps} typical laps)", false), "");
-            }
-        }
-
-        // Then the sessions saved to the track hub: what was kept of the track when its recordings were cleared out.
-        if ((await _runtime.Hub.PlanInputsAsync(track.Format, track.TrackId, model, s => s.IsSaved)).Inputs is { RaceLaps: >= MinLaps } saved)
-        {
-            return ((saved, $"the track hub ({saved.RaceLaps} typical laps)", false), "");
-        }
-
-        (PlanInputs Inputs, RecordingInfo Recording)? fewer = null;
-        foreach (var recording in recordings.Where(r => r.Id != live).Take(SessionsToTry))
-        {
-            if (await InputsAsync(recording, model) is not { } inputs)
-            {
-                continue;
-            }
-
-            if (inputs.RaceLaps >= MinLaps)
-            {
-                return ((inputs, Label(recording, inputs), false), "");
-            }
-
-            if (fewer is null || inputs.RaceLaps > fewer.Value.Inputs.RaceLaps)
-            {
-                fewer = (inputs, recording);
-            }
-        }
-
-        var drivenLaps = 0;
-        if (recordings.FirstOrDefault(r => r.Id == live) is { } current && await InputsAsync(current, model) is { } own)
-        {
-            drivenLaps = own.RaceLaps;
-            if (own.RaceLaps >= MinLaps)
-            {
-                var settled = own.RaceLaps >= SettledLaps;
-                return ((own, $"this session ({own.RaceLaps} typical laps{(settled ? "" : ", still learning")})", !settled), "");
-            }
-        }
-
-        if (fewer is { } earlier)
-        {
-            return ((earlier.Inputs, Label(earlier.Recording, earlier.Inputs), true), "");
-        }
-
-        return (null, live is null
-            ? $"No earlier session at this track to plan on. Record this one: the plan starts after {MinLaps} typical laps."
-            : $"Learning the battery: {drivenLaps} of {MinLaps} typical laps in this session.");
-    }
-
-    /// <summary>What <paramref name="recording"/> gives the planner, as its energy tab plans it; null when it can't be planned.</summary>
-    private async Task<PlanInputs?> InputsAsync(RecordingInfo recording, ErsCarModel model)
-    {
-        var laps = await _runtime.Analysis.GetClassifiedLapsAsync(recording);
-        var (inputs, _) = await PlanInputs.LoadAsync(_runtime, recording, model, SessionLaps.Representative(laps), SessionLaps.Fastest(laps));
-        return inputs;
-    }
-
-    private static string Label(RecordingInfo recording, PlanInputs inputs) =>
-        $"{SessionTypes.Name(recording.SessionType)} #{recording.Id} ({(inputs.RaceLaps == 1 ? "1 typical lap" : $"{inputs.RaceLaps} typical laps")})";
 
     /// <summary>Plans the lap now starting from the battery the car has (the line was just crossed).</summary>
     private async Task ReplanAsync()

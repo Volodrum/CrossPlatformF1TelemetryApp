@@ -178,8 +178,11 @@ public sealed partial class HubViewModel : ObservableObject
     /// <summary>What was asked for at the open track: each page's data is loaded once, until that changes.</summary>
     private readonly Dictionary<HubPage, Task> _loaded = [];
 
-    /// <summary>The open track's car model and planner laps, which the energy page and the data guide share.</summary>
-    private Task<(ErsCarModel Model, PlanInputs? Inputs, string Unavailable)>? _energy;
+    /// <summary>The open track's sessions and the car model learned from them all, which the energy page and the data guide share.</summary>
+    private Task<(ErsCarModel Model, IReadOnlyList<TrackSession> Sessions)>? _energy;
+
+    private readonly ErsSessionPicks _picks;
+    private int _planVersion;
 
     /// <summary>The energy half of the data guide; null until it is built for the open track.</summary>
     private DataGuide? _energyGuide;
@@ -187,14 +190,15 @@ public sealed partial class HubViewModel : ObservableObject
     /// <summary>Where a click on a track leads from the setups pages.</summary>
     private HubPage _trackPage = HubPage.Sessions;
 
-    public HubViewModel(TelemetryRuntime runtime, SettingsService settings, SetupsViewModel setups, TuneViewModel tune, ILogger<HubViewModel> log, ILogger<EnergyPlanViewModel> planLog)
+    public HubViewModel(TelemetryRuntime runtime, SettingsService settings, SetupsViewModel setups, TuneViewModel tune, ErsSessionPicks picks, ILogger<HubViewModel> log, ILogger<EnergyPlanViewModel> planLog)
     {
         _runtime = runtime;
         _log = log;
+        _picks = picks;
         Setups = setups;
         Tune = tune;
         Plans = new RacePlansViewModel(runtime, settings);
-        EnergyPlan = new EnergyPlanViewModel(planLog) { Unit = EnergyUnit.Percent };
+        EnergyPlan = new EnergyPlanViewModel(planLog);
         Facts = new HubFactsViewModel(Plans, EnergyPlan);
         Plans.PropertyChanged += (_, e) =>
         {
@@ -241,10 +245,18 @@ public sealed partial class HubViewModel : ObservableObject
             }
         };
 
-        // A finished recording is a new session for the list, and brings a setup test its laps.
+        picks.Changed += (format, trackId) =>
+        {
+            if (Current is { Track: var track } && track.Format == format && track.TrackId == trackId)
+            {
+                _ = PlanAgainAsync(track, _version);
+            }
+        };
+
+        // A finished recording is a new session for the list, and brings a setup test its laps. One ends too when the game goes on to the next session.
         runtime.Recorder.StateChanged += state => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
-            if (state.Change == Core.Recording.RecordingChange.Stopped && IsShown)
+            if (state.Change != Core.Recording.RecordingChange.Started && IsShown)
             {
                 _ = LoadAsync();
             }
@@ -297,6 +309,15 @@ public sealed partial class HubViewModel : ObservableObject
     [ObservableProperty] public partial string PreviewTitle { get; set; } = "";
     [ObservableProperty] public partial string PreviewNote { get; set; } = "";
     [ObservableProperty] public partial string EnergyNote { get; set; } = "";
+
+    /// <summary>How many of the track's finished sessions the ERS plan is built on.</summary>
+    [ObservableProperty] public partial string ErsSessionsText { get; set; } = "";
+
+    /// <summary>The track's sessions with their ticks, the newest first.</summary>
+    [ObservableProperty] public partial IReadOnlyList<ErsSessionRowViewModel> ErsSessions { get; set; } = [];
+
+    /// <summary>What the car model behind the ERS plan learned at the track.</summary>
+    public CarModelViewModel CarModel { get; } = new();
 
     /// <summary>Every item of both data guides still to measure, by session.</summary>
     public IReadOnlyList<GuideRowViewModel> Todo { get; private set; } = [];
@@ -367,8 +388,8 @@ public sealed partial class HubViewModel : ObservableObject
         HubPage.Sessions => "Save a session to keep what it taught the strategy and energy planners: its clean laps, tyre wear and fuel, its pit stops, its part of the ERS car model, its typical and fastest laps, and the setups it ran. A saved session stays in the plans after its recording is deleted, so recordings can be cleared out without losing progress. Saving the same recording again updates it. Each session counts for a race length: the game scales tyre wear and fuel to it, so the plans take those figures from the sessions run at the length planned for.",
         HubPage.Strategy => "The track's compound library and race plans from the sessions saved to the hub and every recording here not saved to it. Pick the race length to plan for: wear, degradation, cliff and fuel come from the sessions run at it."
                             + Paragraphs(Plans.Basis, Plans.Fuel.Basis),
-        HubPage.Energy => "The ERS plan of the track: race plans on the typical laps of every session here (saved and unsaved) averaged, qualifying plans on the fastest of their laps, simulated on the car model learned from all of them."
-                          + (EnergyPlan.HasPlan ? Paragraphs(EnergyNote, EnergyPlan.Basis, EnergyPlan.BatteryNote, EnergyPlan.EnergyNote) : ""),
+        HubPage.Energy => "The ERS plan of the track: race plans on the typical laps of the ticked sessions averaged, qualifying plans on the fastest of their laps, simulated on the car model learned from every session here (saved and unsaved). With fewer than 3 typical laps in the ticked sessions it takes the session being driven. The ERS plan overlay plans on the same laps."
+                          + (EnergyPlan.HasPlan ? Paragraphs(EnergyNote, EnergyPlan.Basis, EnergyPlan.BatteryNote, EnergyPlan.EnergyNote, EnergyPlan.BudgetNote) : ""),
         HubPage.Guide => "Everything the race plans and the ERS plans rest on at this track, measured from the sessions saved to the hub and every recording here not saved to it, and the runs still to drive to measure the rest. Save the sessions that filled it in: what they measured stays after their recordings are deleted.",
         _ => "",
     };
@@ -579,6 +600,7 @@ public sealed partial class HubViewModel : ObservableObject
     private async Task LoadTrackAsync(bool again = false)
     {
         var version = ++_version;
+        _readAt = DateTime.UtcNow;
         _loaded.Clear();
         _energy = null;
         _energyGuide = null;
@@ -688,8 +710,47 @@ public sealed partial class HubViewModel : ObservableObject
         }
     }
 
+    /// <summary>How long after a page was read a lap driven at the track reads it again.</summary>
+    internal TimeSpan LiveReread { get; set; } = TimeSpan.FromMinutes(1);
+
+    private DateTime _readAt;
+
+    /// <summary>
+    /// A lap was driven: the page on screen is read again when it is of the track being driven, what it shows staying until
+    /// then. The other pages are read when they are opened.
+    /// </summary>
+    public async Task FollowLapAsync()
+    {
+        bool Follows() => IsShown && IsTrackGroup && !IsPreviewing && !IsBusy && !IsFilling && DateTime.UtcNow - _readAt >= LiveReread;
+        if (!Follows() || Current is not { Track: var track } || _runtime.Recorder.ActiveRecordingId is not { } live)
+        {
+            return;
+        }
+
+        var version = _version;
+        try
+        {
+            await _runtime.Store.FlushAsync();
+            var recording = await _runtime.Store.GetRecordingAsync(live);
+            if (recording?.TrackId != track.TrackId || recording.Format != track.Format || version != _version || !Follows())
+            {
+                return;
+            }
+
+            _readAt = DateTime.UtcNow;
+            _loaded.Clear();
+            _energy = null;
+            await EnsureAsync(Page, keep: true);
+        }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "Reading the hub again after a lap failed");
+        }
+    }
+
     /// <summary>Loads what a track page shows, once for the open track as it is.</summary>
-    private Task EnsureAsync(HubPage page)
+    /// <param name="keep">What the page shows stays until it is loaded.</param>
+    private Task EnsureAsync(HubPage page, bool keep = false)
     {
         if (_loaded.TryGetValue(page, out var loaded) && !loaded.IsFaulted)
         {
@@ -700,8 +761,8 @@ public sealed partial class HubViewModel : ObservableObject
         {
             HubPage.Sessions => LoadSessionsAsync(track, _version),
             HubPage.Strategy => Plans.LoadTrackAsync(track.Format, track.TrackId, track.Name),
-            HubPage.Energy => LoadEnergyAsync(track, _version),
-            HubPage.Guide => LoadGuidesAsync(track, _version),
+            HubPage.Energy => LoadEnergyAsync(track, _version, keep),
+            HubPage.Guide => LoadGuidesAsync(track, _version, keep),
             _ => Task.CompletedTask,
         };
     }
@@ -830,27 +891,89 @@ public sealed partial class HubViewModel : ObservableObject
         }
     }
 
-    private Task<(ErsCarModel Model, PlanInputs? Inputs, string Unavailable)> EnergyAsync(HubTrackOption track)
+    private Task<(ErsCarModel Model, IReadOnlyList<TrackSession> Sessions)> EnergyAsync(HubTrackOption track)
     {
         return _energy is { IsFaulted: false } ? _energy : _energy = Read();
 
-        async Task<(ErsCarModel, PlanInputs?, string)> Read()
+        async Task<(ErsCarModel, IReadOnlyList<TrackSession>)> Read()
         {
-            var model = await _runtime.Hub.BuildErsModelAsync(track.Format, track.TrackId);
-            var (inputs, unavailable) = await _runtime.Hub.PlanInputsAsync(track.Format, track.TrackId, model);
-            return (model, inputs, unavailable);
+            var sessions = await _runtime.Hub.SessionsAsync(track.Format, track.TrackId);
+            return (await _runtime.Hub.BuildErsModelAsync(track.Format, track.TrackId, sessions), sessions);
         }
     }
 
-    private async Task LoadEnergyAsync(HubTrackOption track, int version)
+    private async Task LoadEnergyAsync(HubTrackOption track, int version, bool keep)
     {
-        EnergyPlan.Clear(loading: true);
-        EnergyPlan.Outline = Current?.Outline;
-        var (model, inputs, unavailable) = await EnergyAsync(track);
+        if (!keep)
+        {
+            EnergyPlan.Clear(loading: true);
+            EnergyPlan.Outline = Current?.Outline;
+        }
+
+        var (model, sessions) = await EnergyAsync(track);
+        var live = _runtime.Recorder.ActiveRecordingId;
+        var rows = new List<ErsSessionRowViewModel>();
+        foreach (var session in sessions.OrderByDescending(s => s.StartTime))
+        {
+            var isLive = live is not null && session.Recording?.Id == live;
+            var laps = isLive ? null : (await _runtime.Hub.PlanLapsAsync(model, [session])).Laps;
+            rows.Add(new ErsSessionRowViewModel(session, laps?.RaceLaps ?? 0, isLive, s => _picks.Toggle(s, sessions)));
+        }
+
         if (version == _version)
         {
             EnergyNote = $"Car model from {Count(model.PowerLaps, "lap")} with engine power at this track (the hub's and every unsaved recording's).";
-            await EnergyPlan.SetSessionAsync(inputs, unavailable);
+            CarModel.Show(model, track.Name);
+            ErsSessions = rows;
+            await PlanAsync(track, version);
+        }
+    }
+
+    /// <summary>The ERS plan on the ticked sessions' laps; the one on show stays until the new one is ready.</summary>
+    private async Task PlanAsync(HubTrackOption track, int version)
+    {
+        var plan = ++_planVersion;
+        var (model, sessions) = await EnergyAsync(track);
+        if (version != _version || plan != _planVersion)
+        {
+            return;
+        }
+
+        var (unticked, live) = (_picks.Unticked(track.Format, track.TrackId, sessions), _runtime.Recorder.ActiveRecordingId);
+        var ticked = Core.Hub.ErsSessions.Ticked(sessions, unticked, live).Select(Core.Hub.ErsSessions.Key).ToHashSet();
+        foreach (var row in ErsSessions)
+        {
+            row.Show(row.HasTick && ticked.Contains(Core.Hub.ErsSessions.Key(row.Session)), ticked.Count == 1);
+        }
+
+        ErsSessionsText = ErsSessions.Count(s => s.HasTick) switch
+        {
+            0 => "SESSIONS",
+            var all => $"{ticked.Count} OF {all} SESSIONS",
+        };
+        var laps = await _runtime.Hub.ErsPlanLapsAsync(model, sessions, unticked, live);
+        if (version == _version && plan == _planVersion)
+        {
+            await EnergyPlan.SetSessionAsync(laps.ToInputs(model), laps.Unavailable);
+        }
+    }
+
+    /// <summary>A tick changed. A page not loaded yet reads the ticks when it is.</summary>
+    private async Task PlanAgainAsync(HubTrackOption track, int version)
+    {
+        if (!_loaded.ContainsKey(HubPage.Energy))
+        {
+            return;
+        }
+
+        try
+        {
+            await PlanAsync(track, version);
+        }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "The ERS plan on other sessions failed");
+            Status = $"Could not build the {nameof(HubPage.Energy).ToLowerInvariant()} page: {ex.Message}";
         }
     }
 
@@ -858,13 +981,15 @@ public sealed partial class HubViewModel : ObservableObject
     /// The guide page: both data guides of the track (race strategy and energy) over the hub's sessions and every
     /// recording not saved, one score over the two, and everything still to drive, by the session to drive it in.
     /// </summary>
-    private async Task LoadGuidesAsync(HubTrackOption track, int version)
+    private async Task LoadGuidesAsync(HubTrackOption track, int version, bool keep)
     {
-        GuideLoading = true;
+        GuideLoading = !keep;
         try
         {
             await EnsureAsync(HubPage.Strategy);
-            var (model, inputs, _) = await EnergyAsync(track);
+            // What is measured doesn't depend on the ticks: the guide reads every session's laps.
+            var (model, sessions) = await EnergyAsync(track);
+            var (inputs, _) = await _runtime.Hub.PlanInputsAsync(model, sessions);
             var energy = await Task.Run(() => EnergyGuideBuilder.Build(model, inputs?.Race, inputs?.Qualifying));
             if (version == _version)
             {
@@ -1014,7 +1139,7 @@ public sealed partial class HubViewModel : ObservableObject
                 }
             }
 
-            var knowledge = _runtime.Analysis.BuildTrackKnowledge(races, null, length);
+            var knowledge = _runtime.Analysis.BuildTrackKnowledge(races, length);
             return (knowledge.Library, knowledge.Fuel);
         }
 

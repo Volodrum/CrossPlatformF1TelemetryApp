@@ -189,15 +189,11 @@ public sealed record RaceLengthOption(int Length, string Label)
 }
 
 /// <summary>
-/// The strategy optimiser on the strategy tab and in the hub: the compound library of a track (the hub's sessions and
-/// every recording there not saved to it, in the same game format) and the 1-, 2- and 3-stop plans it gives for a race
-/// distance and length.
+/// The strategy optimiser of the hub: the compound library of a track (the hub's sessions and every recording there not
+/// saved to it, in the same game format) and the 1-, 2- and 3-stop plans it gives for a race distance and length.
 /// </summary>
 public sealed partial class RacePlansViewModel(TelemetryRuntime runtime, SettingsService settings) : ObservableObject
 {
-    /// <summary>A live session's library is rebuilt at most this often (each build reads every recording at the track).</summary>
-    private static readonly TimeSpan LiveRebuild = TimeSpan.FromMinutes(1);
-
     /// <summary>The chart's colours: the three best plans, then the picked one when it is further down.</summary>
     private static readonly string[] PlanHex = [Palette.RaceAHex, Palette.RaceBHex, "#C77DFF", Palette.TextHiHex];
 
@@ -205,45 +201,18 @@ public sealed partial class RacePlansViewModel(TelemetryRuntime runtime, Setting
     private const double UnpickedShare = 0.55;
 
     private CompoundLibrary? _library;
-    private TyreSetsChange? _gameSets;
-    private bool _gameSetsFromRace;
-    private (long Id, bool Live)? _loadedFor;
-    private DateTime _loadedAt;
+    private WeekendSets? _gameSets;
     private int _version;
 
     /// <summary>Set while a load fills several inputs at once, so the plans are built once at its end.</summary>
     private bool _replanHeld;
 
-    [ObservableProperty] public partial string Context { get; set; } = "RACE PLANS";
-
-    /// <summary>"5 OF 7 MEASURED": how much of what the plans rest on was measured at this track.</summary>
-    [ObservableProperty] public partial string GuideScore { get; set; } = "";
-
-    /// <summary>Share of the guide's items that are measured, 0–1.</summary>
-    [ObservableProperty] public partial double GuideProgress { get; set; }
-
-    /// <summary>The most valuable run still to do, or that everything is measured.</summary>
-    [ObservableProperty] public partial string GuideNext { get; set; } = "";
-
-    [ObservableProperty] public partial bool HasGuide { get; set; }
-
-    public ObservableCollection<GuideRowViewModel> Guide { get; } = [];
-
-    /// <summary>The data guide last built (for the hub's guide page); null before one is.</summary>
+    /// <summary>The data guide last built (for the guide page); null before one is.</summary>
     [ObservableProperty] public partial DataGuide? GuideData { get; private set; }
 
-    /// <summary>The next run to do, shown large and moving; null when everything is measured.</summary>
-    [ObservableProperty] public partial GuideRowViewModel? NextGuide { get; set; }
-
-    /// <summary>The items best measured in practice, and those in a race: the guide's two groups of cards.</summary>
-    public ObservableCollection<GuideRowViewModel> PracticeGuide { get; } = [];
-
-    public ObservableCollection<GuideRowViewModel> RaceGuide { get; } = [];
     [ObservableProperty] public partial int RaceLaps { get; set; } = 20;
     [ObservableProperty] public partial string Basis { get; set; } = "";
 
-    /// <summary>The figures behind the plans in one line; <see cref="Basis"/> (its tooltip) says where each comes from.</summary>
-    [ObservableProperty] public partial string BasisShort { get; set; } = "";
     [ObservableProperty] public partial string Problem { get; set; } = "";
     [ObservableProperty] public partial bool HasLibrary { get; set; }
     [ObservableProperty] public partial bool HasPlans { get; set; }
@@ -328,7 +297,10 @@ public sealed partial class RacePlansViewModel(TelemetryRuntime runtime, Setting
 
     partial void OnStartWearChanged(int value) => Replan();
 
-    /// <summary>The recording has the game's tyre sets (packet 12), so the plans can use them instead of the counts.</summary>
+    /// <summary>
+    /// A weekend is under way at the track and the game sent its tyre sets (packet 12), so the plans can use them instead
+    /// of the counts (<see cref="SessionAnalysisService.LoadWeekendSetsAsync"/>).
+    /// </summary>
     [ObservableProperty] public partial bool HasGameSets { get; set; }
 
     /// <summary>Plan on the sets the game listed rather than the counts typed in; saved in the settings.</summary>
@@ -336,6 +308,9 @@ public sealed partial class RacePlansViewModel(TelemetryRuntime runtime, Setting
 
     /// <summary>The sets the game listed, as the plans use them.</summary>
     [ObservableProperty] public partial string GameSets { get; set; } = "";
+
+    /// <summary>Whose sets those are: "SETS FROM GAME · Qualifying 1 · 26 Dec".</summary>
+    [ObservableProperty] public partial string SetsSource { get; set; } = "";
 
     public bool UsesGameSets => HasGameSets && SetsFromGame;
 
@@ -385,13 +360,12 @@ public sealed partial class RacePlansViewModel(TelemetryRuntime runtime, Setting
         _version++;
         _library = null;
         _gameSets = null;
-        _loadedFor = null;
         _builtFor = null;
         FuelModel = null;
         Compounds.Clear();
         Plans.Clear();
-        HasLibrary = HasPlans = HasGameSets = HasGuide = false;
-        GameSets = "";
+        HasLibrary = HasPlans = HasGameSets = false;
+        GameSets = SetsSource = "";
         StartChoices.Clear();
         PlanChart = null;
         PlanCharts.Clear();
@@ -400,48 +374,20 @@ public sealed partial class RacePlansViewModel(TelemetryRuntime runtime, Setting
         ListPlans();
         Fuel.Update();
         GuideData = null;
-        Guide.Clear();
-        PracticeGuide.Clear();
-        RaceGuide.Clear();
-        NextGuide = null;
-        GuideScore = GuideNext = "";
-        GuideProgress = 0;
     }
 
     /// <summary>
-    /// Builds the library for <paramref name="recording"/>'s track, unless it is already loaded (a live recording's is
-    /// rebuilt once <see cref="LiveRebuild"/> has passed, so new laps count without reading the track on every refresh).
-    /// </summary>
-    /// <param name="sessionLaps">Laps of <paramref name="recording"/>: the race distance offered when no race was recorded at the track.</param>
-    public async Task LoadAsync(RecordingInfo recording, int sessionLaps)
-    {
-        var live = recording.Id == runtime.Recorder.ActiveRecordingId;
-        if (_loadedFor == (recording.Id, live) && (!live || DateTime.UtcNow - _loadedAt < LiveRebuild))
-        {
-            return;
-        }
-
-        var firstLoad = _loadedFor?.Id != recording.Id;
-        _loadedFor = (recording.Id, live);
-        _loadedAt = DateTime.UtcNow;
-        _target = new PlanTarget(recording.Format, recording.TrackId, recording.TrackName, recording, sessionLaps);
-        await BuildAsync(firstLoad);
-    }
-
-    /// <summary>
-    /// Builds the library of a track on its own, with no session on screen (the hub): paces in the conditions of the
-    /// session with the most laps, the sets typed in. Read again (back at the hub, a session saved), the race stays as it
-    /// was set up.
+    /// Builds the library of a track: paces in the conditions of the session with the most laps. Read again (back at the
+    /// hub, a session saved, a lap driven), the race stays as it was set up.
     /// </summary>
     public async Task LoadTrackAsync(GameFormat format, int trackId, string trackName)
     {
-        _loadedFor = null;
-        _target = new PlanTarget(format, trackId, trackName, null, 0);
+        _target = new PlanTarget(format, trackId, trackName);
         await BuildAsync(firstLoad: _builtFor != (format, trackId));
     }
 
-    /// <summary>What the plans are for: a recording's track (the strategy tab), or a track on its own (the hub).</summary>
-    private sealed record PlanTarget(GameFormat Format, int TrackId, string TrackName, RecordingInfo? Recording, int SessionLaps);
+    /// <summary>What the plans are for.</summary>
+    private sealed record PlanTarget(GameFormat Format, int TrackId, string TrackName);
 
     private PlanTarget? _target;
 
@@ -475,18 +421,19 @@ public sealed partial class RacePlansViewModel(TelemetryRuntime runtime, Setting
         }
 
         var version = ++_version;
-        var recording = target.Recording;
         try
         {
             var sessions = await runtime.Analysis.LoadTrackSessionsAsync(target.Format, target.TrackId);
-            var again = recording is null && !firstLoad && !lengthChanged;
+            var again = !firstLoad && !lengthChanged;
+            var live = runtime.Recorder.ActiveRecordingId;
+            var driven = live is null ? null : sessions.FirstOrDefault(s => s.Recording?.Id == live && SessionTypes.IsRace(s.SessionType))?.Recording;
             var offerLength = firstLoad || (again && SelectedRaceLength?.Length == _offeredLength);
             var length = offerLength
-                ? DefaultLength(sessions, recording)
+                ? DefaultLength(sessions, driven)
                 : SelectedRaceLength?.Length ?? 0;
-            var knowledge = await runtime.Analysis.BuildTrackKnowledgeAsync(target.Format, target.TrackId, recording?.Id, length);
+            var knowledge = await runtime.Analysis.BuildTrackKnowledgeAsync(target.Format, target.TrackId, length);
             var library = knowledge.Library;
-            var snapshots = recording is null ? [] : await runtime.Store.GetTyreSetsAsync(recording.Id);
+            var gameSets = await runtime.Analysis.LoadWeekendSetsAsync(target.Format, target.TrackId, live);
             if (version != _version)
             {
                 return;
@@ -496,16 +443,10 @@ public sealed partial class RacePlansViewModel(TelemetryRuntime runtime, Setting
             _replanHeld = true;
             _library = library;
             FuelModel = knowledge.Fuel;
-            _gameSets = recording is null ? null : RaceTyreSets.ForPlanning(snapshots, recording.SessionType);
-            _gameSetsFromRace = recording is not null && SessionTypes.IsRace(recording.SessionType);
-            LoadGameSets(firstLoad);
-            LoadGuide(knowledge.Guide, target.TrackName);
+            LoadGameSets(gameSets, firstLoad);
+            GuideData = knowledge.Guide;
             LoadRaceLengths(library, length);
             _offeredLength = offerLength ? SelectedRaceLength?.Length : _offeredLength;
-            var saved = sessions.Count(s => s.IsSaved);
-            Context = ($"RACE PLANS · {target.TrackName} · {Core.Games.GameCatalog.FormatName(target.Format)} · "
-                       + $"FROM {library.Sessions} {(library.Sessions == 1 ? "SESSION" : "SESSIONS")} AT THIS TRACK"
-                       + (saved > 0 ? $" ({saved} IN THE HUB)" : "")).ToUpperInvariant();
             var fastest = library.Compounds.Where(c => c.IsDry).Select(c => c.BaseLapSeconds).DefaultIfEmpty(0).Min();
             Compounds.Clear();
             foreach (var compound in library.Compounds)
@@ -523,15 +464,13 @@ public sealed partial class RacePlansViewModel(TelemetryRuntime runtime, Setting
                 + $"under {Neutralised("SC", library.SafetyCarPitLossSeconds, library.SafetyCarPitLossStops, defaults.SafetyCarPitLossFactor)}, "
                 + $"{Neutralised("VSC", library.VirtualSafetyCarPitLossSeconds, library.VirtualSafetyCarPitLossStops, defaults.VirtualSafetyCarPitLossFactor)} · "
                 + $"fuel {library.FuelPerLap:0.00} kg/lap at {library.FuelEffect.SecondsPerKg:0.000} s/kg ({library.FuelEffect.Basis}) · ")
-                + (recording is null ? "paces in the conditions of the session with the most laps" : "paces in this session's conditions")
+                + "paces in the conditions of the session with the most laps"
                 + (library.RaceLength != 0 ? $" · wear, degradation, cliff and fuel for {RaceLengths.Name(library.RaceLength).ToLowerInvariant()} races where measured" : "");
-            BasisShort = string.Create(CultureInfo.InvariantCulture,
-                $"PIT {library.PitLossSeconds:0.0} s · SC {StrategyPlanner.SafetyCarPitLoss(library, defaults):0.0} s · VSC {StrategyPlanner.VirtualSafetyCarPitLoss(library, defaults):0.0} s · FUEL {library.FuelPerLap:0.00} kg/lap");
 
             if (firstLoad || (lengthChanged && library.RaceLaps is not null) || (again && RaceLaps == _offeredLaps))
             {
-                // Suggest the longest race recorded here (at this race length), else this session's length.
-                RaceLaps = library.RaceLaps is { } raced ? Math.Max(MinRaceLaps, raced) : Math.Max(6, target.SessionLaps > 0 ? target.SessionLaps : RaceLaps);
+                // Suggest the laps of the race being driven, or the longest race recorded here (at this race length).
+                RaceLaps = (Distance(driven, library.RaceLength) ?? library.RaceLaps) is { } raced ? Math.Max(MinRaceLaps, raced) : Math.Max(6, RaceLaps);
                 _offeredLaps = RaceLaps;
             }
 
@@ -558,45 +497,19 @@ public sealed partial class RacePlansViewModel(TelemetryRuntime runtime, Setting
         }
     }
 
-    /// <summary>The data guide: the checklist, its score, the next run, and the cards by session.</summary>
-    private void LoadGuide(DataGuide guide, string trackName)
-    {
-        GuideData = guide;
-        Guide.Clear();
-        foreach (var item in guide.Items)
-        {
-            Guide.Add(new GuideRowViewModel(item));
-        }
-
-        HasGuide = Guide.Count > 0;
-        GuideScore = $"{guide.Done} OF {guide.Total} MEASURED AT {trackName.ToUpperInvariant()}";
-        GuideProgress = guide.Total > 0 ? (double)guide.Done / guide.Total : 0;
-        GuideNext = guide.Next is { } next
-            ? $"Next: {next.Title.ToLowerInvariant()} ({next.Session.ToString().ToLowerInvariant()}). {next.Do}"
-            : "Everything the plans use is measured here. More clean laps still steady the figures.";
-
-        NextGuide = Guide.FirstOrDefault(row => row.Item == guide.Next);
-        PracticeGuide.Clear();
-        RaceGuide.Clear();
-        foreach (var row in Guide)
-        {
-            (row.Item.Session == GuideSession.Race ? RaceGuide : PracticeGuide).Add(row);
-        }
-    }
-
     /// <summary>
-    /// The race length to plan for at first: the session's own (a race's, or its weekend race's), else the length most
-    /// sessions at the track were run at, else every length pooled.
+    /// The race length to plan for at first: that of the race being driven, else the length most sessions at the track were
+    /// run at, else every length pooled.
     /// </summary>
-    private static int DefaultLength(IReadOnlyList<TrackSession> sessions, RecordingInfo? recording)
-    {
-        if (recording is not null && sessions.FirstOrDefault(s => s.Recording?.Id == recording.Id) is { } own && RaceLengths.IsKnown(own.RaceLength))
-        {
-            return own.RaceLength;
-        }
+    private static int DefaultLength(IReadOnlyList<TrackSession> sessions, RecordingInfo? driven) =>
+        driven is not null && RaceLengths.IsKnown(driven.CountsForLength) ? driven.CountsForLength : TrackHub.MostCommonLength(sessions);
 
-        return TrackHub.MostCommonLength(sessions);
-    }
+    /// <summary>The laps of the race being driven, as the game says, when the plans are for its length; else null.</summary>
+    private int? Distance(RecordingInfo? driven, int length) =>
+        driven is not null && RaceLengths.IsKnown(length) && driven.CountsForLength == length
+        && runtime.Engine.Session is { TotalLaps: >= MinRaceLaps } session && session.SessionUid.ToString(CultureInfo.InvariantCulture) == driven.SessionUid
+            ? session.TotalLaps
+            : null;
 
     private void LoadRaceLengths(CompoundLibrary library, int length)
     {
@@ -612,13 +525,17 @@ public sealed partial class RacePlansViewModel(TelemetryRuntime runtime, Setting
     }
 
     /// <summary>
-    /// The game's sets for the plans and the start choices. On a recording's first load a race starts on the set fitted
-    /// as it started; otherwise the choice made stays when it is still offered.
+    /// The game's sets for the plans and the start choices. A race being driven starts on the set fitted as it started;
+    /// otherwise the choice made stays when it is still offered.
     /// </summary>
-    private void LoadGameSets(bool firstLoad)
+    private void LoadGameSets(WeekendSets? gameSets, bool firstLoad)
     {
-        var sets = _gameSets is { } snapshot ? RaceTyreSets.Available(snapshot) : [];
-        var fitted = _gameSets is { } fittedIn ? RaceTyreSets.Fitted(fittedIn) : null;
+        var isOther = firstLoad || gameSets?.Recording.Id != _gameSets?.Recording.Id;
+        _gameSets = gameSets;
+        var sets = gameSets is null ? [] : RaceTyreSets.Available(gameSets.Sets);
+        var fitted = gameSets is null ? null : RaceTyreSets.Fitted(gameSets.Sets);
+        SetsSource = gameSets is not { Recording: var from } ? ""
+            : $"SETS FROM GAME · {SessionTypes.Name(from.SessionType)} · {from.StartTime.LocalDateTime.ToString("d MMM", CultureInfo.InvariantCulture)}";
         GameSets = sets.Count == 0 ? "" : Describe(sets);
 
         var choices = new List<StartChoice> { new("PLAN PICKS A NEW SET", null) };
@@ -639,9 +556,10 @@ public sealed partial class RacePlansViewModel(TelemetryRuntime runtime, Setting
         }
 
         HasGameSets = sets.Count > 0;
-        // The fitted set's label carries its wear, which moves while a session is live.
-        SelectedStart = choices.FirstOrDefault(c => c.Label == keep)
-                        ?? (fitted is not null && (keep?.StartsWith("FITTED", StringComparison.Ordinal) == true || (firstLoad && _gameSetsFromRace)) ? choices[1] : choices[0]);
+        // The fitted set's label carries its wear, which moves while a practice or qualifying is driven.
+        SelectedStart = fitted is not null && (isOther ? SessionTypes.IsRace(gameSets!.Recording.SessionType) : keep?.StartsWith("FITTED", StringComparison.Ordinal) == true)
+            ? choices[1]
+            : choices.FirstOrDefault(c => c.Label == keep) ?? choices[0];
     }
 
     private static string Name(PlannerSet set) =>
@@ -677,7 +595,7 @@ public sealed partial class RacePlansViewModel(TelemetryRuntime runtime, Setting
         var result = StrategyPlanner.Plan(library, RaceLaps, new PlannerOptions
         {
             MaxSets = new Dictionary<string, int> { ["Soft"] = SoftSets, ["Medium"] = MediumSets, ["Hard"] = HardSets },
-            Sets = UsesGameSets && _gameSets is { } game ? RaceTyreSets.Available(game) : null,
+            Sets = UsesGameSets && _gameSets is { } game ? RaceTyreSets.Available(game.Sets) : null,
             StartSet = start,
         });
         Problem = library.Compounds.Count == 0 ? "No clean laps recorded at this track yet." : result.Problem;

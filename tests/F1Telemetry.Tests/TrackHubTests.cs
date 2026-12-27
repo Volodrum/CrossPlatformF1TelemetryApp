@@ -25,7 +25,7 @@ public sealed class TrackHubTests : HubTestBase
 
         var analysis = new SessionAnalysisService(store);
         var hub = new TrackHubService(store, analysis);
-        var before = (await analysis.BuildTrackKnowledgeAsync(Format, Monza, null, ct: Ct)).Library;
+        var before = (await analysis.BuildTrackKnowledgeAsync(Format, Monza, ct: Ct)).Library;
         var modelBefore = await hub.BuildErsModelAsync(Format, Monza);
         Assert.True(modelBefore.HasPowerData);
 
@@ -54,7 +54,7 @@ public sealed class TrackHubTests : HubTestBase
         Assert.Empty(await store.GetRecordingsAsync(Ct));
         Assert.True(Assert.Single(await hub.SessionsAsync(Format, Monza)) is { IsSaved: true, HasRecording: false });
 
-        var after = (await analysis.BuildTrackKnowledgeAsync(Format, Monza, null, ct: Ct)).Library;
+        var after = (await analysis.BuildTrackKnowledgeAsync(Format, Monza, ct: Ct)).Library;
         Assert.Equal(before.Sessions, after.Sessions);
         Assert.Equal(before.Compounds.Select(c => c.Compound), after.Compounds.Select(c => c.Compound));
         foreach (var (a, b) in before.Compounds.Zip(after.Compounds))

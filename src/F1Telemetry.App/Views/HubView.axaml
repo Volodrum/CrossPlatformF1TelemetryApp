@@ -50,7 +50,7 @@
       <Panel>
         <views:HubSessionsPanel IsVisible="{Binding IsSessionsPage}" />
         <ScrollViewer IsVisible="{Binding IsStrategyPage}">
-          <views:RacePlansPanel DataContext="{Binding Plans}" ShowsFuel="True" />
+          <views:RacePlansPanel DataContext="{Binding Plans}" />
         </ScrollViewer>
         <ScrollViewer IsVisible="{Binding IsEnergyPage}">
           <views:HubEnergyPanel MinHeight="{Binding $parent[ScrollViewer].Viewport.Height}" />

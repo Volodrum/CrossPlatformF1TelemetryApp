@@ -6,25 +6,7 @@
              x:Class="F1Telemetry.App.Views.StrategyView"
              x:DataType="vm:SessionViewModel">
   <!-- Design: Strategy.dc.html -->
-  <DockPanel Margin="0,12,0,0">
-
-    <!-- Pages: the session as it went, the plans for the race, and how to feed the plans -->
-    <Border DockPanel.Dock="Top" Classes="segmented" HorizontalAlignment="Left" Margin="0,0,0,12">
-      <StackPanel Orientation="Horizontal">
-        <Button Theme="{StaticResource ModeToggle}" Content="THIS SESSION" Classes.selected="{Binding IsSessionPage}"
-                Command="{Binding SetStrategyPageCommand}" CommandParameter="{x:Static vm:StrategyPage.Session}"
-                ToolTip.Tip="What happened: stints, tyre life, degradation, fuel, pit stops and positions" />
-        <Button Theme="{StaticResource ModeToggle}" Content="RACE PLANS" Classes.selected="{Binding IsPlansPage}"
-                Command="{Binding SetStrategyPageCommand}" CommandParameter="{x:Static vm:StrategyPage.Plans}"
-                ToolTip.Tip="What to do in the race: the track's compounds and the ranked 1-, 2- and 3-stop plans" />
-        <Button Theme="{StaticResource ModeToggle}" Content="DATA GUIDE" Classes.selected="{Binding IsGuidePage}"
-                Command="{Binding SetStrategyPageCommand}" CommandParameter="{x:Static vm:StrategyPage.Guide}"
-                ToolTip.Tip="What the plans rest on here, and what to drive to measure the rest" />
-      </StackPanel>
-    </Border>
-
-    <Panel>
-  <ScrollViewer IsVisible="{Binding IsSessionPage}">
+  <ScrollViewer Margin="0,12,0,0">
     <StackPanel Spacing="16" Margin="0,0,8,0">
 
       <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
@@ -191,66 +173,4 @@
 
     </StackPanel>
   </ScrollViewer>
-
-  <ScrollViewer IsVisible="{Binding IsPlansPage}">
-    <StackPanel Spacing="16" Margin="0,0,8,0">
-      <!-- How much of what the plans use was measured here: one line, with the way to the guide -->
-      <Border Classes="raised" Padding="14,10" IsVisible="{Binding Plans.HasGuide}">
-        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16">
-          <TextBlock Classes="label strong" Text="{Binding Plans.GuideScore}" VerticalAlignment="Center" Background="Transparent" ToolTip.Tip="{Binding Plans.GuideNext}" />
-          <ProgressBar Grid.Column="1" Classes="bar" Minimum="0" Maximum="1" Value="{Binding Plans.GuideProgress}" Foreground="{StaticResource FasterBrush}"
-                       MaxWidth="240" HorizontalAlignment="Left" VerticalAlignment="Center" />
-          <Button Grid.Column="2" Theme="{StaticResource SecondaryButton}" Content="DATA GUIDE" Command="{Binding SetStrategyPageCommand}"
-                  CommandParameter="{x:Static vm:StrategyPage.Guide}" VerticalAlignment="Center" />
-        </Grid>
-      </Border>
-
-      <!-- Strategy optimiser: the track's compound library (the hub's sessions and every recording not saved to it) and the race plans it gives -->
-      <views:RacePlansPanel DataContext="{Binding Plans}" />
-    </StackPanel>
-  </ScrollViewer>
-
-  <!-- Data guide: what the plans rest on at this track, shown rather than written. Each item is a card with a little
-       animation of the run that measures it; the next one is large and moving, the rest move under the pointer. The
-       words (what is recorded, what to do, why) are in each card's tooltip. -->
-  <ScrollViewer IsVisible="{Binding IsGuidePage}">
-    <StackPanel Spacing="16" Margin="0,0,8,0" DataContext="{Binding Plans}" x:DataType="vm:RacePlansViewModel">
-
-      <TextBlock Classes="body" Text="Select a recording to see what the plans know at its track." IsVisible="{Binding !HasGuide}" />
-
-      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16" IsVisible="{Binding HasGuide}">
-        <TextBlock Classes="label strong" FontSize="14" Text="{Binding GuideScore}" VerticalAlignment="Center" />
-        <ProgressBar Grid.Column="1" Classes="bar" Minimum="0" Maximum="1" Value="{Binding GuideProgress}" Foreground="{StaticResource FasterBrush}"
-                     MaxWidth="420" HorizontalAlignment="Left" MinWidth="240" VerticalAlignment="Center" />
-      </Grid>
-
-      <views:NextRunCard DataContext="{Binding NextGuide}"
-                         IsVisible="{Binding $parent[StackPanel].((vm:RacePlansViewModel)DataContext).NextGuide, Converter={x:Static ObjectConverters.IsNotNull}}" />
-
-      <!-- Everything measured: one line instead of the large card -->
-      <TextBlock Classes="body" Text="{Binding GuideNext}"
-                 IsVisible="{Binding NextGuide, Converter={x:Static ObjectConverters.IsNull}}" />
-
-      <StackPanel Spacing="8" IsVisible="{Binding HasGuide}">
-        <TextBlock Classes="section" Text="In practice" />
-        <ItemsControl ItemsSource="{Binding PracticeGuide}" ItemTemplate="{StaticResource GuideCard}">
-          <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate>
-              <WrapPanel ItemWidth="302" />
-            </ItemsPanelTemplate>
-          </ItemsControl.ItemsPanel>
-        </ItemsControl>
-        <TextBlock Classes="section" Text="In the race" Margin="0,8,0,0" />
-        <ItemsControl ItemsSource="{Binding RaceGuide}" ItemTemplate="{StaticResource GuideCard}">
-          <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate>
-              <WrapPanel ItemWidth="302" />
-            </ItemsPanelTemplate>
-          </ItemsControl.ItemsPanel>
-        </ItemsControl>
-      </StackPanel>
-    </StackPanel>
-  </ScrollViewer>
-    </Panel>
-  </DockPanel>
 </UserControl>

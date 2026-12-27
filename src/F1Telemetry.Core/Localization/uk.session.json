@@ -1,16 +1,11 @@
-// Ukrainian: the session pages (laps, strategy, race plans, data guide), race and lap comparison, telemetry charts.
+// Ukrainian: the session pages (laps, strategy), the hub's race plans and their data guide, race and lap comparison, telemetry charts.
 {
   // Session tabs
   "LAP TIMING": "ЧАС КОЛА",
   "LAP DETAIL": "ДЕТАЛІ КОЛА",
   "STRATEGY": "СТРАТЕГІЯ",
   "ENERGY": "ЕНЕРГІЯ",
-  "THIS SESSION": "ЦЯ СЕСІЯ",
-  "RACE PLANS": "ПЛАНИ ГОНКИ",
   "DATA GUIDE": "ПОСІБНИК ДАНИХ",
-  "What happened: stints, tyre life, degradation, fuel, pit stops and positions": "Що сталося: стінти, ресурс шин, деградація, пальне, піт-стопи й позиції",
-  "What to do in the race: the track's compounds and the ranked 1-, 2- and 3-stop plans": "Що робити в гонці: суміші траси та впорядковані плани з 1, 2 і 3 піт-стопами",
-  "What the plans rest on here, and what to drive to measure the rest": "На чому тут стоять плани і що проїхати, щоб виміряти решту",
   "{0} · {1} · {2} laps": "{0} · {1} · {2} {2|коло|кола|кіл}",
   "#{0} · {1} · {2}": "#{0} · {1} · {2}",
 
@@ -22,7 +17,7 @@
   "No laps in this recording": "У цьому записі немає кіл",
 
   // Strategy: this session
-  "THIS SESSION: what happened. Stints come from the game's tyre history; pit, safety-car and out-laps are excluded from every average. Pick a stint to see its tyre life, degradation and fuel. RACE PLANS: what to do in the race, from every recording at this track. DATA GUIDE: what those plans rest on, and what to drive in practice, qualifying and the race to measure the rest.": "ЦЯ СЕСІЯ: що сталося. Стінти взято з історії шин гри; кола піт-стопів, автомобіля безпеки та виїзду не входять у жодне середнє. Виберіть стінт, щоб побачити ресурс шин, деградацію та пальне. ПЛАНИ ГОНКИ: що робити в гонці, з усіх записів на цій трасі. ПОСІБНИК ДАНИХ: на чому стоять ці плани і що проїхати в тренуванні, кваліфікації та гонці, щоб виміряти решту.",
+  "What happened in the session. Stints come from the game's tyre history; pit, safety-car and out-laps are excluded from every average. Pick a stint to see its tyre life, degradation and fuel. What to do in the race is in the hub: its STRATEGY page ranks the track's race plans, and DATA GUIDE lists what is left to measure.": "Що сталося в сесії. Стінти взято з історії шин гри; кола піт-стопів, автомобіля безпеки та виїзду не входять у жодне середнє. Виберіть стінт, щоб побачити ресурс його шин, деградацію та пальне. Що робити в гонці – у хабі: сторінка СТРАТЕГІЯ впорядковує плани гонки для траси, а ПОСІБНИК ДАНИХ перелічує, що ще виміряти.",
   "RACE STRATEGY": "СТРАТЕГІЯ ГОНКИ",
   "Stint {0} · {1}": "Стінт {0} · {1}",
   "L{0} · {1} clean": "L{0} · чистих: {1}",
@@ -55,18 +50,14 @@
   "median of {0} sessions' measurements": "медіана вимірів {0} {0|сесії|сесій|сесій}",
 
   // Race plans
-  "RACE PLANS · {0} · {1} · FROM {2} SESSIONS AT THIS TRACK": "ПЛАНИ ГОНКИ · {0} · {1} · З {2} {2|СЕСІЇ|СЕСІЙ|СЕСІЙ} НА ЦІЙ ТРАСІ",
-  "RACE PLANS · {0} · {1} · FROM {2} SESSIONS AT THIS TRACK ({3} IN THE HUB)": "ПЛАНИ ГОНКИ · {0} · {1} · З {2} {2|СЕСІЇ|СЕСІЙ|СЕСІЙ} НА ЦІЙ ТРАСІ ({3} У ХАБІ)",
-  "RACE PLANS · {0} · {1} · FROM 1 SESSION AT THIS TRACK": "ПЛАНИ ГОНКИ · {0} · {1} · З 1 СЕСІЇ НА ЦІЙ ТРАСІ",
-  "Every session at this track in this game format feeds the library (those saved to the hub as saved, every other recording as it is): each clean lap with the fuel weight taken out, fitted as compound pace + tyre age × degradation + the session's own offset, so practice and race laps compare. Tyre life is the laps until the most worn tyre reaches the wear limit (Settings). Past 60 % wear a set loses time faster (the cliff): CLIFF is the tyre age where that starts and what each lap past it adds, measured from laps run past it (grey: the default). Plans use two different dry compounds and keep every set within its life; the stint lengths are the fastest split. A used set runs like a new one as many laps old as its wear is worth (U on the bar). SC / VSC: the laps on which a safety car or virtual safety car makes pitting under it, instead of at the planned lap, the faster race. A stop's window is the in-laps that cost at most 1 s more, the other stops staying put. Undercut: what pitting a lap before a car on the same plan gains on its lap on old tyres (overcut: what staying out gains). The out-lap's cold tyres are part of the pit-stop loss.": "Кожна сесія на цій трасі в цьому форматі гри наповнює бібліотеку (збережені в хабі – як збережено, решта записів – як є): кожне чисте коло без ваги пального, підігнане як темп суміші + вік шин × деградація + власне зміщення сесії, тож кола тренувань і гонки можна порівнювати. Ресурс шин – кола, доки найзношеніша шина не досягне межі зносу (Налаштування). Після 60 % зносу комплект втрачає час швидше («обрив»): ОБРИВ – вік шин, з якого це починається, і скільки додає кожне коло після нього, виміряно за колами, проїханими після нього (сірим – типове значення). Плани використовують дві різні сухі суміші й тримають кожен комплект у межах його ресурсу; довжини стінтів – найшвидший розподіл. Вживаний комплект їде як новий, старший на стільки кіл, скільки вартий його знос (U на смузі). SC / VSC: кола, на яких піт-стоп під автомобілем безпеки чи віртуальним автомобілем безпеки замість запланованого кола дає швидшу гонку. Вікно піт-стопу – кола заїзду, що коштують щонайбільше на 1 с більше, а інші піт-стопи лишаються на місці. Андеркат: що дає заїзд на коло раніше за суперника з тим самим планом, поки він їде на старих шинах (оверкат: що дає залишитися на трасі). Холодні шини на колі виїзду входять у втрати на піт-стоп.",
   "RACE LENGTH": "ДОВЖИНА ГОНКИ",
   "The game scales tyre wear and fuel burn to the race length. Wear, degradation, cliff and fuel come from the sessions run at the length picked (a practice counts for its weekend's race); a compound never run at it takes them from the other lengths. Pace and pit losses are shared. ANY LENGTH pools every session.": "Гра масштабує знос шин і витрату пального під довжину гонки. Знос, деградація, обрив і пальне беруться із сесій, проїханих на вибраній довжині (тренування рахується за гонку свого вікенду); суміш, яку на ній не їздили, бере їх з інших довжин. Темп і втрати на піт-стоп спільні. БУДЬ-ЯКА об’єднує всі сесії.",
   "RACE LAPS": "КІЛ У ГОНЦІ",
-  "SETS FROM GAME": "КОМПЛЕКТИ З ГРИ",
+  "SETS FROM GAME · {0} · {1}": "КОМПЛЕКТИ З ГРИ · {0} · {1}",
   "ONE CHART PER PLAN": "ОКРЕМИЙ ГРАФІК ДЛЯ КОЖНОГО ПЛАНУ",
   "Draw each plan on its own chart. They share the lap and time axes, so the charts still compare line for line; the cursor reads the same lap on all of them.": "Малювати кожен план на окремому графіку. Осі кіл і часу в них спільні, тож графіки так само порівнюються лінія з лінією; курсор показує те саме коло на всіх.",
   "New sets of each compound you have for the race. A plan runs each set once. Default: the F1 weekend allocation (8 soft, 3 medium, 2 hard); lower it to what is left after practice and qualifying.": "Нові комплекти кожної суміші, які ви маєте на гонку. План використовує кожен комплект один раз. Типово: розподіл вікенду F1 (8 soft, 3 medium, 2 hard); зменште до того, що лишилося після тренувань і кваліфікації.",
-  "The tyre sets the game sent for this session: in a race as it started, otherwise what was left at the end. Every set still available, new and used, is used; a used set runs like a new one as many laps old as its wear is worth. Switch off to type the new sets in.": "Комплекти шин, які гра надіслала для цієї сесії: у гонці – на старті, інакше – що лишилося наприкінці. Використовується кожен доступний комплект, новий і вживаний; вживаний їде як новий, старший на стільки кіл, скільки вартий його знос. Вимкніть, щоб ввести нові комплекти вручну.",
+  "The tyre sets the game sent in the session named here: in a race being driven as it started, otherwise what was left at the end. They are offered until the weekend's race is recorded. Every set still available, new and used, is used; a used set runs like a new one as many laps old as its wear is worth. Switch off to type the new sets in.": "Комплекти шин, які гра надіслала в названій тут сесії: у гонці, яку ви їдете, – як на її старті, інакше – що лишилося наприкінці. Вони пропонуються, доки не записано гонку цього вікенду. Використовується кожен доступний комплект, новий і вживаний; вживаний їде як новий, старший на стільки кіл, скільки вартий його знос. Вимкніть, щоб ввести нові комплекти вручну.",
   "START ON": "СТАРТ НА",
   "The set the first stint runs on. A used set (from qualifying, say) runs like a new one as many laps old as its wear is worth, with that much less life. In a race with the game's sets, the set fitted at the start.": "Комплект для першого стінту. Вживаний (скажімо, з кваліфікації) їде як новий, старший на стільки кіл, скільки вартий його знос, і з настільки ж меншим ресурсом. У гонці з комплектами гри – той, що стоїть на старті.",
   "PLAN PICKS A NEW SET": "ПЛАН ВИБИРАЄ НОВИЙ КОМПЛЕКТ",
@@ -101,19 +92,16 @@
   "{0} {1} s ({2} recorded)": "{0} {1} с (записано {2})",
   "{0} {1} s (default {2})": "{0} {1} с (типово {2})",
   "default: no race with a stop recorded here": "типово: тут не записано гонки з піт-стопом",
-  "PIT {0} s · SC {1} s · VSC {2} s · FUEL {3} kg/lap": "ПІТ {0} с · SC {1} с · VSC {2} с · ПАЛЬНЕ {3} кг/коло",
   "Predicted lap times · fuel load included, stops not": "Прогнозовані часи кіл · з вагою пального, без піт-стопів",
   "{0} · laps {1}–{2} · new set": "{0} · кола {1}–{2} · новий комплект",
   "{0} · laps {1}–{2} · used set, {3} % worn": "{0} · кола {1}–{2} · вживаний комплект, знос {3} %",
   "A race needs at least {0} laps for a stop.": "Для піт-стопу гонка має тривати щонайменше {0} {0|коло|кола|кіл}.",
   "No clean laps recorded at this track yet.": "На цій трасі ще не записано чистих кіл.",
   "Could not build the compound library: {0}": "Не вдалося побудувати бібліотеку сумішей: {0}",
-  "Select a recording to see what the plans know at its track.": "Виберіть запис, щоб побачити, що плани знають про його трасу.",
   "Strategy figures pooled over every race length. Nothing is saved until you confirm.": "Показники стратегії об’єднано за всіма довжинами гонки. Нічого не буде збережено, доки ви не підтвердите.",
   "Strategy figures for {0} races, the length most sessions here count for.": "Показники стратегії для гонок довжини «{0}» – довжини, за яку тут рахується більшість сесій.",
 
   // Data guide
-  "{0} OF {1} MEASURED AT {2}": "ВИМІРЯНО {0} З {1} · {2}",
   "IN PRACTICE": "У ТРЕНУВАННІ",
   "In practice": "У тренуванні",
   "IN QUALIFYING": "У КВАЛІФІКАЦІЇ",
@@ -128,11 +116,9 @@
   "PARTIAL": "ЧАСТКОВО",
   "ESTIMATED": "ОЦІНКА",
   "Recorded: {0}.": "Записано: {0}.",
-  "Next: {0} ({1}). {2}": "Далі: {0} ({1}). {2}",
   "practice": "тренування",
   "qualifying": "кваліфікація",
   "race": "гонка",
-  "Everything the plans use is measured here. More clean laps still steady the figures.": "Усе, що використовують плани, тут виміряно. Більше чистих кіл ще стабілізує показники.",
   "{0} long run": "Довгий заїзд на {0}",
   "soft long run": "довгий заїзд на Soft",
   "medium long run": "довгий заїзд на Medium",

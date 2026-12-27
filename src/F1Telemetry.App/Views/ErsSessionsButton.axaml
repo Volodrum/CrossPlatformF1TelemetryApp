@@ -1,0 +1,37 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:F1Telemetry.App.ViewModels"
+             x:Class="F1Telemetry.App.Views.ErsSessionsButton"
+             x:DataType="vm:HubViewModel">
+  <!-- Which of the track's sessions the ERS plan is built on: how many, and a tick for each in a list -->
+  <Button Theme="{StaticResource SecondaryButton}" MinHeight="32" Height="32" Padding="12,0" FontSize="13" Content="{Binding ErsSessionsText}"
+          ToolTip.Tip="The sessions the ERS plan is built on, here and on the overlay">
+    <Button.Flyout>
+      <Flyout Placement="BottomEdgeAlignedRight">
+        <StackPanel Spacing="10" Width="380">
+          <TextBlock Classes="label strong" Text="SESSIONS IN THE ERS PLAN" />
+          <TextBlock Classes="body" FontSize="13" TextWrapping="Wrap"
+                     Text="The plan here and the ERS plan overlay use the typical laps of the ticked sessions. The car model learns from every session." />
+          <ScrollViewer MaxHeight="330">
+            <ItemsControl ItemsSource="{Binding ErsSessions}" Margin="0,0,10,0">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ErsSessionRowViewModel">
+                  <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,1,0,0" Padding="0,5" Background="Transparent" ToolTip.Tip="{Binding Tip}">
+                    <Grid ColumnDefinitions="28,*" ColumnSpacing="8" MinHeight="40">
+                      <CheckBox IsChecked="{Binding IsTicked}" IsEnabled="{Binding CanTick}" IsVisible="{Binding HasTick}" VerticalAlignment="Center"
+                                AutomationProperties.Name="{Binding Title}" />
+                      <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+                        <TextBlock Classes="row" Text="{Binding Title}" TextWrapping="Wrap" />
+                        <TextBlock Classes="mono" FontSize="13" Text="{Binding Detail}" Foreground="{StaticResource TextMidBrush}" TextWrapping="Wrap" />
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </StackPanel>
+      </Flyout>
+    </Button.Flyout>
+  </Button>
+</UserControl>

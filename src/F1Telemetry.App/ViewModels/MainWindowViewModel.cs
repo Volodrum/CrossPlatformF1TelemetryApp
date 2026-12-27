@@ -142,6 +142,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
         hub.RecordingChanged += OnRecordingChanged;
         hub.LapCompleted += _ => ScheduleLiveRefresh();
+        hub.SessionChanged += session => _ = FollowLiveRecordingAsync(session);
         hotkeys.StartStopPressed += () => ToggleRecording();
         hotkeys.ToggleOverlaysPressed += () => overlays.GloballyVisible = !overlays.GloballyVisible;
         hotkeys.StrategyPagePressed += overlays.ToggleStrategyPage;
@@ -372,8 +373,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public string SessionHelp => SelectedTab switch
     {
         MainTab.Laps => "Click a lap to open its telemetry and compare it with any other lap of any recording on the same track. Purple: fastest of the session. Outlined red: an invalid lap. PIT, SC and VSC laps are marked under TYRE / TYPE.",
-        MainTab.Strategy => "THIS SESSION: what happened. Stints come from the game's tyre history; pit, safety-car and out-laps are excluded from every average. Pick a stint to see its tyre life, degradation and fuel. RACE PLANS: what to do in the race, from every recording at this track. DATA GUIDE: what those plans rest on, and what to drive in practice, qualifying and the race to measure the rest.",
-        MainTab.Energy => "The whole session, not one lap: it is analysed on its typical laps (pit, safety car and VSC laps and laps more than 3% off the median are left out). SESSION: what you ran. ERS PLAN: a deploy mode per zone, simulated on the car model. CAR MODEL: what the car's ERS delivers, learned from every lap at this track.",
+        MainTab.Strategy => "What happened in the session. Stints come from the game's tyre history; pit, safety-car and out-laps are excluded from every average. Pick a stint to see its tyre life, degradation and fuel. What to do in the race is in the hub: its STRATEGY page ranks the track's race plans, and DATA GUIDE lists what is left to measure.",
+        MainTab.Energy => "The whole session, not one lap: it is analysed on its typical laps (pit, safety car and VSC laps and laps more than 3% off the median are left out). The ERS plan is in the hub, on its ENERGY page, with the car model it is simulated on.",
         _ => "",
     };
 
@@ -752,12 +753,39 @@ public sealed partial class MainWindowViewModel : ObservableObject
                 try
                 {
                     await RefreshLiveSessionAsync();
+                    await Sessions.RefreshAsync(); // its laps in the list, and whether the hub still has them all
                 }
                 catch (Exception ex)
                 {
                     _log.LogError(ex, "Live session refresh failed");
                 }
+
+                if (!IsSettingsOpen)
+                {
+                    await Hub.FollowLapAsync(); // whichever session is open
+                }
             }, TimeSpan.FromSeconds(1.5));
+        }
+    }
+
+    /// <summary>The recording running got its session, or its track: the list has it there.</summary>
+    private async Task FollowLiveRecordingAsync(SessionInfo session)
+    {
+        if (_runtime.Recorder.ActiveRecordingId is not { } live || session.TrackId < 0
+            || (Sessions.Rows.FirstOrDefault(r => r.Info.Id == live)?.Info is { } row && row.TrackId == session.TrackId && row.Format == session.Format
+                && row.SessionType == session.SessionType && row.SessionUid == session.SessionUid.ToString()))
+        {
+            return;
+        }
+
+        try
+        {
+            await _runtime.Store.FlushAsync();
+            await Sessions.RefreshAsync();
+        }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "Following the recording's session failed");
         }
     }
 

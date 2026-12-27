@@ -80,38 +80,10 @@ public sealed record StintViewModel(StintAnalysis Stint, IReadOnlyList<LapBar> B
     public string FuelNote => HasData ? $"{Stint.TotalFuelUsed:0.0} kg used on clean laps this stint" : "-";
 }
 
-/// <summary>The strategy tab's pages.</summary>
-public enum StrategyPage
-{
-    /// <summary>What happened in this session: stints, pit stops, positions, the fuel calculator.</summary>
-    Session,
-
-    /// <summary>What to do in the race: the track's compound library and the ranked plans.</summary>
-    Plans,
-
-    /// <summary>What the plans rest on at this track, and what to drive to measure the rest.</summary>
-    Guide,
-}
-
 /// <summary>Laps list, race-strategy post-mortem and position history for one recording (live or stored).</summary>
-public sealed partial class SessionViewModel(TelemetryRuntime runtime, SettingsService settings) : ObservableObject
+public sealed partial class SessionViewModel(TelemetryRuntime runtime) : ObservableObject
 {
     private CancellationTokenSource? _loadCts;
-
-    [ObservableProperty] public partial StrategyPage StrategyPage { get; set; }
-    public bool IsSessionPage => StrategyPage == StrategyPage.Session;
-    public bool IsPlansPage => StrategyPage == StrategyPage.Plans;
-    public bool IsGuidePage => StrategyPage == StrategyPage.Guide;
-
-    partial void OnStrategyPageChanged(StrategyPage value)
-    {
-        OnPropertyChanged(nameof(IsSessionPage));
-        OnPropertyChanged(nameof(IsPlansPage));
-        OnPropertyChanged(nameof(IsGuidePage));
-    }
-
-    [RelayCommand]
-    private void SetStrategyPage(StrategyPage page) => StrategyPage = page;
 
     /// <summary>The open session's recording; for one kept only in the hub, its hub copy as one (see <see cref="HubSession.AsRecording"/>).</summary>
     [ObservableProperty] public partial RecordingInfo? Recording { get; set; }
@@ -141,9 +113,6 @@ public sealed partial class SessionViewModel(TelemetryRuntime runtime, SettingsS
     public ObservableCollection<LapRowViewModel> Laps { get; } = [];
     public ObservableCollection<StintViewModel> Stints { get; } = [];
     public ObservableCollection<PitStopRowViewModel> PitStops { get; } = [];
-
-    /// <summary>The strategy optimiser: compound library of the track and race plans.</summary>
-    public RacePlansViewModel Plans { get; } = new(runtime, settings);
 
     [ObservableProperty] public partial bool HasPitStops { get; set; }
 
@@ -190,7 +159,6 @@ public sealed partial class SessionViewModel(TelemetryRuntime runtime, SettingsS
             PitStops.Clear();
             HasPitStops = false;
             PositionChart = null;
-            Plans.Clear();
             return;
         }
 
@@ -208,7 +176,7 @@ public sealed partial class SessionViewModel(TelemetryRuntime runtime, SettingsS
         var cts = _loadCts = new CancellationTokenSource();
         if (_saved is { } saved)
         {
-            await ShowSavedAsync(saved, recording);
+            ShowSaved(saved, recording);
             return;
         }
 
@@ -226,7 +194,6 @@ public sealed partial class SessionViewModel(TelemetryRuntime runtime, SettingsS
             Recording = fresh;
             Show(fresh, laps, analysis);
             PositionChart = Positions([.. positions.Select(p => p.SessionTime)], [.. positions.Select(p => (double)p.Position)], "Session time", isTime: true);
-            await Plans.LoadAsync(fresh, laps.Count > 0 ? laps[^1].LapNumber : 0);
         }
         catch (OperationCanceledException)
         {
@@ -234,7 +201,7 @@ public sealed partial class SessionViewModel(TelemetryRuntime runtime, SettingsS
     }
 
     /// <summary>A session kept only in the hub: the laps it was saved with, analysed again as its recording was.</summary>
-    private async Task ShowSavedAsync(HubSession saved, RecordingInfo recording)
+    private void ShowSaved(HubSession saved, RecordingInfo recording)
     {
         var race = runtime.Analysis.Restore(saved);
         var laps = race?.Laps ?? [];
@@ -243,7 +210,6 @@ public sealed partial class SessionViewModel(TelemetryRuntime runtime, SettingsS
         // The hub keeps no trace of the positions, only the one at the end of each lap.
         var placed = laps.Where(l => l.CarPosition is not null).ToList();
         PositionChart = Positions([.. placed.Select(l => (double)l.LapNumber)], [.. placed.Select(l => (double)l.CarPosition!.Value)], "Lap", isTime: false);
-        await Plans.LoadTrackAsync(recording.Format, recording.TrackId, recording.TrackName);
     }
 
     private void Show(RecordingInfo recording, IReadOnlyList<LapRecord> laps, SessionAnalysis? analysis)

@@ -6,7 +6,7 @@
              x:Class="F1Telemetry.App.Views.RacePlansPanel"
              x:DataType="vm:RacePlansViewModel">
   <!--
-    The strategy optimiser (the session's race plans, and the hub's strategy page with the start fuel): the race in one row,
+    The strategy optimiser on the hub's strategy page: the race in one row,
     the ranked plans with the picked one open, the track's compounds, and the predicted lap times.
   -->
   <UserControl.Styles>
@@ -52,18 +52,14 @@
     <Style Selector="Button.plan.picked TextBlock.time">
       <Setter Property="FontSize" Value="23" />
     </Style>
-    <!-- The fuel card stands beside the plans, or under them in a small window; the session's page has none -->
+    <!-- The fuel card stands beside the plans, or under them in a small window -->
     <Style Selector="Grid.plans > views|StartFuelCard">
-      <Setter Property="IsVisible" Value="False" />
       <Setter Property="Width" Value="316" />
     </Style>
     <Style Selector="Grid.plans.narrow > views|StartFuelCard">
       <Setter Property="Width" Value="NaN" />
     </Style>
-    <Style Selector="Grid.plans.fuel > views|StartFuelCard">
-      <Setter Property="IsVisible" Value="True" />
-    </Style>
-    <Style Selector="Grid.plans.fuel">
+    <Style Selector="Grid.plans">
       <Setter Property="ColumnSpacing" Value="12" />
     </Style>
     <Style Selector="ItemsControl.stints > ContentPresenter" x:DataType="vm:PlanSegmentViewModel">
@@ -88,20 +84,9 @@
     </Style>
   </UserControl.Styles>
   <StackPanel Spacing="12">
-    <!-- The session's page says here what the plans rest on; the hub's page has it in its ⓘ -->
-    <StackPanel Spacing="4" IsVisible="{Binding !$parent[views:RacePlansPanel].ShowsFuel}">
-      <StackPanel Orientation="Horizontal" Spacing="8">
-        <TextBlock Classes="label strong" Text="{Binding Context}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-        <controls:HelpTip Width="18" Height="18"
-                          Text="Every session at this track in this game format feeds the library (those saved to the hub as saved, every other recording as it is): each clean lap with the fuel weight taken out, fitted as compound pace + tyre age × degradation + the session's own offset, so practice and race laps compare. Tyre life is the laps until the most worn tyre reaches the wear limit (Settings). Past 60 % wear a set loses time faster (the cliff): CLIFF is the tyre age where that starts and what each lap past it adds, measured from laps run past it (grey: the default). Plans use two different dry compounds and keep every set within its life; the stint lengths are the fastest split. A used set runs like a new one as many laps old as its wear is worth (U on the bar). SC / VSC: the laps on which a safety car or virtual safety car makes pitting under it, instead of at the planned lap, the faster race. A stop's window is the in-laps that cost at most 1 s more, the other stops staying put. Undercut: what pitting a lap before a car on the same plan gains on its lap on old tyres (overcut: what staying out gains). The out-lap's cold tyres are part of the pit-stop loss." />
-      </StackPanel>
-      <TextBlock Classes="mono" FontSize="13" Foreground="{StaticResource TextMidBrush}" Text="{Binding BasisShort}" IsVisible="{Binding HasLibrary}"
-                 Background="Transparent" ToolTip.Tip="{Binding Basis}" />
-    </StackPanel>
-
     <!-- The race planned for -->
     <Border Classes="panel" Padding="16,11,16,13">
-      <WrapPanel ItemSpacing="22" LineSpacing="10">
+      <WrapPanel Name="Setup" ItemSpacing="22" LineSpacing="10">
         <StackPanel Classes="setting">
           <TextBlock Classes="label" Text="RACE LAPS" />
           <NumericUpDown Classes="compact" Value="{Binding RaceLaps}" Minimum="3" Maximum="100" Increment="1" FormatString="0" Width="106" />
@@ -135,17 +120,17 @@
                            IsVisible="{Binding StartWearVisible}" />
           </StackPanel>
         </StackPanel>
-        <!-- The sets the game listed for this session (packet 12), or the counts typed in -->
-        <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Bottom" IsVisible="{Binding HasGameSets}"
-                    ToolTip.Tip="The tyre sets the game sent for this session: in a race as it started, otherwise what was left at the end. Every set still available, new and used, is used; a used set runs like a new one as many laps old as its wear is worth. Switch off to type the new sets in.">
-          <ToggleSwitch IsChecked="{Binding SetsFromGame}" OnContent="SETS FROM GAME" OffContent="SETS FROM GAME" VerticalAlignment="Center" />
-          <TextBlock Classes="mono" FontSize="13" Text="{Binding GameSets}" VerticalAlignment="Center" IsVisible="{Binding UsesGameSets}" MaxWidth="420" TextTrimming="CharacterEllipsis" />
-        </StackPanel>
+        <!-- The sets the game listed for the weekend under way (packet 12), or the counts typed in -->
+        <WrapPanel ItemSpacing="12" LineSpacing="4" VerticalAlignment="Bottom" IsVisible="{Binding HasGameSets}"
+                    ToolTip.Tip="The tyre sets the game sent in the session named here: in a race being driven as it started, otherwise what was left at the end. They are offered until the weekend's race is recorded. Every set still available, new and used, is used; a used set runs like a new one as many laps old as its wear is worth. Switch off to type the new sets in.">
+          <ToggleSwitch IsChecked="{Binding SetsFromGame}" OnContent="{Binding SetsSource}" OffContent="{Binding SetsSource}" VerticalAlignment="Center" />
+          <TextBlock Classes="mono" FontSize="13" Foreground="{StaticResource TextMidBrush}" Text="{Binding GameSets}" VerticalAlignment="Center" IsVisible="{Binding UsesGameSets}" TextWrapping="Wrap" />
+        </WrapPanel>
       </WrapPanel>
     </Border>
 
     <!-- The ranked plans, and beside them the fuel the picked one starts with -->
-    <Grid Classes="plans" Classes.fuel="{Binding $parent[views:RacePlansPanel].ShowsFuel}" ColumnDefinitions="*,Auto" controls:Narrow.Below="800" controls:Narrow.Stacks="True">
+    <Grid Classes="plans" ColumnDefinitions="*,Auto" controls:Narrow.Below="800" controls:Narrow.Stacks="True">
       <Border Classes="panel" Padding="0" IsVisible="{Binding HasPlans}" VerticalAlignment="Top">
         <StackPanel>
           <ItemsControl ItemsSource="{Binding ShownPlans}">
@@ -268,6 +253,6 @@
       </ItemsControl>
     </StackPanel>
 
-    <views:FuelSourcesPanel DataContext="{Binding Fuel}" IsVisible="{Binding $parent[views:RacePlansPanel].ShowsFuel}" />
+    <views:FuelSourcesPanel DataContext="{Binding Fuel}" />
   </StackPanel>
 </UserControl>

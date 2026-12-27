@@ -170,7 +170,8 @@ public sealed partial class SessionListViewModel(TelemetryRuntime runtime) : Obs
             var recordings = await store.GetRecordingsAsync();
             var live = runtime.Recorder.ActiveRecordingId;
             var known = Rows.Select(r => r.Entry.Key).ToHashSet();
-            var added = recordings.Where(r => !known.Contains((r.Id, r.SessionUid))).Select(r => new SessionEntry(r, null, 0, 0, r.Id == live)).ToList();
+            var running = Rows.FirstOrDefault(r => r.IsLive)?.Info.Id;
+            var added = recordings.Where(r => !known.Contains((r.Id, r.SessionUid)) && (r.Id != live || r.Id != running)).Select(r => new SessionEntry(r, null, 0, 0, r.Id == live)).ToList();
             if (added.Count > 0)
             {
                 var withoutDetails = added.Select(e => e.Key).Concat(Rows.Where(r => !r.HasDetails).Select(r => r.Entry.Key)).ToHashSet();
@@ -200,6 +201,8 @@ public sealed partial class SessionListViewModel(TelemetryRuntime runtime) : Obs
         // The sidebar lists the current game's sessions: a session or a setup never mixes games.
         var shown = sessions.Where(s => GameCatalog.ForFormat(s.Info.Format).Id == runtime.Game.Id).ToList();
         var rows = Rows.ToDictionary(r => r.Entry.Key);
+        var running = Rows.FirstOrDefault(r => r.IsLive);
+        var before = Selected is { } open ? Groups.FirstOrDefault(g => g.Rows.Contains(open)) : null;
         var tracks = Groups.ToDictionary(g => g.Key);
         var groups = new List<SessionGroupViewModel>();
         foreach (var group in SessionList.GroupByTrack(shown))
@@ -209,7 +212,9 @@ public sealed partial class SessionListViewModel(TelemetryRuntime runtime) : Obs
             foreach (var entry in group.Entries)
             {
                 var hasDetails = !withoutDetails.Contains(entry.Key);
-                if (rows.TryGetValue(entry.Key, out var row))
+
+                // A recording started before the game had a session gets its session, and its track, while it runs.
+                if (rows.TryGetValue(entry.Key, out var row) || (entry.IsLive && (row = running)?.Info.Id == entry.Info.Id))
                 {
                     row.Update(entry, hasDetails);
                 }
@@ -240,6 +245,12 @@ public sealed partial class SessionListViewModel(TelemetryRuntime runtime) : Obs
         if (_select is { } key && Rows.FirstOrDefault(r => r.Entry.Key == key) is { } asked)
         {
             Selected = asked;
+        }
+
+        // The open session moved to another track: it stays in sight.
+        if (before is { IsOpen: true } && Selected is { } moved && Groups.FirstOrDefault(g => g.Rows.Contains(moved)) is { } now && now != before)
+        {
+            now.IsOpen = true;
         }
 
         ShowItems();

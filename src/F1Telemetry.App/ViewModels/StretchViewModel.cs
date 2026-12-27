@@ -9,7 +9,8 @@ namespace F1Telemetry.App.ViewModels;
 public sealed record StretchRow(string Label, string Value, IBrush Brush);
 
 /// <summary>A deploy zone, or a recharging stretch between two, on the energy page's map: its tag and its details. The battery is in %.</summary>
-public sealed class StretchViewModel(PlanStretch stretch, double lapLength)
+/// <param name="driven">The deploy mode most of the zone was driven in; empty for a recharging stretch.</param>
+public sealed class StretchViewModel(PlanStretch stretch, double lapLength, string driven)
 {
     public PlanStretch Stretch { get; } = stretch;
 
@@ -29,9 +30,9 @@ public sealed class StretchViewModel(PlanStretch stretch, double lapLength)
     /// <summary>The colour along the top of the details.</summary>
     public IBrush Edge => IsZone ? Fill : Palette.Faster;
 
-    public IReadOnlyList<StretchRow> Rows { get; } = [.. Figures(stretch, lapLength)];
+    public IReadOnlyList<StretchRow> Rows { get; } = [.. Figures(stretch, lapLength, driven)];
 
-    private static IEnumerable<StretchRow> Figures(PlanStretch stretch, double lapLength)
+    private static IEnumerable<StretchRow> Figures(PlanStretch stretch, double lapLength, string driven)
     {
         // Past the line the lap's kilometres start again.
         string Km(double at) => EnergyText.Km(lapLength > 0 && at > lapLength ? at - lapLength : at);
@@ -45,6 +46,11 @@ public sealed class StretchViewModel(PlanStretch stretch, double lapLength)
 
         yield return new StretchRow("GAIN", (zone.Gain is > -0.0005 and < 0.0005 ? "" : zone.Gain > 0 ? "−" : "+") + Math.Abs(zone.Gain).ToString("0.000", CultureInfo.InvariantCulture) + " s",
             zone.Gain >= 0.0005 ? Palette.Faster : zone.Gain <= -0.0005 ? Palette.Slower : Palette.TextMid);
+        if (driven.Length > 0)
+        {
+            yield return Row("YOU RAN", driven.ToUpperInvariant());
+        }
+
         yield return Row("PRESS AT", Km(stretch.From));
         if (stretch is { SwitchAt: { } at, Then: { } then })
         {

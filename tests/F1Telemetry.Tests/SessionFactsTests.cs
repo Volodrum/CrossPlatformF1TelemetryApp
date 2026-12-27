@@ -62,7 +62,7 @@ public sealed class SessionFactsTests
     [Fact]
     public void Without_a_timed_lap_there_is_nothing_to_say()
     {
-        var none = new SessionFacts(null, 0, 0, null, null, 0, null, null, 0, 0, 0);
+        var none = new SessionFacts(null, 0, 0, null, null, null, null, null, 0, 0, 0); // not "0 pit stops" either
         Assert.Equal(none, SessionFacts.Of([], null));
 
         var untimed = Of(Race, [new LapRecord { LapNumber = 1, Compound = "Soft", StintIndex = 0 }]);

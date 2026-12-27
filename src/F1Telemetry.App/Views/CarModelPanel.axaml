@@ -1,0 +1,54 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:F1Telemetry.App.ViewModels"
+             xmlns:controls="using:F1Telemetry.App.Controls"
+             xmlns:views="using:F1Telemetry.App.Views"
+             x:Class="F1Telemetry.App.Views.CarModelPanel"
+             x:DataType="vm:CarModelViewModel">
+  <!-- What the car model learned from every lap at the track. Closed until asked for -->
+  <Border Classes="panel" Padding="0" IsVisible="{Binding HasModel}">
+    <StackPanel>
+      <Button Theme="{StaticResource FoldButton}" Classes.open="{Binding $parent[views:CarModelPanel].IsOpen}" Click="OnFold"
+              Content="WHAT THE CAR MODEL LEARNED" />
+      <StackPanel Spacing="12" Margin="16,4,16,16" IsVisible="{Binding $parent[views:CarModelPanel].IsOpen}">
+        <StackPanel Spacing="4">
+          <TextBlock Classes="label strong" Text="{Binding Header}" />
+          <TextBlock Classes="body" Text="{Binding Note}" TextWrapping="Wrap" />
+        </StackPanel>
+        <ItemsControl ItemsSource="{Binding Fits}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <UniformGrid Rows="1" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:FitTile">
+              <Border Background="{StaticResource RaisedBrush}" Padding="16,12" Margin="0,0,12,0">
+                <StackPanel Spacing="8">
+                  <TextBlock Classes="label strong" Text="{Binding Title}" />
+                  <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                    <StackPanel Spacing="2">
+                      <TextBlock Classes="label" Text="DRAG AREA · CdA · M²" TextWrapping="Wrap" />
+                      <TextBlock Classes="data-m" Text="{Binding DragArea}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="2">
+                      <TextBlock Classes="label" Text="POWER TO ROAD · %" TextWrapping="Wrap" />
+                      <TextBlock Classes="data-m" Text="{Binding Efficiency}" />
+                    </StackPanel>
+                  </Grid>
+                  <TextBlock Classes="mono" FontSize="13" Text="{Binding Quality}" Foreground="{StaticResource TextMidBrush}" TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="1" Height="280" IsVisible="{Binding HasDeployChart}">
+          <controls:TelemetryPlot Model="{Binding DeployChart}" />
+        </Border>
+        <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="1" Height="280" IsVisible="{Binding HasAlongLapChart}">
+          <controls:TelemetryPlot Model="{Binding AlongLapChart}" />
+        </Border>
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</UserControl>
