@@ -92,6 +92,10 @@ public sealed record TrackSession(RecordingInfo? Recording, HubSession? Saved, i
 
     /// <summary>What the analyses know it by: the hub copy when there is one (see <see cref="HubSession.AsRecording"/>).</summary>
     public RecordingInfo Info => Saved?.AsRecording() ?? Recording!;
+
+    /// <summary>The same session, read at another time: the same recording or the same hub copy.</summary>
+    public bool IsSameAs(TrackSession other) =>
+        (Recording is not null && Recording.Id == other.Recording?.Id) || (Saved is not null && Saved.Id == other.Saved?.Id);
 }
 
 /// <summary>A track with a session saved to the hub or a recording.</summary>

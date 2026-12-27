@@ -191,12 +191,6 @@ public sealed partial class EnergyViewModel : ObservableObject
     public EnergyPlanViewModel Plan { get; }
 
     [ObservableProperty] public partial RecordingInfo? Recording { get; set; }
-    [ObservableProperty] public partial string Header { get; set; } = "Select a recording";
-
-    /// <summary>The session's type, on the plate over the title, and its laps beside it (empty with no recording).</summary>
-    [ObservableProperty] public partial string HeaderPlate { get; set; } = "";
-
-    [ObservableProperty] public partial string HeaderDetail { get; set; } = "";
     [ObservableProperty] public partial bool HasData { get; set; }
     [ObservableProperty] public partial string EmptyText { get; set; } = "Select a recording in the sidebar.";
     [ObservableProperty] public partial MapColoring Layer { get; set; } = MapColoring.DeployMode;
@@ -341,8 +335,6 @@ public sealed partial class EnergyViewModel : ObservableObject
         {
             Clear("Select a recording in the sidebar.");
             Guide.Clear("Select a recording to see what the energy plans know at its track.");
-            Header = "Select a recording";
-            HeaderPlate = HeaderDetail = "";
             return;
         }
 
@@ -359,9 +351,6 @@ public sealed partial class EnergyViewModel : ObservableObject
 
         ShowModel(model, recording);
 
-        Header = recording.TrackName;
-        HeaderPlate = SessionTypes.Name(recording.SessionType);
-        HeaderDetail = $"{energies.Count} laps";
         TrackName = recording.TrackName.ToUpperInvariant();
         Outline = runtime.Tracks.ForTrackId(recording.TrackId);
         Plan.Outline = Outline;

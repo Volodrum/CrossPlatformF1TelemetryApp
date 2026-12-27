@@ -20,6 +20,15 @@
       <Setter Property="MinHeight" Value="32" />
       <Setter Property="Height" Value="32" />
     </Style>
+    <!-- Shows the session in SESSION: the arrow alone is enough where the row is narrow -->
+    <Style Selector="Button.open">
+      <Setter Property="MinHeight" Value="32" />
+      <Setter Property="MinWidth" Value="32" />
+      <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector="Grid.narrow TextBlock.open-word">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
     <!-- The state of a session is a word in a row, not the row's headline -->
     <Style Selector="Border.chip">
       <Setter Property="Height" Value="24" />
@@ -98,7 +107,7 @@
                     ToolTip.Tip="Tick the recordings that are saved to the hub as they are: the ones that can be deleted" />
             </StackPanel>
             <Border DockPanel.Dock="Top" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1" Padding="16,10">
-              <Grid ColumnDefinitions="28,*,200,124,180" ColumnSpacing="12" controls:Narrow.Below="800" controls:Narrow.Columns="28,*,150,112,148">
+              <Grid ColumnDefinitions="28,*,200,124,180,96" ColumnSpacing="10" controls:Narrow.Below="800" controls:Narrow.Columns="28,*,150,112,140,36">
                 <TextBlock Grid.Column="1" Classes="label" Text="SESSION" />
                 <TextBlock Grid.Column="2" Classes="label" Text="TYPE" Background="Transparent"
                            ToolTip.Tip="What kind of session each one was, read from the game. Correct it here if the game sent none or the wrong one." />
@@ -116,7 +125,7 @@
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:HubSessionRowViewModel">
                       <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1" Padding="16,8">
-                        <Grid ColumnDefinitions="28,*,200,124,180" ColumnSpacing="12" controls:Narrow.Below="800" controls:Narrow.Columns="28,*,150,112,148">
+                        <Grid ColumnDefinitions="28,*,200,124,180,96" ColumnSpacing="10" controls:Narrow.Below="800" controls:Narrow.Columns="28,*,150,112,140,36">
                           <CheckBox IsChecked="{Binding IsChecked}" VerticalAlignment="Center" />
                           <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                             <TextBlock Classes="row" Text="{Binding When}" TextWrapping="Wrap" />
@@ -130,6 +139,14 @@
                           <ComboBox Grid.Column="4" ItemsSource="{x:Static vm:HubSessionRowViewModel.LengthOptions}" SelectedItem="{Binding Length}"
                                     HorizontalAlignment="Stretch" VerticalAlignment="Center"
                                     ToolTip.Tip="{Binding LengthTip}" />
+                          <Button Grid.Column="5" Classes="open" Theme="{StaticResource SecondaryButton}" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                                  IsVisible="{Binding Session.HasRecording}" Command="{Binding $parent[UserControl].((vm:HubViewModel)DataContext).OpenSessionCommand}"
+                                  CommandParameter="{Binding}" ToolTip.Tip="Show this session's laps, stints and energy in SESSION" AutomationProperties.Name="Open in SESSION">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                              <TextBlock Classes="open-word" Text="OPEN" VerticalAlignment="Center" />
+                              <PathIcon Width="9" Height="12" Data="M0,0 L3,0 L10,7 L3,14 L0,14 L7,7 Z" />
+                            </StackPanel>
+                          </Button>
                         </Grid>
                       </Border>
                     </DataTemplate>

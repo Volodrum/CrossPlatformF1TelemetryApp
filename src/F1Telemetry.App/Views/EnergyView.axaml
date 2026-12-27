@@ -20,20 +20,7 @@
     </DataTemplate>
   </UserControl.Resources>
 
-  <DockPanel Margin="0,16,0,0">
-    <controls:PageHeader DockPanel.Dock="Top" Title="{Binding Header}" Eyebrow="{Binding HeaderPlate}" Detail="{Binding HeaderDetail}" Margin="0,0,8,12"
-                         Help="The whole session, not one lap: it is analysed on its typical laps (pit, safety car and VSC laps and laps more than 3% off the median are left out). SESSION: what you ran. ERS PLAN: a deploy mode per zone, simulated on the car model. CAR MODEL: what the car's ERS delivers, learned from every lap at this track.">
-      <!-- Units for every energy on the tab -->
-      <Border Classes="segmented" ToolTip.Tip="Show energy in megajoules or in percent of the 4 MJ battery">
-        <StackPanel Orientation="Horizontal">
-          <Button Theme="{StaticResource ModeToggle}" Content="MJ" Classes.selected="{Binding IsMj}"
-                  Command="{Binding SetUnitCommand}" CommandParameter="{x:Static services:EnergyUnit.Mj}" />
-          <Button Theme="{StaticResource ModeToggle}" Content="% BATTERY" Classes.selected="{Binding IsPercent}"
-                  Command="{Binding SetUnitCommand}" CommandParameter="{x:Static services:EnergyUnit.Percent}" />
-        </StackPanel>
-      </Border>
-    </controls:PageHeader>
-
+  <DockPanel Margin="0,12,0,0">
     <!-- Sessions: other recordings at the track whose typical laps join the map, summary and plans (and the overlay's plan) -->
     <Border DockPanel.Dock="Top" Classes="panel" Padding="14,10" Margin="0,0,8,12" IsVisible="{Binding HasOtherSessions}">
       <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="14" RowSpacing="6">
@@ -69,7 +56,17 @@
     </Border>
 
     <!-- Pages: the session as driven, the plan built on it, the car model behind the plan -->
-    <Border DockPanel.Dock="Top" Classes="segmented" HorizontalAlignment="Left" Margin="0,0,0,12">
+    <DockPanel DockPanel.Dock="Top" LastChildFill="False" Margin="0,0,8,12">
+      <!-- Units for every energy on the tab -->
+      <Border DockPanel.Dock="Right" Classes="segmented" ToolTip.Tip="Show energy in megajoules or in percent of the 4 MJ battery">
+        <StackPanel Orientation="Horizontal">
+          <Button Theme="{StaticResource ModeToggle}" Content="MJ" Classes.selected="{Binding IsMj}"
+                  Command="{Binding SetUnitCommand}" CommandParameter="{x:Static services:EnergyUnit.Mj}" />
+          <Button Theme="{StaticResource ModeToggle}" Content="% BATTERY" Classes.selected="{Binding IsPercent}"
+                  Command="{Binding SetUnitCommand}" CommandParameter="{x:Static services:EnergyUnit.Percent}" />
+        </StackPanel>
+      </Border>
+    <Border Classes="segmented" HorizontalAlignment="Left">
       <StackPanel Orientation="Horizontal">
         <Button Theme="{StaticResource ModeToggle}" Content="SESSION" Classes.selected="{Binding IsSessionPage}"
                 Command="{Binding SetPageCommand}" CommandParameter="{x:Static vm:EnergyPage.Session}"
@@ -85,6 +82,7 @@
                 ToolTip.Tip="What the car model and the plans rest on here, and what to drive to measure the rest" />
       </StackPanel>
     </Border>
+    </DockPanel>
 
     <Panel>
       <!-- SESSION and ERS PLAN share the map and the battery trace -->

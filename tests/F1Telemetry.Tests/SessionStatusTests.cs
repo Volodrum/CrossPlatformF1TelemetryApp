@@ -22,4 +22,15 @@ public sealed class SessionStatusTests
         Assert.Equal("Recording #3 finished · 12 laps · saved to the hub", SessionStatus.Finished(3, HubStatus.Saved, 12));
         Assert.Equal("Recording #3 finished · 1 lap · not saved to the hub", SessionStatus.Finished(3, HubStatus.NotSaved, 1));
     }
+
+    [Theory]
+    [InlineData(HubStatus.Saved, 12, 12, "Telemetry and raw captures go. The hub keeps its laps, setups and what the plans use.")]
+    [InlineData(HubStatus.Changed, 12, 8, "The hub keeps the 8 laps it was saved with. The 4 laps since then go.")]
+    [InlineData(HubStatus.Changed, 9, 8, "The hub keeps the 8 laps it was saved with. The 1 lap since then goes.")]
+    [InlineData(HubStatus.Changed, 7, 8, "The hub keeps the 8 laps it was saved with.")] // a flashback after the save
+    [InlineData(HubStatus.NotSaved, 12, 0, "Not in the hub: the plans lose its 12 laps, and its runs leave the setup library.")]
+    [InlineData(HubStatus.NotSaved, 1, 0, "Not in the hub: the plans lose its 1 lap, and its runs leave the setup library.")]
+    [InlineData(HubStatus.NotSaved, 0, 0, "Not in the hub, and it has no timed lap: the plans lose nothing.")]
+    public void What_deleting_a_recording_loses(HubStatus status, int lapsNow, int savedLaps, string expected) =>
+        Assert.Equal(expected, SessionStatus.DeleteWarning(status, lapsNow, savedLaps));
 }

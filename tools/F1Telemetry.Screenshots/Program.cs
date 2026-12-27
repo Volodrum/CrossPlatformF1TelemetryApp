@@ -26,7 +26,8 @@ using Microsoft.Extensions.DependencyInjection;
 // --hub: only the hub's pages (14, 24–35), with their checks; --hub-pages and --hub-tune run half of it each.
 // --hub-looks, --hub-figures, --hub-tracks and --hub-speed: --hub-pages in four parts, how the pages look at both window
 // sizes, what their figures do, going from track to track, and how long opening a track takes.
-// --session: only the session's pages (01–23), with their checks. The parts can run at the same time.
+// --session: only the session's pages (01–23, 36–39), with their checks; --session-looks and --session-acts run half of it
+// each. The parts can run at the same time.
 // --hub-empty: only the hub without any recording (31), its library filled from a file.
 var overlaysOnly = args.Contains("--overlays");
 var lapOnly = args.Contains("--lap");
@@ -37,7 +38,9 @@ var hubSpeed = args.Contains("--hub-speed");
 var hubPages = args.Contains("--hub-pages") || hubLooks || hubFigures || hubTracks || hubSpeed;
 var hubTune = args.Contains("--hub-tune");
 var hubOnly = args.Contains("--hub") || hubPages || hubTune;
-var sessionOnly = args.Contains("--session");
+var sessionLooks = args.Contains("--session-looks");
+var sessionActs = args.Contains("--session-acts");
+var sessionOnly = args.Contains("--session") || sessionLooks || sessionActs;
 var hubEmpty = args.Contains("--hub-empty");
 var output = Path.GetFullPath(args.FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal)) ?? "screenshots");
 Directory.CreateDirectory(output);
@@ -497,6 +500,12 @@ CaptureTune(window);
 
 void CaptureSessionPages(Window window)
 {
+if (sessionActs)
+{
+    CheckSessionActs(window);
+    return;
+}
+
 vm.SelectedRecording = vm.Recordings.FirstOrDefault();
 Pump(vm.Session.RefreshAsync(), 300);
 vm.SelectedTab = MainTab.Laps;
@@ -602,7 +611,204 @@ Capture(window, "15-energy-plan");
 vm.Energy.Page = EnergyPage.Guide;
 Capture(window, "30-energy-guide");
 vm.Energy.Page = EnergyPage.Session;
-CheckSessionFollows();
+if (!sessionLooks)
+{
+    CheckSessionActs(window);
+}
+}
+
+void CheckSessionActs(Window window)
+{
+    CheckSessionFollows();
+    CheckDeleteBox(window);
+    CheckSessionLinks(window);
+}
+
+// From a session to its track in the hub and back: the strip under its title, SAVE FIRST…, and OPEN on the hub's rows.
+void CheckSessionLinks(Window window)
+{
+    var hub = vm.Hub;
+    var spa = SeedOtherTrack();
+    Pump(runtime.Store.FlushAsync());
+    Pump(vm.RefreshRecordingsCommand.ExecuteAsync(null), 300);
+    var two = vm.Recordings.First(r => r.Description == "Two stops");
+    var one = vm.Recordings.First(r => r.Description == "One stop");
+    vm.SelectedRecording = two;
+    vm.SelectedTab = MainTab.Laps;
+    Pump(vm.Session.RefreshAsync(), 300);
+    var header = window.GetVisualDescendants().OfType<SessionHeader>().Single();
+    Check(vm.Strip.HubText == "MONZA IN THE HUB" && vm.Strip.HasHub && vm.Strip.Status.Text == "NOT SAVED" && vm.Strip is { CanSave: true, SaveText: "SAVE TO THE HUB…" },
+        $"the strip says what the hub has ({vm.Strip.Status.Text}, {vm.Strip.HubText}, {vm.Strip.SaveText})");
+    PumpUntil(() => !vm.Strip.IsMeasuring, 20);
+    Check(!vm.Strip.HasMeasured, "a session that added nothing to the data guide names nothing");
+    vm.SelectedRecording = one;
+    PumpUntil(() => vm.Strip.HasMeasured, 20);
+    Check(vm.Strip.Measured.Any(m => m.Title == "Hard long run") && vm.Strip.FirstMeasured.Length > 0,
+        $"the strip names what was measured in the session ({string.Join(" · ", vm.Strip.Measured.Select(m => m.Title))})");
+    foreach (var (width, height) in new[] { (1440, 900), (1100, 700) })
+    {
+        (window.Width, window.Height) = (width, height);
+        foreach (var tab in new[] { MainTab.Laps, MainTab.Strategy, MainTab.Energy })
+        {
+            vm.SelectedTab = tab;
+            Pump(minMs: 400);
+            Check(header.IsEffectivelyVisible && header.Bounds.Height > 60, $"the title and the strip stand over {tab} at {width} px ({header.Bounds.Height:0} px high)");
+            CheckNothingCut(header, $"the session's title over {tab} at {width} px");
+        }
+
+        vm.SelectedTab = MainTab.Laps;
+        Pump(minMs: 300);
+        CheckNothingCut(window.GetVisualDescendants().OfType<LapsView>().Single(), $"the lap list at {width} px");
+        Capture(window, width == 1440 ? "37-session-strip" : "37s-session-strip-small");
+    }
+
+    (window.Width, window.Height) = (1440, 900);
+    vm.SelectedRecording = two;
+    PumpUntil(() => vm.Session.Recording?.Id == two.Info.Id && vm.Session.Laps.Count > 2, 20);
+    vm.Session.SelectedLap = vm.Session.Laps.First(l => l.Lap.LapNumber == 2);
+    Pump(minMs: 600);
+    Check(vm.IsLapOpen && !header.IsEffectivelyVisible, "an open lap takes the title's room");
+    vm.BackToLapsCommand.Execute(null);
+
+    // A session of one untimed lap measured nothing, and what the one before measured isn't shown for it.
+    var untimed = runtime.Store.BeginRecording(new NewRecording("untimed", "Out lap", 11, "Monza", 1, GameFormat.F1_26));
+    runtime.Store.UpsertLap(untimed, new LapRecord { LapNumber = 1, Compound = "Soft", ActualCompound = "C4" });
+    runtime.Store.EndRecording(untimed);
+    Pump(runtime.Store.FlushAsync());
+    Pump(vm.RefreshRecordingsCommand.ExecuteAsync(null), 300);
+    vm.SelectedRecording = vm.Recordings.First(r => r.Info.Id == untimed);
+    Check(!vm.Strip.HasMeasured, "what the session before measured goes with it");
+    PumpUntil(() => !vm.Strip.IsMeasuring);
+    Check(!vm.Strip.IsMeasuring && !vm.Strip.HasMeasured && !vm.Strip.CanSave, "a session of one untimed lap measured nothing");
+    vm.SelectedRecording = vm.Recordings.First(r => r.IsLive);
+    Pump(minMs: 200);
+    Check(!vm.Strip.IsMeasuring && !vm.Strip.HasMeasured, "nothing is worked out while a session is being recorded");
+    Pump(runtime.DeleteRecordingAsync(vm.Recordings.First(r => r.Info.Id == untimed).Info), 300);
+    two = vm.Recordings.First(r => r.Info.Id == two.Info.Id);
+    vm.SelectedRecording = two;
+
+    // What the strip offers follows from the session.
+    var entry = two.Entry;
+    F1Telemetry.Core.Hub.SessionEntry Like(int laps, bool live = false, int track = 11, F1Telemetry.Core.Hub.HubSession? saved = null) => new(entry.Recording! with { TrackId = track }, saved, laps, 0, live);
+    vm.Strip.Show(Like(12, live: true));
+    Check(!vm.Strip.CanSave && vm.Strip.Status.Text == "RECORDING", "nothing to save while it is recorded");
+    vm.Strip.Show(Like(0));
+    Check(!vm.Strip.CanSave && vm.Strip.HasHub, "nothing to save without a timed lap");
+    vm.Strip.Show(Like(12, track: -1));
+    Check(!vm.Strip.HasHub && !vm.Strip.CanSave, "no hub link without a track");
+    vm.Strip.Show(null);
+    Check(!vm.Strip.HasSession, "no strip without a session");
+    vm.Strip.Show(entry);
+
+    // The hub on another track's STRATEGY, then its LIBRARY: the link opens Monza there, with nothing of Spa on the way.
+    void Settled() => PumpUntil(() => !hub.IsFilling && !hub.IsBusy && hub.Facts.All.All(f => f.Value != "…"));
+    vm.SelectedTab = MainTab.Setups;
+    Pump(minMs: 300);
+    Settled();
+    hub.OpenTrackCommand.Execute(hub.Tracks.First(t => t.Track.TrackId == 10));
+    hub.Page = HubPage.Strategy;
+    Settled();
+    List<string> Facts() => [.. hub.Facts.All.Select(f => $"{f.Label} {f.Value} {f.Note}")];
+    var other = Facts();
+    hub.Page = HubPage.Library;
+    vm.SelectedTab = MainTab.Laps;
+    Pump(minMs: 200);
+    var opening = vm.OpenInHubCommand.ExecuteAsync(null);
+    var wrong = new List<string>();
+    for (var i = 0; i < 400 && (!opening.IsCompleted || hub.IsFilling); i++)
+    {
+        wrong.AddRange(Facts().Where(f => other.Contains(f) && !f.Contains('…')));
+        wrong.AddRange(hub.Sessions.Where(s => s.Session.Info.TrackId == 10).Select(s => s.Title));
+        Pump(minMs: 5);
+    }
+
+    Settled();
+    Check(vm.IsSetupsActive && hub.Current?.Track.TrackId == 11 && hub.Page == HubPage.Strategy && wrong.Count == 0,
+        $"MONZA IN THE HUB opens Monza on the page last open, with nothing of the track before ({hub.TrackTitle}, {hub.Page}, {string.Join(" | ", wrong.Distinct())})");
+
+    // SAVE TO THE HUB…: only this session ticked, whatever was ticked before, and nothing saved until the confirm.
+    int Saved()
+    {
+        var read = runtime.Store.GetHubSessionsAsync();
+        Pump(read);
+        return read.Result.Count;
+    }
+
+    hub.Page = HubPage.Sessions;
+    hub.TickUnsavedCommand.Execute(null);
+    vm.SelectedTab = MainTab.Strategy;
+    Pump(minMs: 200);
+    Pump(vm.SaveToHubCommand.ExecuteAsync(null));
+    PumpUntil(() => hub.IsPreviewing);
+    var ticked = hub.Sessions.Where(s => s.IsChecked).ToList();
+    Check(vm.IsSetupsActive && hub is { Page: HubPage.Sessions, IsPreviewing: true } && ticked is [var only] && only.Session.Recording!.Id == two.Info.Id && hub.PreviewTitle.StartsWith("SAVE 1 TO THE HUB", StringComparison.Ordinal) && Saved() == 0,
+        $"SAVE TO THE HUB… opens its preview and saves nothing yet ({ticked.Count} ticked, {hub.PreviewTitle}, {Saved()} saved)");
+    Pump(hub.ConfirmSaveCommand.ExecuteAsync(null));
+    vm.SelectedTab = MainTab.Laps;
+    PumpUntil(() => vm.Strip.Status.Text == "SAVED");
+    Check(vm.Strip is { CanSave: false } && vm.Strip.Status.Text == "SAVED" && Saved() == 1, $"once confirmed the session is {vm.Strip.Status.Text} and its button is gone");
+    vm.Strip.Show(new F1Telemetry.Core.Hub.SessionEntry(two.Entry.Recording, two.Entry.Saved, 16, 0, false));
+    Check(vm.Strip is { CanSave: true, SaveText: "UPDATE IN THE HUB…" } && vm.Strip.Status.Text == "CHANGED", "one with laps since then can be updated");
+    vm.Strip.Show(two.Entry);
+
+    // SAVE FIRST… in the question before a delete.
+    vm.DeleteRecordingCommand.Execute(one);
+    Pump(vm.SaveToHubCommand.ExecuteAsync(vm.PendingDelete));
+    PumpUntil(() => hub.IsPreviewing);
+    Check(vm.PendingDelete is null && hub.Sessions.Where(s => s.IsChecked).Select(s => s.Session.Recording!.Id).SequenceEqual([one.Info.Id]), "SAVE FIRST… closes the question and previews saving that session");
+    Pump(hub.ShowTrackAsync(GameFormat.F1_26, 10));
+    Check(!hub.IsPreviewing && hub.Current?.Track.TrackId == 10, "going to another track leaves the preview");
+
+    // OPEN on a row.
+    Pump(hub.ShowTrackAsync(GameFormat.F1_26, 11));
+    Settled();
+    vm.SelectedTab = MainTab.Setups;
+    Pump(minMs: 200);
+    var row = hub.Sessions.First(s => s.Session.Recording?.Id == one.Info.Id);
+    var open = window.GetVisualDescendants().OfType<Button>().Where(b => ReferenceEquals(b.Command, hub.OpenSessionCommand) && b.IsEffectivelyVisible).ToList();
+    Check(open.Count == hub.Sessions.Count(s => s.Session.HasRecording), $"every session with a recording has an OPEN button ({open.Count})");
+    hub.OpenSessionCommand.Execute(row);
+    Pump(minMs: 500);
+    Check(vm.IsSessionActive && vm.SelectedTab == MainTab.Laps && vm.SelectedRecording?.Info.Id == one.Info.Id && vm.Session.Recording?.Id == one.Info.Id, "OPEN shows that session's laps");
+
+    Pump(runtime.Hub.RemoveAsync([two.Entry.Saved!]));
+    Pump(runtime.DeleteRecordingAsync(vm.Recordings.First(r => r.Info.Id == spa).Info), 800);
+}
+
+// What a delete loses, by what the hub has of the session.
+void CheckDeleteBox(Window window)
+{
+    vm.SelectedTab = MainTab.Laps;
+    (window.Width, window.Height) = (1100, 700);
+    var row = vm.Recordings.First(r => r.Description == "One stop");
+    vm.SelectedRecording = row;
+    var read = runtime.Hub.SessionsAsync(GameFormat.F1_26, 11);
+    Pump(read);
+    var entry = row.Entry;
+    Pump(runtime.Hub.SaveAsync([read.Result.Single(s => s.Recording?.Id == row.Info.Id)]));
+    PumpUntil(() => row.Entry.Saved is not null);
+    var saved = row.Entry;
+    foreach (var (status, shown, text, first) in new[]
+             {
+                 ("saved", saved, "Telemetry and raw captures go. The hub keeps its laps, setups and what the plans use.", false),
+                 ("changed", saved with { TimedLaps = 16 }, "The hub keeps the 12 laps it was saved with. The 4 laps since then go.", false),
+                 ("unsaved", entry, "Not in the hub: the plans lose its 12 laps, and its runs leave the setup library.", true),
+             })
+    {
+        // The record's status is worked out when it is made: a changed copy needs a new one.
+        row.Update(new F1Telemetry.Core.Hub.SessionEntry(shown.Recording, shown.Saved, shown.TimedLaps, shown.BestLapMs, false));
+        vm.DeleteRecordingCommand.Execute(row);
+        Pump(minMs: 200);
+        var texts = window.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text).ToList();
+        Check(row.DeleteWarning == text && texts.Contains(Loc.T(text)) && texts.Contains(Loc.T("This can't be undone.")), $"deleting a {status} session: {row.DeleteWarning}");
+        Check(texts.Contains(Loc.T("SAVE FIRST…")) == first, $"and it {(first ? "can" : "need not")} be saved first");
+        CheckNothingCut(window.FindControl<Border>("DeleteBox")!, $"the question before deleting a {status} session");
+        Capture(window, $"36-delete-{status}");
+        vm.CancelDeleteCommand.Execute(null);
+    }
+
+    Pump(runtime.Hub.RemoveAsync([saved.Saved!]), 800);
+    (window.Width, window.Height) = (1440, 900);
 }
 
 // What is saved, relabelled or left by a crash elsewhere shows in the sessions at once, and an open lap stays open.
@@ -624,7 +830,8 @@ void CheckSessionFollows()
     Check(vm.IsLapOpen, "a lap is open");
     Pump(runtime.Hub.SaveAsync([Of(race.Info.Id)]), 800);
     Check(vm.IsLapOpen && vm.SelectedRecording == race, "saving its session in the hub leaves the lap open");
-    Pump(runtime.Hub.SetSessionTypeAsync(Of(race.Info.Id), 5), 1500);
+    Pump(runtime.Hub.SetSessionTypeAsync(Of(race.Info.Id), 5));
+    PumpUntil(() => vm.Session.HeaderPlate == "Qualifying 1", 10);
     Check(vm.IsLapOpen && vm.SelectedRecording == race, "so does another session type");
     Check(race.Title == "Monza · Qualifying 1" && vm.Session.HeaderPlate == "Qualifying 1", $"the type picked in the hub is on the session's row and title ({race.Title}, {vm.Session.HeaderPlate})");
     Pump(runtime.Hub.SetSessionTypeAsync(Of(race.Info.Id), 15), 800);

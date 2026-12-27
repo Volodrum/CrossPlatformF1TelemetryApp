@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using F1Telemetry.Core.Analytics;
 using F1Telemetry.Core.Energy;
 using F1Telemetry.Core.Formatting;
 using F1Telemetry.Core.Models;
@@ -48,10 +49,34 @@ public sealed class TrackHubService(ITelemetryStore store, SessionAnalysisServic
     public async Task<TrackGuides> GuidesAsync(GameFormat format, int trackId)
     {
         var sessions = await SessionsAsync(format, trackId);
-        var strategy = (await analysis.BuildTrackKnowledgeAsync(format, trackId, null, TrackHub.MostCommonLength(sessions))).Guide;
+        return await GuidesAsync(format, trackId, sessions, TrackHub.MostCommonLength(sessions));
+    }
+
+    /// <summary>The same over only these of the track's sessions, for a race length (0 pools them).</summary>
+    public async Task<TrackGuides> GuidesAsync(GameFormat format, int trackId, IReadOnlyList<TrackSession> sessions, int raceLength)
+    {
+        var strategy = (await analysis.BuildTrackKnowledgeAsync(format, trackId, null, raceLength, s => sessions.Any(s.IsSameAs))).Guide;
         var model = await BuildErsModelAsync(format, trackId, sessions);
         var (laps, _) = await PlanLapsAsync(model, sessions);
         return new TrackGuides(strategy, await Task.Run(() => EnergyGuideBuilder.Build(model, laps?.Race, laps?.Qualifying)));
+    }
+
+    /// <summary>
+    /// The runs of the data guide this session completed or moved forward (see <see cref="MeasuredHere"/>), both guides for
+    /// the race length most sessions count for with it. Empty when it is no longer there.
+    /// </summary>
+    public async Task<IReadOnlyList<GuideItem>> MeasuredByAsync(TrackSession session)
+    {
+        var (format, trackId) = (session.Info.Format, session.Info.TrackId);
+        var sessions = await SessionsAsync(format, trackId);
+        var others = sessions.Where(s => !s.IsSameAs(session)).ToList();
+        if (others.Count == sessions.Count)
+        {
+            return [];
+        }
+
+        var length = TrackHub.MostCommonLength(sessions);
+        return MeasuredHere.Of(await GuidesAsync(format, trackId, sessions, length), await GuidesAsync(format, trackId, others, length));
     }
 
     /// <summary>

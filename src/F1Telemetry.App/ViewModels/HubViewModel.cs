@@ -8,6 +8,7 @@ using F1Telemetry.Core.Analytics;
 using F1Telemetry.Core.Energy;
 using F1Telemetry.Core.Formatting;
 using F1Telemetry.Core.Hub;
+using F1Telemetry.Core.Models;
 using F1Telemetry.Protocol;
 using F1Telemetry.Protocol.Lookups;
 using Microsoft.Extensions.Logging;
@@ -141,22 +142,9 @@ public sealed partial class HubSessionRowViewModel : ObservableObject
         }
     }
 
-    public Chip Status => HubStatus switch
-    {
-        HubStatus.HubOnly => Chip.Outlined("HUB ONLY", Palette.Faster),
-        HubStatus.Changed => Chip.Outlined("CHANGED", Palette.Slower),
-        HubStatus.Saved => Chip.Filled("SAVED", Palette.Faster),
-        HubStatus.Recording => Chip.Outlined("RECORDING", Palette.Info),
-        _ => Chip.Outlined("NOT SAVED", Palette.Slower),
-    };
+    public Chip Status => HubStatusChip.Of(HubStatus);
 
-    public string StatusTip => HubStatus switch
-    {
-        HubStatus.HubOnly => "Kept in the hub only: the recording was deleted, and the plans use what was saved.",
-        HubStatus.Changed => "The recording has laps the hub copy doesn't. Save it again to update the hub.",
-        HubStatus.Saved => "In the hub: the plans use the saved copy. The recording can be deleted without losing anything the plans use.",
-        _ => "Not in the hub: the plans use the recording while it exists. Save it to keep what it taught after deleting it.",
-    };
+    public string StatusTip => HubStatusChip.Tip(HubStatus);
 }
 
 /// <summary>The runs of the data guide to drive in one session ("In practice").</summary>
@@ -487,6 +475,56 @@ public sealed partial class HubViewModel : ObservableObject
         }
     }
 
+    // The track to open once the tracks are read, and the recording to preview saving once its track's sessions are.
+    private (GameFormat Format, int TrackId)? _open;
+    private long? _previewNext;
+
+    // The page is being picked for a track about to be read: it has nothing to show yet.
+    private bool _opening;
+
+    /// <summary>A session's row was opened: SESSION shows it.</summary>
+    public event Action<TrackSession>? SessionOpened;
+
+    [RelayCommand]
+    private void OpenSession(HubSessionRowViewModel row) => SessionOpened?.Invoke(row.Session);
+
+    /// <summary>Reads the hub and shows a track, on the track page last open. Nothing of the track before stays on show meanwhile.</summary>
+    public Task ShowTrackAsync(GameFormat format, int trackId) => ShowTrackAsync(format, trackId, _trackPage);
+
+    /// <summary>A recording's track with only it ticked and the preview of saving it open.</summary>
+    public Task PreviewSaveAsync(RecordingInfo recording)
+    {
+        var shown = ShowTrackAsync(recording.Format, recording.TrackId, HubPage.Sessions);
+        _previewNext = recording.Id;
+        return shown;
+    }
+
+    private Task ShowTrackAsync(GameFormat format, int trackId, HubPage page)
+    {
+        CancelPreview();
+        Status = "";
+        _open = (format, trackId);
+        _previewNext = null;
+        var row = Tracks.FirstOrDefault(t => t.Track.Format == format && t.Track.TrackId == trackId);
+        if (row is null || row != Current)
+        {
+            _version++;
+            _loaded.Clear();
+            _energy = null;
+            _energyGuide = null;
+            Current = row;
+            Sessions.Clear();
+            Plans.Clear();
+            EnergyPlan.Clear(loading: true);
+            Facts.Clear();
+        }
+
+        _opening = true;
+        Page = page;
+        _opening = false;
+        return LoadAsync();
+    }
+
     /// <summary>Reads the tracks and shows the open one again (the newest track recorded at, on the first visit), and the setups card.</summary>
     public async Task LoadAsync()
     {
@@ -520,7 +558,10 @@ public sealed partial class HubViewModel : ObservableObject
 
             OnPropertyChanged(nameof(HasTracks));
             var before = Current;
-            Current = rows.FirstOrDefault(r => r == Current)
+            var asked = _open;
+            _open = null;
+            Current = (asked is { } open ? rows.FirstOrDefault(r => r.Track.Format == open.Format && r.Track.TrackId == open.TrackId) : null)
+                        ?? rows.FirstOrDefault(r => r == Current)
                         ?? rows.FirstOrDefault(r => newest is not null && r.Track.Format == newest.Format && r.Track.TrackId == newest.TrackId)
                         ?? rows.FirstOrDefault();
             RaiseTrack();
@@ -562,6 +603,16 @@ public sealed partial class HubViewModel : ObservableObject
             try
             {
                 await EnsureAsync(HubPage.Sessions);
+                if (version == _version && _previewNext is { } recording)
+                {
+                    _previewNext = null;
+                    foreach (var row in Sessions)
+                    {
+                        row.IsChecked = row.Session.Recording?.Id == recording;
+                    }
+
+                    await SaveCommand.ExecuteAsync(null);
+                }
             }
             catch (Exception ex)
             {
@@ -756,6 +807,11 @@ public sealed partial class HubViewModel : ObservableObject
 
     private async Task ShowPageAsync()
     {
+        if (_opening)
+        {
+            return;
+        }
+
         try
         {
             // Setups don't belong to the picked track: they open even when nothing is recorded anywhere.

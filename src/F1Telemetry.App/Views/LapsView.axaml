@@ -4,12 +4,22 @@
              xmlns:controls="using:F1Telemetry.App.Controls"
              x:Class="F1Telemetry.App.Views.LapsView"
              x:DataType="vm:SessionViewModel">
-  <DockPanel Margin="0,16,0,0">
-    <controls:PageHeader DockPanel.Dock="Top" Title="{Binding Header}" Eyebrow="{Binding HeaderPlate}" Detail="{Binding HeaderDetail}"
-                         Help="Click a lap to open its telemetry and compare it with any other lap of any recording on the same track. Purple: fastest of the session. Outlined red: an invalid lap. PIT, SC and VSC laps are marked under TYRE / TYPE." />
+  <UserControl.Styles>
+    <!-- In a small window the times are set smaller, so all eight columns fit -->
+    <Style Selector="Grid.narrow TextBlock.data-s">
+      <Setter Property="FontSize" Value="16" />
+    </Style>
+    <Style Selector="Grid.narrow Border.chip">
+      <Setter Property="Padding" Value="3,0" />
+    </Style>
+    <Style Selector="Grid.narrow Border.chip > TextBlock">
+      <Setter Property="FontSize" Value="16" />
+    </Style>
+  </UserControl.Styles>
+  <DockPanel Margin="0,12,0,0">
     <Border Classes="panel" Padding="8">
       <DockPanel>
-        <Grid DockPanel.Dock="Top" ColumnDefinitions="60,120,96,96,96,100,190,60" ColumnSpacing="12" Margin="12,6,12,8">
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="60,120,96,96,96,100,190,60" ColumnSpacing="8" controls:Narrow.Below="860" controls:Narrow.Columns="34,92,70,70,70,80,*,34" Margin="12,6,12,8">
           <TextBlock Classes="label" Text="LAP" />
           <TextBlock Grid.Column="1" Classes="label" Text="TIME" HorizontalAlignment="Center" />
           <TextBlock Grid.Column="2" Classes="label" Text="S1" HorizontalAlignment="Center" />
@@ -22,7 +32,7 @@
         <ListBox Classes="rows" ItemsSource="{Binding Laps}" SelectedItem="{Binding SelectedLap}">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:LapRowViewModel">
-              <Grid ColumnDefinitions="60,120,96,96,96,100,190,60" ColumnSpacing="12">
+              <Grid ColumnDefinitions="60,120,96,96,96,100,190,60" ColumnSpacing="8" controls:Narrow.Below="860" controls:Narrow.Columns="34,92,70,70,70,80,*,34">
                 <TextBlock Classes="h2" Text="{Binding Label}" VerticalAlignment="Center" />
                 <ContentControl Grid.Column="1" Content="{Binding LapTime}" />
                 <ContentControl Grid.Column="2" Content="{Binding S1}" />

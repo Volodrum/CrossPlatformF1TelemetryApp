@@ -107,7 +107,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
         Energy = energy;
         Setups = setups;
         Hub = trackHub;
+        Strip = new SessionStripViewModel(runtime, log);
         runtime.SessionsChanged += (_, _) => Dispatcher.UIThread.Post(() => _ = FollowSessionsAsync());
+        trackHub.SessionOpened += session => _ = OpenSessionAsync(session);
         Settings = settings;
 
         Sources =
@@ -289,6 +291,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     partial void OnSelectedRecordingChanged(RecordingItemViewModel? value)
     {
         PendingDelete = null;
+        Strip.Show(value?.Entry);
         _ = Session.LoadAsync(value?.Info);
 
         // An open lap belongs to the recording it came from; another recording starts on its lap list.
@@ -326,6 +329,18 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     /// <summary>The laps sub-tab shows one lap instead of the list.</summary>
     public bool IsLapOpen => SelectedTab == MainTab.LapDetail;
+
+    /// <summary>The strip under the open session's title: what the hub has of it, and the ways there.</summary>
+    public SessionStripViewModel Strip { get; }
+
+    /// <summary>What the open session tab is, in its ⓘ.</summary>
+    public string SessionHelp => SelectedTab switch
+    {
+        MainTab.Laps => "Click a lap to open its telemetry and compare it with any other lap of any recording on the same track. Purple: fastest of the session. Outlined red: an invalid lap. PIT, SC and VSC laps are marked under TYRE / TYPE.",
+        MainTab.Strategy => "THIS SESSION: what happened. Stints come from the game's tyre history; pit, safety-car and out-laps are excluded from every average. Pick a stint to see its tyre life, degradation and fuel. RACE PLANS: what to do in the race, from every recording at this track. DATA GUIDE: what those plans rest on, and what to drive in practice, qualifying and the race to measure the rest.",
+        MainTab.Energy => "The whole session, not one lap: it is analysed on its typical laps (pit, safety car and VSC laps and laps more than 3% off the median are left out). SESSION: what you ran. ERS PLAN: a deploy mode per zone, simulated on the car model. CAR MODEL: what the car's ERS delivers, learned from every lap at this track.",
+        _ => "",
+    };
 
     /// <summary>One lap is on screen.</summary>
     public bool IsLapShown => IsSessionActive && IsLapOpen;
@@ -366,6 +381,65 @@ public sealed partial class MainWindowViewModel : ObservableObject
         };
     }
 
+    // The hub is being opened at a track, which reads it: showing the section must not read it a second time.
+    private bool _opensHub;
+
+    /// <summary>The open session's track in the hub, on the track page last open.</summary>
+    [RelayCommand]
+    private Task OpenInHubAsync() => SelectedRecording?.Info is { TrackId: >= 0 } info
+        ? GoToHubAsync(() => Hub.ShowTrackAsync(info.Format, info.TrackId))
+        : Task.CompletedTask;
+
+    /// <summary>A session's save, previewed in the hub (the open one's when none is given). Nothing is saved until it is confirmed there.</summary>
+    [RelayCommand]
+    private Task SaveToHubAsync(RecordingItemViewModel? item)
+    {
+        item ??= SelectedRecording;
+        PendingDelete = null;
+        return item?.Entry.Recording is { TrackId: >= 0 } recording ? GoToHubAsync(() => Hub.PreviewSaveAsync(recording)) : Task.CompletedTask;
+    }
+
+    private async Task GoToHubAsync(Func<Task> open)
+    {
+        Task opened;
+        _opensHub = true;
+        try
+        {
+            opened = open(); // picks the track before the hub is on screen
+            SelectedTab = MainTab.Setups;
+        }
+        finally
+        {
+            _opensHub = false;
+        }
+
+        await opened;
+    }
+
+    /// <summary>A session picked in the hub, on its laps.</summary>
+    private async Task OpenSessionAsync(TrackSession session)
+    {
+        if (session.Recording is not { } recording)
+        {
+            return;
+        }
+
+        try
+        {
+            if (Recordings.All(r => r.Info.Id != recording.Id))
+            {
+                await RefreshRecordingsAsync(recording.Id);
+            }
+
+            SelectedRecording = Recordings.FirstOrDefault(r => r.Info.Id == recording.Id);
+            BackToLaps();
+        }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "Opening session {Id} failed", recording.Id);
+        }
+    }
+
     /// <summary>From one lap back to the lap list.</summary>
     [RelayCommand]
     private void BackToLaps()
@@ -393,13 +467,14 @@ public sealed partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(Section));
         OnPropertyChanged(nameof(SessionTabIndex));
         OnPropertyChanged(nameof(IsLapOpen));
+        OnPropertyChanged(nameof(SessionHelp));
         RaiseActiveChanged();
 
         if (value == MainTab.Energy)
         {
             _ = ActivateEnergyAsync();
         }
-        else if (value == MainTab.Setups)
+        else if (value == MainTab.Setups && !_opensHub)
         {
             _ = Hub.LoadAsync();
         }
@@ -423,6 +498,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(IsOverlaysActive));
         OnPropertyChanged(nameof(IsLapShown));
         OnPropertyChanged(nameof(ShowRecordings));
+        Strip.IsOnScreen = IsSessionActive && !IsLapOpen;
     }
 
     [RelayCommand]
@@ -470,7 +546,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
             while (_readAgain)
             {
                 _readAgain = false;
-                ShowRecordingList(await _runtime.Store.GetRecordingsAsync());
+                var store = _runtime.Store;
+                ShowSessions(SessionList.Of(await store.GetRecordingsAsync(), await store.GetHubSessionsAsync(), await store.GetLapSummariesAsync(), _runtime.Recorder.ActiveRecordingId));
             }
         }
     }
@@ -479,13 +556,12 @@ public sealed partial class MainWindowViewModel : ObservableObject
     /// Brings the list up to date row by row, so the selected row stays the same one: filling it afresh would drop the
     /// selection for a moment, and with it the open lap.
     /// </summary>
-    private void ShowRecordingList(IReadOnlyList<RecordingInfo> recordings)
+    private void ShowSessions(IReadOnlyList<SessionEntry> sessions)
     {
         // The sidebar lists the current game's recordings: a session or a setup never mixes games.
-        var shown = recordings.Where(r => GameCatalog.ForFormat(r.Format).Id == Game.Id).ToList();
-        var ids = shown.Select(r => r.Id).ToHashSet();
+        var shown = sessions.Where(s => s.Recording is not null && GameCatalog.ForFormat(s.Info.Format).Id == Game.Id).ToList();
+        var ids = shown.Select(s => s.Info.Id).ToHashSet();
         var before = SelectedRecording?.Info;
-        var live = _runtime.Recorder.ActiveRecordingId;
         for (var i = Recordings.Count - 1; i >= 0; i--)
         {
             if (!ids.Contains(Recordings[i].Info.Id))
@@ -496,13 +572,13 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
         for (var i = 0; i < shown.Count; i++)
         {
-            if (Recordings.FirstOrDefault(r => r.Info.Id == shown[i].Id) is { } row)
+            if (Recordings.FirstOrDefault(r => r.Info.Id == shown[i].Info.Id) is { } row)
             {
-                row.Update(shown[i], shown[i].Id == live);
+                row.Update(shown[i]);
             }
             else
             {
-                Recordings.Insert(Math.Min(i, Recordings.Count), new RecordingItemViewModel(shown[i], shown[i].Id == live));
+                Recordings.Insert(Math.Min(i, Recordings.Count), new RecordingItemViewModel(shown[i]));
             }
         }
 
@@ -514,6 +590,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         var selectedId = _select ?? before?.Id;
         _select = null;
         SelectedRecording = Recordings.FirstOrDefault(r => r.Info.Id == selectedId);
+        Strip.Show(SelectedRecording?.Entry);
         if (SelectedRecording is { } selected && selected.Info.Id == before?.Id && selected.Info != before)
         {
             _ = ReloadSessionAsync(selected.Info);
@@ -708,7 +785,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
         await Session.RefreshAsync();
         if (Session.Recording is { } info)
         {
-            SelectedRecording?.Update(info, isLive: true);
+            if (SelectedRecording is { } row && row.Info.Id == info.Id)
+            {
+                row.Update(row.Entry with { Recording = info });
+            }
         }
 
         if (SelectedTab == MainTab.Energy)

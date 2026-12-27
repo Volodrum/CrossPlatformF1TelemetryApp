@@ -1,0 +1,91 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:F1Telemetry.App.ViewModels"
+             xmlns:analytics="using:F1Telemetry.Core.Analytics"
+             xmlns:controls="using:F1Telemetry.App.Controls"
+             x:Class="F1Telemetry.App.Views.SessionHeader"
+             x:DataType="vm:MainWindowViewModel">
+  <!-- The open session, over its tabs: its type, laps and track, and what the hub has of it with the ways there -->
+  <UserControl.Styles>
+    <Style Selector="Panel.head TextBlock.h1">
+      <Setter Property="FontSize" Value="48" />
+    </Style>
+    <Style Selector="StackPanel.titles">
+      <Setter Property="Spacing" Value="2" />
+    </Style>
+    <!-- In a low window the title goes beside its plate: the room goes to the page -->
+    <Style Selector="Panel.head.low TextBlock.h1">
+      <Setter Property="FontSize" Value="32" />
+    </Style>
+    <Style Selector="Panel.head.low StackPanel.titles">
+      <Setter Property="Orientation" Value="Horizontal" />
+      <Setter Property="Spacing" Value="14" />
+    </Style>
+    <Style Selector="Border.chip">
+      <Setter Property="Height" Value="24" />
+    </Style>
+    <Style Selector="Border.chip > TextBlock">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="LetterSpacing" Value="0.4" />
+    </Style>
+    <Style Selector="WrapPanel.measured">
+      <Setter Property="Grid.Column" Value="1" />
+    </Style>
+    <!-- No room beside the buttons: a line of its own -->
+    <Style Selector="Grid.narrow > WrapPanel.measured">
+      <Setter Property="Grid.Row" Value="1" />
+      <Setter Property="Grid.Column" Value="0" />
+      <Setter Property="Grid.ColumnSpan" Value="4" />
+      <Setter Property="Margin" Value="0,6,0,0" />
+    </Style>
+    <Style Selector="WrapPanel.measured TextBlock">
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.link">
+      <Setter Property="MinHeight" Value="32" />
+      <Setter Property="Height" Value="32" />
+      <Setter Property="Padding" Value="12,0" />
+    </Style>
+  </UserControl.Styles>
+  <StackPanel Spacing="8">
+    <Panel Classes="head" ClipToBounds="True" controls:Narrow.LowUnder="760">
+      <controls:Hatch />
+      <StackPanel Classes="titles">
+        <StackPanel Orientation="Horizontal" Spacing="12" Height="30" IsVisible="{Binding Strip.HasSession}">
+          <Border Classes="plate" Height="28"><TextBlock Text="{Binding Session.HeaderPlate}" VerticalAlignment="Center" /></Border>
+          <TextBlock Classes="label strong" Text="{Binding Session.HeaderDetail}" VerticalAlignment="Center" />
+        </StackPanel>
+        <TextBlock Classes="h1 lean" Margin="8,-10,16,-10" Text="{Binding Session.Header}" VerticalAlignment="Center" />
+      </StackPanel>
+    </Panel>
+    <Grid ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="10" controls:Narrow.Below="800" IsVisible="{Binding Strip.HasSession}">
+      <ContentControl Content="{Binding Strip.Status}" VerticalAlignment="Center" Background="Transparent" ToolTip.Tip="{Binding Strip.StatusTip}" />
+      <WrapPanel Classes="measured" ItemSpacing="8" VerticalAlignment="Center" Background="Transparent" IsVisible="{Binding Strip.HasMeasured}">
+        <ToolTip.Tip>
+          <StackPanel Spacing="4">
+            <TextBlock Text="What the plans at this track know from this session" />
+            <ItemsControl ItemsSource="{Binding Strip.Measured}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="analytics:GuideItem">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock Text="·" />
+                    <TextBlock Text="{Binding Title}" />
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </ToolTip.Tip>
+        <TextBlock Classes="label" Text="MEASURED HERE" />
+        <TextBlock Classes="body" Text="{Binding Strip.FirstMeasured}" />
+        <TextBlock Classes="body" Text="·" IsVisible="{Binding Strip.HasSecondMeasured}" />
+        <TextBlock Classes="body" Text="{Binding Strip.SecondMeasured}" IsVisible="{Binding Strip.HasSecondMeasured}" />
+        <TextBlock Classes="mono" FontSize="13" Text="{Binding Strip.MoreMeasured}" IsVisible="{Binding Strip.HasMoreMeasured}" />
+      </WrapPanel>
+      <Button Grid.Column="2" Classes="link" Theme="{StaticResource SecondaryButton}" Content="{Binding Strip.HubText}" Command="{Binding OpenInHubCommand}"
+              IsVisible="{Binding Strip.HasHub}" ToolTip.Tip="What to do next at this track: its race plans, ERS plan and what is left to measure" />
+      <Button Grid.Column="3" Classes="link" Theme="{StaticResource SecondaryButton}" Content="{Binding Strip.SaveText}" Command="{Binding SaveToHubCommand}"
+              IsVisible="{Binding Strip.CanSave}" ToolTip.Tip="Keep what this session taught the plans, also after its recording is deleted. You see what changes first." />
+    </Grid>
+  </StackPanel>
+</UserControl>

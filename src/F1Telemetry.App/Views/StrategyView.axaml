@@ -6,9 +6,7 @@
              x:Class="F1Telemetry.App.Views.StrategyView"
              x:DataType="vm:SessionViewModel">
   <!-- Design: Strategy.dc.html -->
-  <DockPanel Margin="0,16,0,0">
-    <controls:PageHeader DockPanel.Dock="Top" Title="{Binding Header}" Eyebrow="{Binding HeaderPlate}" Detail="{Binding HeaderDetail}" Margin="0,0,8,12"
-                         Help="THIS SESSION: what happened. Stints come from the game's tyre history; pit, safety-car and out-laps are excluded from every average. Pick a stint to see its tyre life, degradation and fuel. RACE PLANS: what to do in the race, from every recording at this track. DATA GUIDE: what those plans rest on, and what to drive in practice, qualifying and the race to measure the rest." />
+  <DockPanel Margin="0,12,0,0">
 
     <!-- Pages: the session as it went, the plans for the race, and how to feed the plans -->
     <Border DockPanel.Dock="Top" Classes="segmented" HorizontalAlignment="Left" Margin="0,0,0,12">

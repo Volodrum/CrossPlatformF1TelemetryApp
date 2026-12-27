@@ -234,7 +234,7 @@
         </Grid>
 
         <!-- Delete confirmation: deleting also removes the recording's raw captures and can't be undone. -->
-        <Border DockPanel.Dock="Top" Background="{StaticResource WarningTintBrush}" BorderBrush="{StaticResource DangerBrush}" BorderThickness="1"
+        <Border Name="DeleteBox" DockPanel.Dock="Top" Background="{StaticResource WarningTintBrush}" BorderBrush="{StaticResource DangerBrush}" BorderThickness="1"
                 CornerRadius="{StaticResource ControlRadius}" Padding="12" Margin="0,0,0,12" IsVisible="{Binding PendingDelete, Converter={x:Static ObjectConverters.IsNotNull}}">
           <StackPanel Spacing="10">
             <StackPanel Spacing="2">
@@ -242,7 +242,13 @@
               <TextBlock Classes="h2" Text="{Binding PendingDelete.Title, FallbackValue=''}" TextTrimming="CharacterEllipsis" />
               <TextBlock Classes="mono" Text="{Binding PendingDelete.Subtitle, FallbackValue=''}" FontSize="13" Foreground="{StaticResource TextMidBrush}" TextTrimming="CharacterEllipsis" />
             </StackPanel>
-            <TextBlock Classes="body" FontSize="13" TextWrapping="Wrap" Text="Its laps, telemetry and raw capture files go too, and its runs leave the setup library. This can't be undone." />
+            <StackPanel Spacing="4">
+              <TextBlock Classes="body" FontSize="13" TextWrapping="Wrap" Text="{Binding PendingDelete.DeleteWarning, FallbackValue=''}" />
+              <TextBlock Classes="body" FontSize="13" TextWrapping="Wrap" Text="This can't be undone." />
+            </StackPanel>
+            <Button Theme="{StaticResource SecondaryButton}" Content="SAVE FIRST…" HorizontalAlignment="Stretch"
+                    IsVisible="{Binding PendingDelete.CanSaveFirst, FallbackValue=False}"
+                    Command="{Binding SaveToHubCommand}" CommandParameter="{Binding PendingDelete}" />
             <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
               <Button Theme="{StaticResource PrimaryButton}" Content="DELETE" Command="{Binding ConfirmDeleteCommand}" HorizontalAlignment="Stretch" />
               <Button Grid.Column="1" Theme="{StaticResource SecondaryButton}" Content="CANCEL" Command="{Binding CancelDeleteCommand}" HorizontalAlignment="Stretch" />
@@ -288,7 +294,10 @@
 
       <!-- Each view sets its own DataContext, so its visibility sits on a wrapper bound to this window's view model. -->
       <!-- Session: the recording picked in the sidebar, in three views. The laps view drills into one lap. -->
-      <TabControl Classes="sections" SelectedIndex="{Binding SessionTabIndex}" Margin="20,12,20,16" IsVisible="{Binding IsSessionActive}">
+      <DockPanel Margin="20,12,20,16" IsVisible="{Binding IsSessionActive}">
+      <views:SessionHeader DockPanel.Dock="Top" Margin="0,0,0,4" IsVisible="{Binding !IsLapOpen}" />
+      <Panel>
+      <TabControl Classes="sections" SelectedIndex="{Binding SessionTabIndex}">
         <TabItem Header="LAPS">
           <Panel>
             <Panel IsVisible="{Binding !IsLapOpen}">
@@ -306,6 +315,9 @@
           <views:EnergyView DataContext="{Binding Energy}" />
         </TabItem>
       </TabControl>
+      <controls:HelpTip Text="{Binding SessionHelp}" Width="20" Height="20" Margin="0,14,4,0" HorizontalAlignment="Right" VerticalAlignment="Top" />
+      </Panel>
+      </DockPanel>
 
       <Panel Margin="20,12,20,16" IsVisible="{Binding IsSetupsActive}">
         <views:HubView DataContext="{Binding Hub}" />

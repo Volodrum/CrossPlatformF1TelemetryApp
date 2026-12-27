@@ -5,32 +5,40 @@ using CommunityToolkit.Mvvm.Input;
 using F1Telemetry.App.Services;
 using F1Telemetry.Core.Analytics;
 using F1Telemetry.Core.Formatting;
+using F1Telemetry.Core.Hub;
 using F1Telemetry.Core.Models;
 using F1Telemetry.Protocol.Lookups;
 
 namespace F1Telemetry.App.ViewModels;
 
-public sealed partial class RecordingItemViewModel(RecordingInfo info, bool isLive) : ObservableObject
+public sealed partial class RecordingItemViewModel(SessionEntry entry) : ObservableObject
 {
-    public RecordingInfo Info { get; private set; } = info;
+    /// <summary>The recording with what the hub has of it.</summary>
+    public SessionEntry Entry { get; private set; } = entry;
+
+    public RecordingInfo Info => Entry.Info;
 
     public string Title => $"{Info.TrackName} · {SessionTypes.Name(Info.SessionType)}";
     public string Subtitle => $"#{Info.Id} · {Core.Games.GameCatalog.FormatName(Info.Format)} · {Info.StartTime.LocalDateTime:g}";
-    
+
     /// <summary>Being recorded right now. A missing end time doesn't tell: a recording cut off by a crash has none either.</summary>
-    public bool IsLive { get; private set; } = isLive;
+    public bool IsLive => Entry.IsLive;
 
     public string Description => Info.Description;
 
-    public void Update(RecordingInfo info, bool isLive)
+    public string DeleteWarning => SessionStatus.DeleteWarning(Entry.Status, Entry.TimedLaps, Entry.Saved?.Laps ?? 0);
+
+    /// <summary>Deleting it would lose laps the hub has never had.</summary>
+    public bool CanSaveFirst => Entry is { Status: HubStatus.NotSaved, TimedLaps: > 0 };
+
+    public void Update(SessionEntry entry)
     {
-        if (info == Info && isLive == IsLive)
+        if (entry == Entry)
         {
             return;
         }
 
-        Info = info;
-        IsLive = isLive;
+        Entry = entry;
         OnPropertyChanged(string.Empty);
     }
 }
@@ -221,7 +229,7 @@ public sealed partial class SessionViewModel(TelemetryRuntime runtime, SettingsS
             ClassifiedLaps = laps;
             Header = fresh.TrackName;
             HeaderPlate = SessionTypes.Name(fresh.SessionType);
-            HeaderDetail = laps.Count(l => l.HasTime) is var timed && timed == 1 ? "1 lap" : $"{timed} laps";
+            HeaderDetail = SessionStatus.Laps(laps.Count(l => l.HasTime));
             FillLaps(laps);
             FillStints(analysis);
             PositionChart = new ChartModel("Race position", [new ChartSeries("Position", "#C77DFF",
