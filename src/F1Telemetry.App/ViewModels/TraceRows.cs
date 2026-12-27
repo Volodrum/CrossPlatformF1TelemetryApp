@@ -86,11 +86,14 @@ public sealed class TraceRow
             return new TraceValue("", "", Brushes.Transparent);
         }
 
-        var line = _lines[cell];
-        return new TraceValue(line.Fixed ?? (x is { } at ? Text(line, at) : ""), line.Name, _swatches[cell], line.Tip);
+        return new TraceValue(TextAt(cell, x), _lines[cell].Name, _swatches[cell], _lines[cell].Tip);
     }
 
-    private string Text(TraceLine line, double x) => LapTrace.NearestIndex(line.X, x) is >= 0 and var i ? _format(line.Y[i]) : "—";
+    /// <summary>What a line's cell says at <paramref name="x"/>; empty when it is null.</summary>
+    public string TextAt(int line, double? x) => _lines[line].Fixed ?? (x is not { } at ? "" : ValueAt(line, at) is { } value ? _format(value) : "—");
+
+    /// <summary>A line's value at <paramref name="x"/>; null outside its lap.</summary>
+    public double? ValueAt(int line, double x) => LapTrace.NearestIndex(_lines[line].X, x) is >= 0 and var i ? _lines[line].Y[i] : null;
 
     private static TraceLine Lookup(TraceLine line)
     {
@@ -108,6 +111,9 @@ public static class TraceCatalog
     public const string NoGap = "Pick a second lap to see the gap";
 
     private const string White = Palette.TextHiHex, Green = "#2EE88F", Red = Palette.DangerHex, Blue = "#4DB5FF", Amber = "#FFC23D", Purple = "#C77DFF";
+
+    /// <summary>A time gap in seconds as DELTA writes it: "+0.123", "−0.456".</summary>
+    public static string TimeGap(double seconds) => Signed("0.000")(seconds);
 
     /// <summary>The x range of every graph: lap A's own start and end.</summary>
     public static (double Left, double Right) FullRange(IReadOnlyList<TelemetrySample> lap, XAxisMode mode)

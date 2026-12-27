@@ -3,6 +3,7 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using F1Telemetry.App.Services;
+using F1Telemetry.Core.Analytics;
 using F1Telemetry.Core.Games;
 using F1Telemetry.Core.Hub;
 using F1Telemetry.Core.Models;
@@ -76,6 +77,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private readonly DispatcherTimer _liveRefresh;
     private bool _switchingSource;
 
+    private readonly PickedLaps _picked;
+
     /// <summary>The session sub-tab to come back to from another section (the laps tab remembers an open lap).</summary>
     private MainTab _lastSessionTab = MainTab.Laps;
 
@@ -91,6 +94,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         ConnectionViewModel connection,
         SessionViewModel session,
         LapDetailViewModel lapDetail,
+        PickedLaps picked,
         EnergyViewModel energy,
         SetupsViewModel setups,
         HubViewModel trackHub,
@@ -100,6 +104,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         _runtime = runtime;
         _overlays = overlays;
+        _picked = picked;
         _log = log;
         Connection = connection;
         Session = session;
@@ -132,11 +137,18 @@ public sealed partial class MainWindowViewModel : ObservableObject
         Games = [.. GameCatalog.All.Select(g => new GameOptionViewModel(g, SelectGame))];
         ApplyGame();
 
-        session.LapOpened += async (recording, lap) =>
+        session.LapsOpened += async recording =>
         {
             _lapRecordingId = recording.Id;
             SelectedTab = MainTab.LapDetail;
-            await lapDetail.LoadAsync(recording, lap);
+            await lapDetail.OpenAsync(recording);
+        };
+        session.LapsRead += () =>
+        {
+            if (session is { IsHubOnly: false, Recording: { } recording })
+            {
+                lapDetail.Follow(recording, session.ClassifiedLaps, session.Analysis);
+            }
         };
         lapDetail.BackRequested += BackToLaps;
 
@@ -311,6 +323,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
     // The open session as its pages were last told to show it.
     private RecordingInfo? _shown;
 
+    // The recording the picked laps were picked in.
+    private long? _picksOf;
+
     private void OnSelectedRecordingChanged(RecordingItemViewModel? value)
     {
         PendingDelete = null;
@@ -329,6 +344,13 @@ public sealed partial class MainWindowViewModel : ObservableObject
     /// <summary>An open lap belongs to the recording it came from: another session, or this one without its recording, starts on its lap list.</summary>
     private void CloseLapOfAnother(long? recordingId)
     {
+        if (recordingId != _picksOf)
+        {
+            _picksOf = recordingId;
+            LapDetail.Close();
+            _picked.Picks = LapPicks.None;
+        }
+
         if (recordingId == _lapRecordingId)
         {
             return;
@@ -372,7 +394,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     /// <summary>What the open session tab is, in its ⓘ.</summary>
     public string SessionHelp => SelectedTab switch
     {
-        MainTab.Laps => "Click a lap to open its telemetry and compare it with any other lap of any recording on the same track. Purple: fastest of the session. Outlined red: an invalid lap. PIT, SC and VSC laps are marked under TYRE / TYPE.",
+        MainTab.Laps => "Click a lap to open its telemetry; there up to four laps can be compared, also of other recordings at the track. Purple: fastest of the session. Outlined red: an invalid lap. PIT, SC and VSC laps are marked under TYRE / TYPE.",
         MainTab.Strategy => "What happened in the session. Stints come from the game's tyre history; pit, safety-car and out-laps are excluded from every average. Pick a stint to see its tyre life, degradation and fuel. What to do in the race is in the hub: its STRATEGY page ranks the track's race plans, and DATA GUIDE lists what is left to measure.",
         MainTab.Energy => "The whole session, not one lap: it is analysed on its typical laps (pit, safety car and VSC laps and laps more than 3% off the median are left out). The ERS plan is in the hub, on its ENERGY page, with the car model it is simulated on.",
         _ => "",
@@ -477,6 +499,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private void BackToLaps()
     {
         _lapRecordingId = null;
+        LapDetail.Close();
         Session.SelectedLap = null; // so the same lap can be opened again
         SelectedTab = MainTab.Laps;
     }

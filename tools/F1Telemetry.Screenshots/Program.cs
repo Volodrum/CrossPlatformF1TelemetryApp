@@ -25,7 +25,7 @@ using PlanKind = F1Telemetry.Core.Energy.PlanKind;
 // Renders offscreen only (no windows appear): seeds a simulated race into a temporary database, drives the real
 // view models, and captures each main-window tab plus the HUD overlays in preview state.
 // --overlays: only the HUD overlay boards (no seeding, a few seconds).
-// --lap: only the lap page (03…), with its checks.
+// --lap: only the lap page (03…), with its checks; --lap-picks: picking laps on it, with real clicks (03p…).
 // --hub: only the hub's pages (14, 24–35), with their checks; --hub-pages and --hub-tune run half of it each.
 // --hub-looks, --hub-figures, --hub-ers, --hub-live, --hub-tracks and --hub-speed: --hub-pages in six parts, how the pages
 // look at both window sizes, what their figures do, which sessions the ERS plan uses, a race being driven and the game's
@@ -36,7 +36,8 @@ using PlanKind = F1Telemetry.Core.Energy.PlanKind;
 // --plans <database>: no pictures: on a copy of a real database, every track's ERS plan as the hub's page has it against the
 // overlay's first plan from the same battery, and every session read through the list. The app has to be closed for the copy.
 var overlaysOnly = args.Contains("--overlays");
-var lapOnly = args.Contains("--lap");
+var lapPicks = args.Contains("--lap-picks");
+var lapOnly = args.Contains("--lap") || lapPicks;
 var hubLooks = args.Contains("--hub-looks");
 var hubFigures = args.Contains("--hub-figures");
 var hubErs = args.Contains("--hub-ers");
@@ -213,6 +214,7 @@ Pump(runtime.InitializeAsync());
 var hub = services.GetRequiredService<LiveDataHub>();
 var overlays = services.GetRequiredService<OverlayManager>();
 var vm = services.GetRequiredService<MainWindowViewModel>();
+var picked = services.GetRequiredService<PickedLaps>();
 
 void Seed(SimulationOptions options, string description, TimeSpan? stopAt = null)
 {
@@ -564,8 +566,17 @@ if (vm.Session.Laps.FirstOrDefault(l => l.Lap.LapNumber == 2) is { } lap)
 }
 
 vm.SelectedTab = MainTab.LapDetail;
-Capture(window, "03-lap-detail");
-CheckLapPage(window);
+if (!lapPicks)
+{
+    Capture(window, "03-lap-detail");
+    CheckLapPage(window);
+}
+
+if (!sessionLooks && (lapPicks || !lapOnly))
+{
+    CheckLapPicks(window);
+}
+
 if (lapOnly)
 {
     return;
@@ -2438,7 +2449,13 @@ void CheckNothingCut(Control view, string where)
         var bad = needed > text.Bounds.Width + 1.5;
         for (var holder = text.GetVisualParent(); holder is not null && holder != view.GetVisualParent() && !bad; holder = holder.GetVisualParent())
         {
-            if ((holder.ClipToBounds || holder == view) && holder.Bounds.Width > 0)
+            // Sideways out of sight in something that scrolls sideways isn't cut.
+            if (holder is ScrollViewer { HorizontalScrollBarVisibility: not Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled } sideways && sideways.Extent.Width > sideways.Viewport.Width + 1)
+            {
+                break;
+            }
+
+            if ((holder.ClipToBounds || holder == view) && holder is not Avalonia.Controls.Presenters.ScrollContentPresenter { CanHorizontallyScroll: true } && holder.Bounds.Width > 0)
             {
                 var left = text.TranslatePoint(default, holder)!.Value.X;
                 bad = left < -1.5 || left + Math.Min(needed, text.Bounds.Width) > holder.Bounds.Width + 1.5;
@@ -2508,10 +2525,16 @@ void CheckLapPage(Window window)
     }
 
     bool HasDelta() => page.Tabs[0].Rows[0] is { Name: "Delta", Hint: "" } && page.Tabs[2].Rows.Single(r => r.Name == "Battery delta").Hint.Length == 0;
-    int Lap() => page.SelectedLap!.Lap!.LapNumber;
+    int Lap() => picked.Picks.Laps[^1].LapNumber;
+    void Pick(params int[] laps)
+    {
+        picked.Picks = LapPicks.Of([.. laps.Select(l => new LapKey(vm.Session.Recording!.Id, l))]);
+        Settle();
+    }
+
     var rows = window.GetVisualDescendants().OfType<LapDetailView>().First().GetVisualDescendants().OfType<ScrollViewer>().First(s => s.Name == "Rows");
     Expect(page.BandSectors.Count == 3 && page.BandCorners.Count > 0, $"three sectors, {page.BandCorners.Count} corners");
-    Expect(HasDelta(), "lap 2 is compared with the best lap");
+    Expect(page.Strip.Cards is [{ Label: "L2" }] && !HasDelta(), "lap 2 opens alone");
 
     // Every graph of a tab: its height, its cells and the lines they point at.
     var band = window.GetVisualDescendants().OfType<LapBand>().Single();
@@ -2546,6 +2569,12 @@ void CheckLapPage(Window window)
         CheckNothingCut(rows, $"{tab}'s graphs");
     }
 
+    CheckGraphs("one lap");
+    Expect(new[] { page.Tabs[0].Rows[0], page.Tabs[2].Rows.Single(r => r.Name == "Battery delta") }.All(r => r.Hint == "Pick a second lap to see the gap" && r.Marks.Any(m => m.Value == 0)), "the gaps say how to get one");
+    var alone = page.Tabs.Select(t => string.Join(",", t.Rows.Select(r => r.Name))).ToList();
+    Pick(2, 1);
+    Expect(HasDelta(), "a second lap has a gap");
+    Expect(page.Tabs.Select(t => string.Join(",", t.Rows.Select(r => r.Name))).SequenceEqual(alone), "and no graph has moved");
     CheckGraphs("driving");
     var driving = page.Tabs[0].Rows;
     Expect(driving.Take(6).Select(r => r.Name).SequenceEqual(["Delta", "Speed", "Throttle", "Brake", "Gear", "Steering"]) && 6 * TraceCatalog.RowHeight <= rows.Viewport.Height, $"delta and the five inputs fit without scrolling (504 of {rows.Viewport.Height:0} px)");
@@ -2655,30 +2684,16 @@ void CheckLapPage(Window window)
     rows.Offset = default;
     Pump(minMs: 100);
 
-    // Held →: three laps on at once, only the last one loads; the zoom stays.
+    // Held →: the last picked lap goes three on at once, over the one already picked, and only the last one loads; the zoom stays.
     Press(Avalonia.Input.Key.Right, 3);
-    Expect(Lap() == 5, "→ three times from lap 2 selects lap 5");
+    Expect(Lap() == 5 && picked.Picks.Laps[0].LapNumber == 2, "→ three times takes lap 1 past lap 2 to lap 5");
     Settle();
     var fifth = vm.Session.Laps.First(l => l.Lap.LapNumber == 5).Lap;
-    Expect(page.LapTime == F1Telemetry.Core.Formatting.TimeFormat.Lap(fifth.LapTimeMs), "lap 5 is on the page");
+    Expect(page.Strip.Cards[1] is { Label: "L5" } card && card.Time == F1Telemetry.Core.Formatting.TimeFormat.Lap(fifth.LapTimeMs), "lap 5 is on the page");
     Expect(page.ChartSync.XRange is { Left: 500, Right: 1500 }, "the zoom stays from lap to lap");
-
-    var best = page.LapOptions.First(o => o.Lap!.IsBestLap).Lap!.LapNumber;
     Press(Avalonia.Input.Key.Left, 4);
     Settle();
-    Expect(Lap() == 1, "← four times goes back to lap 1");
-    Press(Avalonia.Input.Key.Left);
-    Expect(Lap() == 1, "← on the first lap does nothing");
-    Press(Avalonia.Input.Key.Right, best - 1);
-    Settle();
-    Expect(Lap() == best && !HasDelta(), $"the best lap ({best}) isn't compared with itself");
-    var alone = page.Tabs.Select(t => string.Join(",", t.Rows.Select(r => r.Name))).ToList();
-    CheckGraphs("one lap");
-    Expect(new[] { page.Tabs[0].Rows[0], page.Tabs[2].Rows.Single(r => r.Name == "Battery delta") }.All(r => r.Hint == "Pick a second lap to see the gap" && r.Marks.Any(m => m.Value == 0)), "the gaps say how to get one");
-    Press(best == 1 ? Avalonia.Input.Key.Right : Avalonia.Input.Key.Left);
-    Settle();
-    Expect(HasDelta(), "the lap next to it is compared with it again");
-    Expect(page.Tabs.Select(t => string.Join(",", t.Rows.Select(r => r.Name))).SequenceEqual(alone), "and no graph has moved");
+    Expect(Lap() == 1 && page.Strip.Cards[1].Label == "L1", "← goes back to lap 1 and stops there");
 
     page.ChartSync.ShowAll();
     page.ChartSync.SetCursor(window, 2200);
@@ -2704,22 +2719,23 @@ void CheckLapPage(Window window)
     Press(Avalonia.Input.Key.D5);
     Capture(window, "03h-lap-trajectory");
     Press(Avalonia.Input.Key.D1);
-    page.SelectedXAxis = LapDetailViewModel.XAxisOptions[1];
+    var axis = window.GetVisualDescendants().OfType<Button>().Where(b => ReferenceEquals(b.Command, page.SetAxisCommand)).ToList();
+    Click(axis.Single(b => Equals(b.CommandParameter, XAxisMode.LapTime)));
+    Pump(minMs: 100);
+    Expect(page.IsTimeAxis && page.Tabs[0].Rows[1].Chart.XIsTime, "LAP TIME puts the graphs along the lap's time");
     page.ChartSync.SetCursor(window, 30);
     rows.Offset = default;
     Capture(window, "03i-lap-time-axis");
-    page.SelectedXAxis = LapDetailViewModel.XAxisOptions[0];
+    Click(axis.Single(b => Equals(b.CommandParameter, XAxisMode.Distance)));
+    Pump(minMs: 100);
+    Expect(!page.IsTimeAxis, "DISTANCE puts them back");
 
-    // The keys go on working after a click whose target then goes away: a button at the end of the laps, a replaced row.
-    page.SelectedLap = page.LapOptions[^2];
+    // The keys go on working after a click whose target then goes away: a card's ✕, a replaced row.
+    Click(window.GetVisualDescendants().OfType<Button>().Last(b => b.Name == "TakeOff"));
     Settle();
-    var next = window.GetVisualDescendants().OfType<Button>().First(b => ReferenceEquals(b.Command, page.StepCommand) && Equals(Convert.ToInt32(b.CommandParameter), 1));
-    Click(next);
+    Press(Avalonia.Input.Key.Right);
     Settle();
-    Expect(ReferenceEquals(page.SelectedLap, page.LapOptions[^1]), "› opens the last lap");
-    Press(Avalonia.Input.Key.Left);
-    Settle();
-    Expect(ReferenceEquals(page.SelectedLap, page.LapOptions[^2]), "← works after › reached the last lap");
+    Expect(page.Strip.Cards is [{ Label: "L3" }], "→ works after a lap was taken off");
     Click(rows.GetVisualDescendants().OfType<F1Telemetry.App.Controls.TelemetryPlot>().First());
     Press(Avalonia.Input.Key.D2);
     Pump(minMs: 100);
@@ -2727,14 +2743,12 @@ void CheckLapPage(Window window)
     Pump(minMs: 100);
     Expect(page.SelectedTab?.Name == "DRIVING", "the number keys work after a click on a row");
 
-    // The lap being driven: no lap time, not every sector.
-    page.SelectedLap = page.LapOptions[^1];
-    Settle();
-    Expect(Lap() == 6 && page.HasData && page.BandSectors.Count < 3, $"the lap being driven opens, with {page.BandSectors.Count} finished sectors");
+    // The lap being driven: no lap time, and the sectors and corners of a whole one as far as it got.
+    Pick(6);
+    Expect(page.HasData && page.Strip.Cards[0].Time == "-" && page.BandCorners.Count > 0, $"the lap being driven opens, with {page.BandSectors.Count} sectors");
     Capture(window, "03j-lap-live");
 
-    page.SelectedLap = page.LapOptions.First(o => o.Lap!.LapNumber == 2);
-    Settle();
+    Pick(2, 1);
     (window.Width, window.Height) = (1100, 700);
     Capture(window, "03e-lap-small");
     (window.Width, window.Height) = (1440, 900);
@@ -2745,6 +2759,281 @@ void CheckLapPage(Window window)
     {
         throw new InvalidOperationException("Lap page: " + string.Join("; ", failed));
     }
+}
+
+// Picking laps with real clicks: boxes, cards, laps of another session, and what the page does when laps come and go.
+void CheckLapPicks(Window window)
+{
+    var page = vm.LapDetail;
+    var strip = page.Strip;
+    var open = vm.Session.Recording!;
+    var view = window.GetVisualDescendants().OfType<LapDetailView>().First();
+    void Click(Visual target)
+    {
+        var at = target.TranslatePoint(new Point(target.Bounds.Width / 2, target.Bounds.Height / 2), window)!.Value;
+        window.MouseMove(at, Avalonia.Input.RawInputModifiers.None);
+        window.MouseDown(at, Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None);
+        window.MouseUp(at, Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None);
+    }
+
+    void Press(Avalonia.Input.Key key)
+    {
+        window.KeyPress(key, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.None, null);
+        window.KeyRelease(key, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.None, null);
+    }
+
+    void Settle()
+    {
+        Pump(minMs: 100);
+        PumpUntil(() => !page.IsLoading, 20);
+    }
+
+    List<Button> Named(string name) => [.. view.GetVisualDescendants().OfType<Button>().Where(b => b.Name == name)];
+    Button Box(int lap) => Named("Box").Single(b => ((LapBoxViewModel)b.DataContext!).Lap.LapNumber == lap);
+    string Laps() => string.Join(" ", strip.Cards.Select(c => c.Letter + c.Label));
+    var delta = page.Tabs[0].Rows;
+
+    // The same laps in the same colours everywhere, once the page has settled.
+    void Same(string when, string laps)
+    {
+        delta = page.Tabs[0].Rows;
+        var colours = Palette.LapHex.Take(strip.Cards.Count).ToList();
+        string[] labels = [.. strip.Cards.Select(c => c.Label)];
+        var boxes = strip.Boxes.Where(b => b.Letter.Length > 0).OrderBy(b => b.Letter).Select(b => b.Letter + "L" + b.Lap.LapNumber);
+        var own = strip.Cards.Where(c => c.Key.RecordingId == open.Id).Select(c => c.Letter + c.Label);
+        Check(Laps() == laps && strip.Cards.Select(c => c.Color).SequenceEqual(colours) && boxes.SequenceEqual(own)
+            && delta.All(r => r.Values.Where(v => v.Shown.Name.Length > 0).Select(v => v.Shown.Name).SequenceEqual(labels) && r.Chart.Series.Reverse().Select(s => s.Color).SequenceEqual(colours))
+            && page.MapLaps.Select(l => l.Color).SequenceEqual(colours) && Named("Card").Count == colours.Count,
+            $"{when}: {Laps()} on boxes, cards, lines, cells and map ({string.Join(" ", boxes)}; {string.Join(" ", delta[1].Values.Select(v => v.Shown.Name))})");
+    }
+
+    Settle();
+    Same("lap 2 opens alone", "AL2");
+    Click(Box(2));
+    Settle();
+    Same("a click on the last picked lap does nothing", "AL2");
+    Click(Box(4));
+    Settle();
+    Click(Box(1));
+    Settle();
+    Same("clicks on two other boxes add them", "AL2 BL4 CL1");
+    CheckNothingCut(view, "three laps picked");
+    Capture(window, "03p-lap-three");
+
+    // The cards without the mouse on the graphs, then with it.
+    string Ms(uint ms) => F1Telemetry.Core.Formatting.TimeFormat.Sector(ms);
+    LapRecord Lap(int number) => vm.Session.ClassifiedLaps.Single(l => l.LapNumber == number);
+    Check(strip.Cards.All(c => !c.IsReading && c.Sectors.SequenceEqual([Ms(Lap(c.Key.LapNumber).Sector1Ms), Ms(Lap(c.Key.LapNumber).Sector2Ms), Ms(Lap(c.Key.LapNumber).Sector3Ms)])),
+        $"the cards show the sector times ({string.Join(" ", strip.Cards[0].Sectors)})");
+    double Gap(LapCardViewModel card) => double.Parse(card.Gap.Replace('−', '-').Replace("±", ""), System.Globalization.CultureInfo.InvariantCulture);
+    Check(strip.Cards[0].Gap == "REF" && strip.Cards.Skip(1).All(c => Math.Abs(Gap(c) - ((double)Lap(c.Key.LapNumber).LapTimeMs - Lap(2).LapTimeMs) / 1000) < 0.0006), $"and the lap's gap to lap A ({string.Join(" ", strip.Cards.Select(c => c.Gap))})");
+    page.ChartSync.SetCursor(window, 1500);
+    Pump(minMs: 100);
+    Check(strip.Cards.Select((c, i) => c.IsReading && c.Gap == delta[0].Values[i].Shown.Text && c.Speed == delta[1].Values[i].Shown.Text && c.Gear == delta[4].Values[i].Shown.Text).All(ok => ok)
+        && strip.Cards.All(c => c.Throttle is >= 0 and <= 1 && c.Brake is >= 0 and <= 1 && c.Steering is >= -1 and <= 1), $"at the mouse they show what the cells do ({string.Join(" | ", strip.Cards.Select(c => $"{c.Gap} {c.Speed} {c.Gear} {c.Throttle:0.00}"))})");
+    CheckNothingCut(view, "the cards at the mouse");
+    Capture(window, "03q-lap-reading");
+    Check(strip.Cards[1].Tip.Contains(F1Telemetry.Core.Localization.Loc.T(Lap(4).Compound)) && strip.Cards[1].Tip.Contains("#" + open.Id), $"a card's tip has the tyre, its age and the session ({strip.Cards[1].Tip.ReplaceLineEndings(" / ")})");
+
+    // Four, then no more; another A; off again.
+    page.ChartSync.SetXRange(window, 500, 1500);
+    Click(Box(5));
+    Settle();
+    Same("a fourth lap", "AL2 BL4 CL1 DL5");
+    CheckNothingCut(view, "four laps picked");
+    var full = Box(3);
+    Check(!full.IsEffectivelyEnabled && ToolTip.GetShowOnDisabled(full) && F1Telemetry.Core.Localization.Loc.T("Take a lap off first: up to four can be compared.") is var why && ((string)ToolTip.GetTip(full)!).Contains(why)
+        && Box(4).IsEffectivelyEnabled, $"the other boxes can't be clicked and say why ({ToolTip.GetTip(full)})");
+    Click(full);
+    Settle();
+    Same("a click on one does nothing", "AL2 BL4 CL1 DL5");
+    Click(Named("Card")[2]);
+    Settle();
+    Same("a click on a card makes it A", "AL1 BL2 CL4 DL5");
+    page.ChartSync.SetCursor(window, null);
+    Pump(minMs: 100);
+    Check(strip.Cards.Skip(1).All(c => Math.Abs(Gap(c) - ((double)Lap(c.Key.LapNumber).LapTimeMs - Lap(1).LapTimeMs) / 1000) < 0.0006), $"and the gaps are measured from it ({string.Join(" ", strip.Cards.Select(c => c.Gap))})");
+    page.SelectedTab = page.Tabs[4];
+    Capture(window, "03r-lap-trajectories");
+    page.SelectedTab = page.Tabs[0];
+    Click(Named("TakeOff")[1]);
+    Settle();
+    Same("✕ takes a lap off and the later ones move up", "AL1 BL4 CL5");
+    Click(Box(5));
+    Settle();
+    Same("so does a click on its box", "AL1 BL4");
+    Check(page.ChartSync.XRange is { Left: 500, Right: 1500 }, "the zoom stays through all of it");
+    page.ChartSync.ShowAll();
+
+    // Five clicks without waiting: the page ends where the last one left it.
+    foreach (var lap in new[] { 2, 3, 4, 5, 2 })
+    {
+        Click(Box(lap));
+    }
+
+    Settle();
+    Same("five clicks at once", "AL1 BL3 CL5");
+    Check(delta[1].Values[1].Shown.Name == "L3" && strip.Cards.All(c => c.Time == F1Telemetry.Core.Formatting.TimeFormat.Lap(Lap(c.Key.LapNumber).LapTimeMs)), "each time belongs to its lap");
+
+    // A lap of another session.
+    var (corners, sectors) = (page.BandCorners.ToList(), page.BandSectors.Select(s => s.Label).ToList());
+    Click(Named("Others").Single());
+    PumpUntil(() => page.Others.Sessions.Count > 0, 20);
+    var expected = vm.Sessions.Rows.Where(r => !r.IsHubOnly && r.Info.TrackId == open.TrackId && r.Info.Format == open.Format && r.Info.Id != open.Id).Select(r => r.Info).OrderByDescending(r => r.StartTime).Select(r => r.Id).ToList();
+    Check(expected.Count >= 2 && page.Others.Sessions.Select(s => s.Recording.Id).SequenceEqual(expected), $"the other recordings of the track are listed, newest first ({string.Join(" · ", page.Others.Sessions.Select(s => s.Title))})");
+    Capture(window, "03s-lap-other-sessions");
+    var other = page.Others.Sessions[^1];
+    Pump(page.Others.OpenCommand.ExecuteAsync(other), 200);
+    Check(page.Others.Laps.Count == 12 && page.Others.Laps.Count(l => l.IsBest) == 1, $"then the laps of the one clicked ({page.Others.Laps.Count})");
+    Capture(window, "03t-lap-other-laps");
+    page.Others.PickCommand.Execute(page.Others.Laps[6]);
+    Settle();
+    Same("a lap of another session has a card and no box", $"AL1 BL3 CL5 DL7 #{other.Recording.Id}");
+    CheckNothingCut(view, "a lap of another session picked");
+    Capture(window, "03u-lap-of-another-session");
+    Press(Avalonia.Input.Key.Right);
+    Settle();
+    Same("→ moves it in its own session", $"AL1 BL3 CL5 DL8 #{other.Recording.Id}");
+    Press(Avalonia.Input.Key.Left);
+    Settle();
+    Click(Named("Card")[3]);
+    Settle();
+    Check(strip.Cards[0].Label == $"L7 #{other.Recording.Id}" && page.BandCorners.Select(c => (c.Number, c.X0)).SequenceEqual(corners.Select(c => (c.Number, c.X0))) && page.BandSectors.Select(s => s.Label).SequenceEqual(sectors),
+        "the corners and sectors stay the open session's with it as A");
+
+    // Recordings that go: a compared one, then the only one.
+    void Drive(long recording, int lap)
+    {
+        foreach (var i in Enumerable.Range(0, 60))
+        {
+            runtime.Store.AppendSample(new TelemetrySample { RecordingId = recording, SessionTime = lap * 100 + i, LapNumber = lap, LapDistance = 5 + i * 96, Speed = 200 + i % 20, Gear = 5, Throttle = 1, WorldPosX = i, WorldPosZ = i });
+        }
+    }
+
+    long Made(string name, int laps, Func<int, LapRecord>? like = null)
+    {
+        var id = runtime.Store.BeginRecording(new NewRecording("made-" + name, name, 11, "Monza", 15, GameFormat.F1_26));
+        foreach (var lap in Enumerable.Range(1, laps))
+        {
+            Drive(id, lap);
+            runtime.Store.UpsertLap(id, like?.Invoke(lap) ?? new LapRecord { LapNumber = lap, LapTimeMs = (uint)(84_000 + lap * 137 % 900), Sector1Ms = 27_000, Sector2Ms = 29_000, Sector3Ms = 28_000, Compound = "Medium", ActualCompound = "C4", StintIndex = 0 });
+        }
+
+        runtime.Store.EndRecording(id);
+        Pump(runtime.Store.FlushAsync());
+        Pump(vm.RefreshRecordingsCommand.ExecuteAsync(null), 200);
+        return id;
+    }
+
+    void Delete(long id) => Pump(runtime.DeleteRecordingAsync(vm.Sessions.Rows.Single(r => r.Info.Id == id).Info), 300);
+    var gone = Made("Gone", 3);
+    picked.Picks = LapPicks.Of(new LapKey(open.Id, 2), new LapKey(gone, 1));
+    Settle();
+    Check(Laps() == $"AL2 BL1 #{gone}" && delta.Count > 0, $"a lap of a recording made since has its card ({Laps()})");
+    Delete(gone);
+    PumpUntil(() => strip.Cards.Count == 1, 20);
+    Same("a deleted recording takes its lap along", "AL2");
+    gone = Made("Gone too", 3);
+    picked.Picks = LapPicks.Of(new LapKey(gone, 1));
+    Settle();
+    Check(Laps() == $"AL1 #{gone}" && page.HasData && vm.IsLapOpen, "a lap of another session can be the only one");
+    Delete(gone);
+    PumpUntil(() => vm.SelectedTab == MainTab.Laps, 20);
+    Check(vm.SelectedTab == MainTab.Laps && picked.Picks.Laps.Count == 0, "without any lap left the page goes back to LAPS");
+
+    // The recording runs on while a lap of it is open. In the app a timer reads it again every few seconds; no timer ticks here.
+    void ReadAgain()
+    {
+        Pump(runtime.Store.FlushAsync());
+        Pump(vm.Session.RefreshAsync());
+    }
+
+    void Open(int lap)
+    {
+        vm.Session.SelectedLap = null;
+        vm.Session.SelectedLap = vm.Session.Laps.First(l => l.Lap.LapNumber == lap);
+        Settle();
+    }
+
+    Open(2);
+    Click(Box(3));
+    Settle();
+    page.ChartSync.SetXRange(window, 500, 1500);
+    var (finished, time) = (Lap(6), 84_321u);
+    runtime.Store.UpsertLap(open.Id, finished with { LapTimeMs = time, Sector1Ms = 27_000, Sector2Ms = 29_000, Sector3Ms = 28_321 });
+    Drive(open.Id, 7);
+    runtime.Store.UpsertLap(open.Id, new LapRecord { LapNumber = 7, Compound = finished.Compound, StintIndex = finished.StintIndex });
+    ReadAgain();
+    Settle();
+    Same("a lap finished meanwhile adds a box and leaves the picks", "AL2 BL3");
+    Check(strip.Boxes.Count == 7 && Lap(6).LapTimeMs == time && page.ChartSync.XRange is { Left: 500, Right: 1500 }, $"and the zoom ({strip.Boxes.Count} boxes)");
+    Click(Box(7));
+    Settle();
+    runtime.Store.DiscardFrom(open.Id, 700, 7);
+    ReadAgain();
+    Settle();
+    Same("a picked lap that is driven again leaves them", "AL2 BL3");
+
+    // Sessions of 25 and 50 laps, with every kind of lap in them.
+    static LapRecord Kind(int lap) => new()
+    {
+        LapNumber = lap, LapTimeMs = lap == 13 ? 0 : (uint)(84_000 + lap * 137 % 900 + (lap % 12 == 7 ? 22_000 : 0)), Sector1Ms = 27_000, Sector2Ms = 29_000, Sector3Ms = 28_000,
+        IsValid = lap % 9 != 4, Compound = "Hard", ActualCompound = "C2", StintIndex = 0,
+        LapType = lap switch { 7 => LapType.Pit, 19 => LapType.SafetyCar, 20 => LapType.VirtualSafetyCar, 21 => LapType.RedFlag, _ => LapType.Regular },
+    };
+    foreach (var laps in new[] { 25, 50 })
+    {
+        var id = Made(laps + " laps", laps, Kind);
+        vm.SelectedRecording = vm.Sessions.Rows.Single(r => r.Info.Id == id);
+        PumpUntil(() => vm.Session.Recording?.Id == id && vm.Session.Laps.Count == laps, 20);
+        foreach (var width in new[] { 1440, 1100 })
+        {
+            (window.Width, window.Height) = (width, width == 1440 ? 900 : 700);
+            vm.SelectedTab = MainTab.Laps;
+            Open(laps - 4);
+            for (var cards = 1; cards <= 4; cards++)
+            {
+                picked.Picks = LapPicks.Of([.. Enumerable.Range(0, cards).Select(i => new LapKey(id, laps - 4 + i))]);
+                Settle();
+                Pump(minMs: 100);
+                var scroll = view.GetVisualDescendants().OfType<ScrollViewer>().Single(s => s.Name == "BoxScroll");
+                var all = Named("Box");
+                var inView = Enumerable.Range(laps - 4, cards).All(l => Box(l).TranslatePoint(default, scroll) is { } at && at.X > -1 && at.X + Box(l).Bounds.Width < scroll.Bounds.Width + 1);
+                var where = $"{laps} laps, {cards} picked at {width} px";
+                Check(all.Count == laps && all.Select(b => b.TranslatePoint(default, scroll)!.Value.Y).Distinct().Count() == 2 && inView && all.All(b => b.Bounds.Width >= 60),
+                    $"{where}: two lines, the picked ones in view ({all[0].Bounds.Width:0.0} px a box, {scroll.Bounds.Width:0} px of {scroll.Extent.Width:0})");
+                CheckNothingCut(view.GetVisualDescendants().OfType<LapStrip>().Single(), where);
+                if (width == 1440 && laps == 25 && cards == 2)
+                {
+                    Check(scroll.Extent.Width <= scroll.Viewport.Width + 1, "25 laps fit without scrolling beside two picked ones");
+                }
+
+                if (cards is 2 or 4)
+                {
+                    Capture(window, $"03w-lap-{laps}-laps-{cards}-picked{(width == 1440 ? "" : "-small")}");
+                }
+            }
+        }
+
+        (window.Width, window.Height) = (1440, 900);
+        Check(strip.Boxes.Where(b => b.IsHatched).Select(b => b.Lap.LapNumber).SequenceEqual([7, 8, 19, 20, 21]) && strip.Boxes.Where(b => ReferenceEquals(b.TimeBrush, Palette.Danger)).Select(b => b.Lap.LapNumber).SequenceEqual(Enumerable.Range(1, laps).Where(l => l % 9 == 4 && l != 13))
+            && strip.Boxes.Count(b => b.IsBest) == 1, $"pit, safety car and red flag laps are hatched, invalid times red, one lap the best ({string.Join(" ", strip.Boxes.Where(b => b.IsHatched).Select(b => b.Label + b.Lap.LapType))}; {string.Join(" ", strip.Boxes.Where(b => ReferenceEquals(b.TimeBrush, Palette.Danger)).Select(b => b.Label))}; {strip.Boxes.Count(b => b.IsBest)})");
+        vm.SelectedRecording = vm.Sessions.Rows.Single(r => r.Info.Id == open.Id);
+        Check(picked.Picks.Laps.Count == 0 && !vm.IsLapOpen, "another session starts without picked laps");
+        Delete(id);
+    }
+
+    // A session without a valid lap.
+    var invalid = Made("Invalid", 3, lap => new LapRecord { LapNumber = lap, LapTimeMs = (uint)(84_000 + lap), IsValid = false, Compound = "Soft", ActualCompound = "C5" });
+    vm.SelectedRecording = vm.Sessions.Rows.Single(r => r.Info.Id == invalid);
+    PumpUntil(() => vm.Session.Recording?.Id == invalid && vm.Session.Laps.Count == 3, 20);
+    Open(1);
+    Check(strip.Boxes.Count == 3 && strip.Boxes.All(b => !b.IsBest && b.Share == 0) && Laps() == "AL1", "a session without a valid lap opens, without gaps");
+    CheckNothingCut(view, "a session without a valid lap");
+    vm.SelectedRecording = vm.Sessions.Rows.Single(r => r.Info.Id == open.Id);
+    Delete(invalid);
+    PumpUntil(() => vm.Session.Recording?.Id == open.Id && vm.Session.Laps.Count == 6, 20);
+    Open(2);
 }
 
 if (lapOnly)

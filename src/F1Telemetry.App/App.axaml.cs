@@ -112,6 +112,8 @@ public partial class App : Application
         services.AddSingleton<HotkeyService>();
         services.AddSingleton<GamepadService>();
 
+        services.AddSingleton<PickedLaps>();
+
         services.AddSingleton<ConnectionViewModel>();
         services.AddSingleton<SessionViewModel>();
         services.AddSingleton<LapDetailViewModel>();

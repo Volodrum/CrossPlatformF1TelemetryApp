@@ -145,7 +145,11 @@ public sealed partial class EnergyViewModel : ObservableObject
     [ObservableProperty] public partial EnergyUnit Unit { get; set; }
 
     [ObservableProperty] public partial TrackOutline? Outline { get; set; }
-    [ObservableProperty] public partial IReadOnlyList<TelemetrySample>? Samples { get; set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MapLaps))]
+    public partial IReadOnlyList<TelemetrySample>? Samples { get; set; }
+
+    public IReadOnlyList<MapLap> MapLaps => Samples is { } samples ? [new MapLap(samples, Palette.TextHiHex)] : [];
     [ObservableProperty] public partial ChartModel? Trace { get; set; }
     [ObservableProperty] public partial string MapTitle { get; set; } = "";
     [ObservableProperty] public partial string TrackName { get; set; } = "";

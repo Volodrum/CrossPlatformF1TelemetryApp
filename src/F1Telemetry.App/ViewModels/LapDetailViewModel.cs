@@ -1,10 +1,9 @@
-using System.Collections.ObjectModel;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using F1Telemetry.App.Controls;
 using F1Telemetry.App.Services;
 using F1Telemetry.Core.Analytics;
-using F1Telemetry.Core.Formatting;
 using F1Telemetry.Core.Localization;
 using F1Telemetry.Core.Models;
 using F1Telemetry.Core.Tracks;
@@ -24,101 +23,70 @@ public sealed partial class ChartTabViewModel(string name, bool isTrajectory = f
     public override string ToString() => Name;
 }
 
-/// <summary>One entry of the lap pickers. <see cref="Lap"/> is null for the "no comparison" entry.</summary>
-public sealed record LapOption(RecordingInfo? Recording, LapRecord? Lap, string Label)
-{
-    public static LapOption None { get; } = new(null, null, "NO COMPARISON");
-
-    /// <summary>Which lap of which recording; null for "no comparison".</summary>
-    public LapKey? Key => Recording is { } recording && Lap is { } lap ? new LapKey(recording.Id, lap.LapNumber) : null;
-
-    public static LapOption For(RecordingInfo recording, LapRecord lap)
-    {
-        var tags = new List<string>();
-        if (lap.IsBestLap)
-        {
-            tags.Add("BEST");
-        }
-
-        if (!lap.IsValid)
-        {
-            tags.Add("INVALID");
-        }
-
-        if (lap.LapType != LapType.Regular)
-        {
-            tags.Add(lap.LapType switch { LapType.Pit => "PIT", LapType.SafetyCar => "SC", LapType.RedFlag => "RED", _ => "VSC" });
-        }
-
-        var time = lap.HasTime ? TimeFormat.Lap(lap.LapTimeMs) : "no time";
-        return new LapOption(recording, lap, $"L{lap.LapNumber}  {time}" + (tags.Count > 0 ? "  · " + string.Join(" · ", tags) : ""));
-    }
-
-    public override string ToString() => Label;
-}
-
-public sealed record RecordingOption(RecordingInfo Recording, string Label)
-{
-    public override string ToString() => Label;
-}
-
-public sealed record XAxisOption(XAxisMode Mode, string Label)
-{
-    public override string ToString() => Label;
-}
+/// <summary>A picked lap as the trajectory map draws it.</summary>
+public sealed record MapLap(IReadOnlyList<TelemetrySample> Samples, string Color);
 
 /// <summary>
-/// Full telemetry of one lap as one stack of traces, with its sectors, corners and map, compared against any other lap —
-/// from the same session or another recording on the same track (the session's best lap until another is picked).
+/// Full telemetry of up to four picked laps as one stack of graphs, with the sectors, corners and map of the open
+/// session. The first picked lap is the one the others are measured from; laps can come from any recording at the track.
 /// </summary>
 public sealed partial class LapDetailViewModel : ObservableObject
 {
     private const string HelpFormat =
-        "Lap A is the solid line, lap B the dashed one: B can be any lap of any recording on the same track. The delta is amber where A is behind and green where it is ahead. "
-        + "Point at a row to read both laps there. Ctrl + scroll zooms, drag pans, double-click shows the whole lap; the zoom stays when you change laps. On the trajectory the wheel zooms and a double-click resets. "
-        + "← and → change the lap, 1 to 5 the charts, Esc goes back. Corners (C1, C2…) are found from how the car turned, so their numbers can differ from the official ones. "
-        + "Samples in this lap: {0}.";
+        "Click a box to compare that lap, up to four, and again to take it off. The gaps are measured from lap A, the white one: below 0 in DELTA is faster than it. Click a card to make its lap A. "
+        + "Point at a graph to read every lap there. Ctrl + scroll zooms, drag pans, double-click shows the whole lap; the zoom stays when you change laps. On the trajectory the wheel zooms and a double-click resets. "
+        + "← and → change the lap picked last, 1 to 5 the charts, Esc goes back. Corners (C1, C2…) are found from how the car turned, so their numbers can differ from the official ones. "
+        + "Samples in lap A: {0}.";
 
     private readonly TelemetryRuntime _runtime;
+    private readonly PickedLaps _picked;
     private readonly Dictionary<LapKey, IReadOnlyList<TelemetrySample>> _cache = [];
-    private readonly Dictionary<long, IReadOnlyList<LapCorner>> _corners = [];
-    private RecordingInfo? _recording;
-    private CompareChoice _choice = new();
-    private bool _suppress;
-    private int _loadVersion;
-    private LapRecord? _lap;
-    private LapOption? _reference;
-    private IReadOnlyList<LapCorner> _lapCorners = [];
+    private readonly Dictionary<long, TraceMarks> _marks = [];
 
-    public LapDetailViewModel(TelemetryRuntime runtime)
+    // The recordings the picked laps are from, with their laps; the open one among them.
+    private readonly Dictionary<long, (RecordingInfo Recording, IReadOnlyList<LapRecord> Laps)> _sessions = [];
+    private RecordingInfo? _open;
+    private int _loadVersion;
+    private IReadOnlyList<PickedLap> _laps = [];
+    private TraceMarks _track = TraceMarks.None;
+
+    public LapDetailViewModel(TelemetryRuntime runtime, PickedLaps picked)
     {
-        _runtime = runtime;
+        (_runtime, _picked) = (runtime, picked);
+        Strip = new LapStripViewModel(picked);
+        Others = new OtherLapsViewModel(runtime, picked);
         SelectedTab = Tabs[0];
         ChartSync.CursorChanged += _ => ReadValues();
+        picked.Changed += OnPicksChanged;
+        runtime.SessionsChanged += (_, _) => Dispatcher.UIThread.Post(() => _ = DropDeletedAsync());
     }
+
+    /// <summary>The picked laps' cards and the session's laps.</summary>
+    public LapStripViewModel Strip { get; }
+
+    /// <summary>Picking a lap of another session.</summary>
+    public OtherLapsViewModel Others { get; }
 
     [ObservableProperty] public partial string Context { get; set; } = "";
     [ObservableProperty] public partial string Help { get; set; } = "";
 
-    /// <summary>Raised by the back button: return to the lap list.</summary>
+    /// <summary>Raised when the page has nothing more to show, or by its back button: return to the lap list.</summary>
     public event Action? BackRequested;
 
     [RelayCommand]
     private void Back() => BackRequested?.Invoke();
 
-    /// <summary>The pickers show once a lap is open.</summary>
-    public bool ShowPickers => HasLapOptions;
-    [ObservableProperty] public partial string LapTime { get; set; } = "";
-    [ObservableProperty] public partial Chip? DeltaChip { get; set; }
-    [ObservableProperty] public partial string Compound { get; set; } = "Unknown";
     [ObservableProperty] public partial bool IsLoading { get; set; }
+
+    /// <summary>Lap A has telemetry: without it there is no x axis to draw anything on.</summary>
     [ObservableProperty] public partial bool HasData { get; set; }
-    [ObservableProperty] public partial bool HasReference { get; set; }
-    [ObservableProperty] public partial string ReferenceLegend { get; set; } = "";
+
     [ObservableProperty] public partial TrackOutline? Outline { get; set; }
     [ObservableProperty] public partial string TrackName { get; set; } = "";
-    [ObservableProperty] public partial IReadOnlyList<TelemetrySample>? Samples { get; set; }
-    [ObservableProperty] public partial IReadOnlyList<TelemetrySample>? ReferenceSamples { get; set; }
+
+    /// <summary>The picked laps on the trajectory map, lap A first.</summary>
+    [ObservableProperty] public partial IReadOnlyList<MapLap> MapLaps { get; private set; } = [];
+
     [ObservableProperty] public partial bool ColorByInputs { get; set; } = true;
     [ObservableProperty] public partial ChartTabViewModel? SelectedTab { get; set; }
 
@@ -132,66 +100,47 @@ public sealed partial class LapDetailViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowCharts));
     }
 
-    /// <summary>The sectors above the rows, with their times and deltas.</summary>
+    /// <summary>The sectors above the rows.</summary>
     [ObservableProperty] public partial IReadOnlyList<BandSector> BandSectors { get; set; } = [];
 
     /// <summary>The corners above the rows.</summary>
     [ObservableProperty] public partial IReadOnlyList<BandCorner> BandCorners { get; set; } = [];
 
-    public bool IsTimeAxis => SelectedXAxis.Mode == XAxisMode.LapTime;
-
-    public string XAxisLabel => LapAxis.Label(SelectedXAxis.Mode);
-
+    /// <summary>What the graphs run along.</summary>
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(StepCommand))]
-    public partial LapOption? SelectedLap { get; set; }
+    [NotifyPropertyChangedFor(nameof(IsTimeAxis), nameof(IsDistanceAxis))]
+    public partial XAxisMode Axis { get; private set; } = XAxisMode.Distance;
 
-    [ObservableProperty] public partial RecordingOption? SelectedCompareRecording { get; set; }
-    [ObservableProperty] public partial LapOption? SelectedCompareLap { get; set; }
+    public bool IsTimeAxis => Axis == XAxisMode.LapTime;
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsTimeAxis), nameof(XAxisLabel))]
-    public partial XAxisOption SelectedXAxis { get; set; } = XAxisOptions[0];
+    public bool IsDistanceAxis => Axis == XAxisMode.Distance;
 
-    public static IReadOnlyList<XAxisOption> XAxisOptions { get; } =
-    [
-        new(XAxisMode.Distance, "DISTANCE"),
-        new(XAxisMode.LapTime, "LAP TIME"),
-    ];
+    [RelayCommand]
+    private void SetAxis(XAxisMode axis) => Axis = axis;
+
+    partial void OnAxisChanged(XAxisMode value)
+    {
+        ChartSync.Reset();
+        BuildCharts();
+    }
 
     /// <summary>The same five for every lap, so the strip keeps its selection and focus while stepping.</summary>
     public IReadOnlyList<ChartTabViewModel> Tabs { get; } =
         [new("DRIVING"), new("TYRES"), new("ENERGY"), new("HEALTH"), new("TRAJECTORY", isTrajectory: true)];
 
-    /// <summary>One zoom and cursor for every row, across the tabs. The zoom stays from lap to lap; opening a lap from the list or another x axis resets it.</summary>
+    /// <summary>One zoom and cursor for every row, across the tabs. The zoom stays from lap to lap; opening the page or another x axis resets it.</summary>
     public ChartSync ChartSync { get; } = new();
 
-    /// <summary>Laps of the opened recording (primary lap picker).</summary>
-    public ObservableCollection<LapOption> LapOptions { get; } = [];
-
-    /// <summary>Recordings on the same track that a comparison lap can come from.</summary>
-    public ObservableCollection<RecordingOption> CompareRecordings { get; } = [];
-
-    /// <summary>Laps of <see cref="SelectedCompareRecording"/>, preceded by "no comparison".</summary>
-    public ObservableCollection<LapOption> CompareLaps { get; } = [];
-
-    public bool HasLapOptions => LapOptions.Count > 0;
-
-    /// <summary>The previous (−1) or next (1) lap of the recording, against the same comparison lap.</summary>
-    [RelayCommand(CanExecute = nameof(CanStep))]
+    /// <summary>The lap picked last becomes the previous (−1) or next (1) one of its session that isn't picked.</summary>
+    [RelayCommand]
     private void Step(int step)
     {
-        // Selected at once and loaded after: holding the key moves on from the lap asked for, not the one on screen.
-        if (Neighbour(step) is { } lap)
+        // Picked at once and loaded after: holding the key moves on from the lap asked for, not the one on screen.
+        if (_picked.Picks.Laps is [.., var last] && _sessions.TryGetValue(last.RecordingId, out var session))
         {
-            SelectedLap = LapOptions.First(o => o.Key == lap);
+            _picked.Picks = _picked.Picks.Step([.. session.Laps.Select(l => new LapKey(last.RecordingId, l.LapNumber))], step);
         }
     }
-
-    private bool CanStep(int step) => Neighbour(step) is not null;
-
-    private LapKey? Neighbour(int step) =>
-        SelectedLap?.Key is { } current ? LapStepping.Neighbour([.. LapOptions.Select(o => o.Key!.Value)], current, step) : null;
 
     [RelayCommand]
     private void SelectTab(int index)
@@ -202,151 +151,146 @@ public sealed partial class LapDetailViewModel : ObservableObject
         }
     }
 
-    /// <summary>Opens a lap from the Laps tab, compared with the best lap of its recording.</summary>
-    public async Task LoadAsync(RecordingInfo recording, LapRecord lap)
+    /// <summary>Lists the recordings another lap can come from.</summary>
+    public Task ListOthersAsync() => _open is { } open ? Others.ListAsync(open) : Task.CompletedTask;
+
+    /// <summary>Shows the picked laps, over the boxes of <paramref name="session"/>'s laps.</summary>
+    public async Task OpenAsync(RecordingInfo session)
     {
-        IsLoading = true;
-        _suppress = true;
-        try
+        if (_open?.Id != session.Id)
         {
-            if (_recording?.Id != recording.Id)
-            {
-                _cache.Clear();
-            }
-
-            _recording = recording;
-            _choice = new CompareChoice();
-            ChartSync.Reset();
-            var laps = await _runtime.Analysis.GetClassifiedLapsAsync(recording);
-            if (!laps.Any(l => l.LapNumber == lap.LapNumber))
-            {
-                laps = [.. laps, lap];
-            }
-
-            Fill(LapOptions, laps.Select(l => LapOption.For(recording, l)));
-            OnPropertyChanged(nameof(HasLapOptions));
-            OnPropertyChanged(nameof(ShowPickers));
-            SelectedLap = LapOptions.First(o => o.Lap!.LapNumber == lap.LapNumber);
-
-            var own = $"THIS SESSION · #{recording.Id}";
-            var recordings = await _runtime.Store.GetRecordingsAsync();
-            Fill(CompareRecordings, recordings
-                .Where(r => r.TrackId == recording.TrackId)
-                .Select(r => new RecordingOption(r, r.Id == recording.Id
-                    ? own
-                    : $"#{r.Id} · {SessionTypes.Name(r.SessionType)} · {r.StartTime.LocalDateTime:g}")));
-            if (CompareRecordings.All(r => r.Recording.Id != recording.Id))
-            {
-                CompareRecordings.Insert(0, new RecordingOption(recording, own));
-            }
-
-            SelectedCompareRecording = CompareRecordings.First(r => r.Recording.Id == recording.Id);
-            Fill(CompareLaps, [LapOption.None, .. LapOptions]);
-            SelectedCompareLap = BestLap ?? LapOption.None;
-        }
-        finally
-        {
-            _suppress = false;
+            _cache.Clear();
         }
 
-        await ReloadAsync();
-    }
-
-    /// <summary>What the lap is compared with until another is picked.</summary>
-    private LapOption? BestLap => LapOptions.FirstOrDefault(o => o.Lap!.IsBestLap);
-
-    partial void OnSelectedLapChanged(LapOption? value)
-    {
-        if (!_suppress)
-        {
-            _ = ReloadAsync();
-        }
-    }
-
-    partial void OnSelectedCompareLapChanged(LapOption? value)
-    {
-        if (!_suppress && value is not null)
-        {
-            _choice = value.Key is { } key ? new CompareChoice(key) : new CompareChoice(None: true);
-            _ = ReloadAsync();
-        }
-    }
-
-    partial void OnSelectedXAxisChanged(XAxisOption value)
-    {
+        _open = session;
+        _sessions.Clear();
         ChartSync.Reset();
-        if (Samples is { } samples)
-        {
-            BuildCharts(samples, ReferenceSamples);
-        }
-    }
-
-    partial void OnSelectedCompareRecordingChanged(RecordingOption? value)
-    {
-        if (!_suppress && value is not null)
-        {
-            _ = SwitchCompareRecordingAsync(value.Recording);
-        }
-    }
-
-    /// <summary>Lists the laps of another recording and preselects its best lap.</summary>
-    private async Task SwitchCompareRecordingAsync(RecordingInfo recording)
-    {
-        IReadOnlyList<LapOption> options;
-        if (recording.Id == _recording?.Id)
-        {
-            options = LapOptions.ToList();
-        }
-        else
-        {
-            var laps = await _runtime.Analysis.GetClassifiedLapsAsync(recording);
-            options = laps.Select(l => LapOption.For(recording, l)).ToList();
-        }
-
-        if (SelectedCompareRecording?.Recording.Id != recording.Id)
+        IsLoading = true;
+        var laps = await _runtime.Analysis.GetClassifiedLapsAsync(session);
+        if (_open != session)
         {
             return;
         }
 
-        _suppress = true;
-        try
-        {
-            Fill(CompareLaps, [LapOption.None, .. options]);
-            var best = options.FirstOrDefault(o => o.Lap!.IsBestLap) ?? options.Where(o => o.Lap!.HasTime).MinBy(o => o.Lap!.LapTimeMs);
-            SelectedCompareLap = best ?? LapOption.None;
-            _choice = LapStepping.Shown(best?.Key, BestLap?.Key);
-        }
-        finally
-        {
-            _suppress = false;
-        }
-
+        _sessions[session.Id] = (session, laps);
+        Strip.ShowLaps(session.Id, laps, RegularLaps(laps));
         await ReloadAsync();
+        Strip.RevealAll();
+
+        // The bars' scale: which laps the pace is worked out from takes longer to find out.
+        if (await _runtime.Analysis.AnalyzeAsync(session, laps) is { } analysis && _open == session)
+        {
+            Follow(session, _sessions[session.Id].Laps, analysis);
+        }
     }
 
+    /// <summary>The page is left: what is picked elsewhere isn't loaded until it is opened again.</summary>
+    public void Close()
+    {
+        _open = null;
+        _loadVersion++;
+        IsLoading = false;
+    }
+
+    /// <summary>The open session was read again: new laps get their boxes, laps that are gone leave the picks.</summary>
+    public void Follow(RecordingInfo session, IReadOnlyList<LapRecord> laps, SessionAnalysis? analysis)
+    {
+        if (_open?.Id != session.Id || !_sessions.TryGetValue(session.Id, out var before))
+        {
+            return;
+        }
+
+        _sessions[session.Id] = (session, laps);
+        Strip.ShowLaps(session.Id, laps, analysis is null ? RegularLaps(laps) : analysis.PaceLaps.Select(l => l.LapNumber).ToHashSet());
+        var numbers = laps.Select(l => l.LapNumber).ToHashSet();
+        var picks = _picked.Picks.Keep(l => l.RecordingId != session.Id || numbers.Contains(l.LapNumber));
+        if (picks.Laps.Count < _picked.Picks.Laps.Count)
+        {
+            _picked.Picks = picks;
+        }
+        else if (picks.Laps.Any(p => p.RecordingId == session.Id && Of(before.Laps, p) != Of(laps, p)))
+        {
+            _ = ReloadAsync(); // the lap being driven got its time
+        }
+
+        static LapRecord? Of(IReadOnlyList<LapRecord> laps, LapKey key) => laps.FirstOrDefault(l => l.LapNumber == key.LapNumber);
+    }
+
+    private static HashSet<int> RegularLaps(IReadOnlyList<LapRecord> laps) => [.. laps.Where(l => l.LapType == LapType.Regular).Select(l => l.LapNumber)];
+
+    private void OnPicksChanged()
+    {
+        Strip.ShowPicks();
+        if (_open is null)
+        {
+            return;
+        }
+
+        if (_picked.Picks.Laps.Count == 0)
+        {
+            Close();
+            BackRequested?.Invoke();
+            return;
+        }
+
+        _ = ReloadAsync();
+    }
+
+    /// <summary>Recordings were deleted: their laps leave the picks.</summary>
+    private async Task DropDeletedAsync()
+    {
+        foreach (var id in _picked.Picks.Laps.Select(l => l.RecordingId).Distinct().ToList())
+        {
+            if (await _runtime.Store.GetRecordingAsync(id) is null)
+            {
+                _sessions.Remove(id);
+                _picked.Picks = _picked.Picks.Keep(l => l.RecordingId != id);
+            }
+        }
+    }
+
+    /// <summary>Reads the picked laps that aren't known yet, then shows them all at once: no label ever stands beside another lap's values.</summary>
     private async Task ReloadAsync()
     {
-        if (_recording is not { } recording || SelectedLap?.Lap is not { } lap)
+        if (_open is not { } open)
         {
             return;
         }
 
-        var compared = LapStepping.Reference(SelectedLap.Key!.Value, _choice, BestLap?.Key);
-        var reference = compared is null ? null : CompareLaps.Concat(LapOptions).FirstOrDefault(o => o.Key == compared);
         var version = ++_loadVersion;
         IsLoading = true;
         try
         {
-            var samples = await GetSamplesAsync(new LapKey(recording.Id, lap.LapNumber));
-            var referenceSamples = reference?.Key is { } key ? await GetSamplesAsync(key) : null;
-            var corners = await GetCornersAsync(recording, samples);
-            if (version != _loadVersion)
+            var laps = new List<PickedLap>();
+            foreach (var key in _picked.Picks.Laps)
+            {
+                if (await GetSessionAsync(key.RecordingId) is { } session && session.Laps.FirstOrDefault(l => l.LapNumber == key.LapNumber) is { } lap)
+                {
+                    laps.Add(new PickedLap(key, LabelOf(key, open), session.Recording, lap, TyreAge(session.Laps, lap), await GetSamplesAsync(key)));
+                }
+
+                if (version != _loadVersion)
+                {
+                    return;
+                }
+            }
+
+            if (laps.Count < _picked.Picks.Laps.Count)
+            {
+                _picked.Picks = _picked.Picks.Keep(l => laps.Any(shown => shown.Key == l)); // comes back here with the rest
+                return;
+            }
+
+            if (laps.Count == 0)
             {
                 return;
             }
 
-            (_lap, _reference, _lapCorners) = (lap, reference, corners);
-            Show(recording, lap, reference, samples, referenceSamples);
+            var track = await GetTrackAsync(open, laps[0]);
+            if (version == _loadVersion)
+            {
+                Show(open, laps, track);
+            }
         }
         finally
         {
@@ -357,8 +301,29 @@ public sealed partial class LapDetailViewModel : ObservableObject
         }
     }
 
+    private static string LabelOf(LapKey lap, RecordingInfo open) => lap.RecordingId == open.Id ? $"L{lap.LapNumber}" : $"L{lap.LapNumber} #{lap.RecordingId}";
+
+    /// <summary>Laps the lap's tyres had done before it; null when the game didn't say which set it was.</summary>
+    private static int? TyreAge(IReadOnlyList<LapRecord> laps, LapRecord lap) =>
+        lap.StintIndex < 0 ? null : lap.LapNumber - laps.Where(l => l.StintIndex == lap.StintIndex).Min(l => l.LapNumber);
+
     /// <summary>Laps of a live recording keep growing, so only finished recordings are cached.</summary>
     private bool IsLive(long recordingId) => recordingId == _runtime.Recorder.ActiveRecordingId;
+
+    private async Task<(RecordingInfo Recording, IReadOnlyList<LapRecord> Laps)?> GetSessionAsync(long recordingId)
+    {
+        if (_sessions.TryGetValue(recordingId, out var known))
+        {
+            return known;
+        }
+
+        if (await _runtime.Store.GetRecordingAsync(recordingId) is not { } recording)
+        {
+            return null;
+        }
+
+        return _sessions[recordingId] = (recording, await _runtime.Analysis.GetClassifiedLapsAsync(recording));
+    }
 
     private async Task<IReadOnlyList<TelemetrySample>> GetSamplesAsync(LapKey lap)
     {
@@ -381,92 +346,73 @@ public sealed partial class LapDetailViewModel : ObservableObject
         return samples;
     }
 
-    /// <summary>The recording's corners, from its fastest valid lap recorded all the way round, so that stepping never renumbers them; without one, from <paramref name="lap"/>.</summary>
-    private async Task<IReadOnlyList<LapCorner>> GetCornersAsync(RecordingInfo recording, IReadOnlyList<TelemetrySample> lap)
+    /// <summary>
+    /// The open session's corners and sectors, from its fastest valid lap recorded all the way round, so that picking other
+    /// laps never moves or renumbers them; without one, from <paramref name="first"/>.
+    /// </summary>
+    private async Task<TraceMarks> GetTrackAsync(RecordingInfo open, PickedLap first)
     {
-        if (_corners.TryGetValue(recording.Id, out var known))
+        if (_marks.TryGetValue(open.Id, out var known))
         {
             return known;
         }
 
-        var fastestFirst = LapOptions.Where(o => o.Lap is { IsValid: true, HasTime: true } && o.Key!.Value.RecordingId == recording.Id)
-            .OrderBy(o => o.Lap!.LapTimeMs).Select(o => o.Key!.Value).ToList();
-        foreach (var key in fastestFirst)
+        foreach (var lap in _sessions[open.Id].Laps.Where(l => l is { IsValid: true, HasTime: true }).OrderBy(l => l.LapTimeMs).ToList())
         {
             // The lap the recording was started on has no corners before that place.
-            var samples = await GetSamplesAsync(key);
+            var samples = await GetSamplesAsync(new LapKey(open.Id, lap.LapNumber));
             if (!LapTrace.StartsByTheLine(samples))
             {
                 continue;
             }
 
-            var corners = LapCorners.Find(samples);
-            if (!IsLive(recording.Id))
+            var marks = new TraceMarks(LapCorners.Find(samples), new LapTrace(samples).Sectors(lap));
+            if (!IsLive(open.Id))
             {
-                _corners[recording.Id] = corners;
+                _marks[open.Id] = marks;
             }
 
-            return corners;
+            return marks;
         }
 
-        return LapCorners.Find(lap);
+        return new TraceMarks(LapCorners.Find(first.Samples), new LapTrace(first.Samples).Sectors(first.Lap));
     }
 
-    private string ReferenceLabel(LapOption reference) =>
-        reference.Recording!.Id == _recording?.Id ? $"L{reference.Lap!.LapNumber}" : $"L{reference.Lap!.LapNumber} #{reference.Recording.Id}";
-
-    private void Show(RecordingInfo recording, LapRecord lap, LapOption? reference, IReadOnlyList<TelemetrySample> samples, IReadOnlyList<TelemetrySample>? referenceSamples)
+    private void Show(RecordingInfo open, IReadOnlyList<PickedLap> laps, TraceMarks track)
     {
-        var referenceLap = reference?.Lap;
-        Context = $"{recording.TrackName} · {SessionTypes.Name(recording.SessionType)} · #{recording.Id}".ToUpperInvariant();
-        Help = Loc.F(HelpFormat, samples.Count);
-        LapTime = TimeFormat.Lap(lap.LapTimeMs);
-        Compound = lap.Compound;
-        TrackName = recording.TrackName.ToUpperInvariant();
-        HasReference = referenceSamples is { Count: > 0 };
-        ReferenceLegend = reference is null ? "" : ReferenceLabel(reference).ToUpperInvariant();
-
-        DeltaChip = referenceLap is { HasTime: true } && lap.HasTime ? DeltaTo(lap.LapTimeMs, referenceLap.LapTimeMs)
-            : lap.IsBestLap ? Chip.Filled("BEST", Palette.SessionBest)
-            : null;
-        Outline = _runtime.Tracks.ForTrackId(recording.TrackId);
-        Samples = samples;
-        ReferenceSamples = referenceSamples;
-        HasData = samples.Count > 0;
-        BuildCharts(samples, referenceSamples);
+        (_laps, _track) = (laps, track);
+        Context = $"{open.TrackName} · {SessionTypes.Name(open.SessionType)} · #{open.Id}".ToUpperInvariant();
+        Help = Loc.F(HelpFormat, laps[0].Samples.Count);
+        TrackName = open.TrackName.ToUpperInvariant();
+        Outline = _runtime.Tracks.ForTrackId(open.TrackId);
+        MapLaps = [.. laps.Select((lap, i) => new MapLap(lap.Samples, Palette.LapHex[i]))];
+        Strip.ShowCards(laps);
+        HasData = laps[0].Samples.Count > 0;
+        BuildCharts();
     }
 
-    private static Chip DeltaTo(uint ms, uint referenceMs) => (int)ms - (int)referenceMs is var delta && delta <= 0
-        ? Chip.Filled("▼ " + TimeFormat.Delta(delta).Replace('-', '−'), Palette.Faster)
-        : Chip.Outlined("▲ " + TimeFormat.Delta(delta), Palette.Slower);
-
-    private void BuildCharts(IReadOnlyList<TelemetrySample> samples, IReadOnlyList<TelemetrySample>? reference)
+    private void BuildCharts()
     {
-        if (_lap is not { } lap)
+        if (_laps.Count == 0)
         {
             return;
         }
 
-        var mode = SelectedXAxis.Mode;
+        // On the time axis a corner driven before the recording started has no place, nor on any axis one lap A didn't get to.
+        var samples = _laps[0].Samples;
         var trace = new LapTrace(samples);
+        var from = IsTimeAxis && samples.Count > 0 ? samples[0].LapDistance : double.MinValue;
+        var marks = new TraceMarks(
+            [.. _track.Corners.Where(c => c.End > from && c.Start < trace.Length)],
+            [.. _track.Sectors.Where(s => s.End > from && s.Start < trace.Length).Select(s => s with { End = Math.Min(s.End, trace.Length) })]);
+        double At(double metres) => IsTimeAxis ? trace.TimeAt(metres) : metres;
 
-        // On the time axis a corner driven before the recording started has no place.
-        var corners = mode == XAxisMode.LapTime && samples.Count > 0 ? [.. _lapCorners.Where(c => c.End > samples[0].LapDistance)] : _lapCorners;
-        var marks = new TraceMarks(corners, trace.Sectors(lap));
-        double At(double metres) => mode == XAxisMode.LapTime ? trace.TimeAt(metres) : metres;
-
-        var (left, right) = TraceCatalog.FullRange(samples, mode);
+        var (left, right) = TraceCatalog.FullRange(samples, Axis);
         ChartSync.SetFullRange(left, right);
-        BandCorners = [.. marks.Corners.Where(c => c.Start < trace.Length).Select(c => new BandCorner(At(c.Start), At(c.End), c.Number))];
-        BandSectors = [.. marks.Sectors.Select(s => SectorOf(s, At(s.Start), At(s.End), lap, _reference?.Lap))];
+        BandCorners = [.. marks.Corners.Select(c => new BandCorner(At(c.Start), At(c.End), c.Number))];
+        BandSectors = [.. marks.Sectors.Select(s => new BandSector(At(s.Start), At(s.End), $"S{s.Number}"))];
 
-        List<TraceLap> laps = [new($"L{lap.LapNumber}", Palette.LapHex[0], samples)];
-        if (_reference is not null && reference is { Count: > 0 })
-        {
-            laps.Add(new TraceLap(ReferenceLabel(_reference), Palette.LapHex[1], reference));
-        }
-
-        var rows = TraceCatalog.Build(laps, mode, marks);
+        var rows = TraceCatalog.Build([.. _laps.Select((lap, i) => new TraceLap(lap.Label, Palette.LapHex[i], lap.Samples))], Axis, marks);
         for (var i = 0; i < rows.Count; i++)
         {
             Tabs[i].Rows = rows[i].Rows;
@@ -475,29 +421,13 @@ public sealed partial class LapDetailViewModel : ObservableObject
         ReadValues();
     }
 
-    private static BandSector SectorOf(LapSector sector, double x0, double x1, LapRecord lap, LapRecord? reference)
-    {
-        static uint Time(LapRecord of, int number) => number switch { 1 => of.Sector1Ms, 2 => of.Sector2Ms, _ => of.Sector3Ms };
-        var ms = Time(lap, sector.Number);
-        return new BandSector(x0, x1, $"S{sector.Number}", TimeFormat.Sector(ms),
-            reference is not null && Time(reference, sector.Number) is > 0 and var other ? DeltaTo(ms, other) : Chip.Empty);
-    }
-
-    /// <summary>The value column at the cursor; only the tab on screen needs it.</summary>
+    /// <summary>The value column and the cards at the cursor; only the tab on screen needs its values.</summary>
     private void ReadValues()
     {
+        Strip.Read(Tabs[0].Rows, ChartSync.CursorX);
         foreach (var row in SelectedTab?.Rows ?? [])
         {
             row.ReadAt(ChartSync.CursorX);
-        }
-    }
-
-    private static void Fill<T>(ObservableCollection<T> target, IEnumerable<T> items)
-    {
-        target.Clear();
-        foreach (var item in items)
-        {
-            target.Add(item);
         }
     }
 }

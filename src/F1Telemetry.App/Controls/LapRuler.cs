@@ -7,8 +7,8 @@ using F1Telemetry.App.ViewModels;
 
 namespace F1Telemetry.App.Controls;
 
-/// <summary>A sector above the stretch of the x axis it covers, with its time and its delta to the compared lap.</summary>
-public sealed record BandSector(double X0, double X1, string Label, string Time, Chip Delta);
+/// <summary>A sector above the stretch of the x axis it covers.</summary>
+public sealed record BandSector(double X0, double X1, string Label);
 
 /// <summary>A numbered corner on the x axis.</summary>
 public sealed record BandCorner(double X0, double X1, int Number);
@@ -109,7 +109,7 @@ public sealed class LapBand : LapRuler
     public static readonly StyledProperty<IReadOnlyList<BandCorner>?> CornersProperty =
         AvaloniaProperty.Register<LapBand, IReadOnlyList<BandCorner>?>(nameof(Corners));
 
-    private const double SectorHeight = 24;
+    private const double SectorHeight = 18;
     private const double CornerHeight = 18;
 
     static LapBand()
@@ -158,26 +158,10 @@ public sealed class LapBand : LapRuler
     private static void DrawSector(DrawingContext context, BandSector sector, Rect box)
     {
         context.DrawRectangle(Palette.Raised, null, box);
-        List<FormattedText> parts = [Text(sector.Label, LabelFace, 13, Palette.TextMid), Text(sector.Time, DataFace, 13, Palette.TextHi)];
-        if (sector.Delta != Chip.Empty)
+        var label = Text(sector.Label, LabelFace, 12, Palette.TextMid);
+        if (label.WidthIncludingTrailingWhitespace <= box.Width - 8)
         {
-            // The chip's colour as text: a filled chip's own text colour is for its fill.
-            var colour = sector.Delta.Text.StartsWith('▼') ? Palette.Faster : Palette.Slower;
-            parts.Add(Text(sector.Delta.Text, DataFace, 13, colour));
-        }
-
-        const double Gap = 8;
-        double Width() => parts.Sum(p => p.WidthIncludingTrailingWhitespace) + Gap * (parts.Count - 1);
-        while (parts.Count > 0 && Width() > box.Width - 8)
-        {
-            parts.RemoveAt(parts.Count - 1); // the delta, then the time, then the label
-        }
-
-        var x = box.Center.X - Width() / 2;
-        foreach (var part in parts)
-        {
-            Draw(context, part, x, box.Center.Y);
-            x += part.WidthIncludingTrailingWhitespace + Gap;
+            Draw(context, label, box.Center.X - label.WidthIncludingTrailingWhitespace / 2, box.Center.Y);
         }
     }
 

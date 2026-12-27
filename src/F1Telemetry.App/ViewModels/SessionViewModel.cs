@@ -81,7 +81,7 @@ public sealed record StintViewModel(StintAnalysis Stint, IReadOnlyList<LapBar> B
 }
 
 /// <summary>Laps list, race-strategy post-mortem and position history for one recording (live or stored).</summary>
-public sealed partial class SessionViewModel(TelemetryRuntime runtime) : ObservableObject
+public sealed partial class SessionViewModel(TelemetryRuntime runtime, PickedLaps picked) : ObservableObject
 {
     private CancellationTokenSource? _loadCts;
 
@@ -118,8 +118,14 @@ public sealed partial class SessionViewModel(TelemetryRuntime runtime) : Observa
 
     public IReadOnlyList<LapRecord> ClassifiedLaps { get; private set; } = [];
 
-    /// <summary>Raised when the user picks a lap to open in the lap-detail view.</summary>
-    public event Action<RecordingInfo, LapRecord>? LapOpened;
+    /// <summary>How the open session was driven, worked out with <see cref="ClassifiedLaps"/>.</summary>
+    public SessionAnalysis? Analysis { get; private set; }
+
+    /// <summary>Raised to open the lap page with the picked laps.</summary>
+    public event Action<RecordingInfo>? LapsOpened;
+
+    /// <summary>Raised when the open session's laps were read, also again while it is recorded.</summary>
+    public event Action? LapsRead;
 
     partial void OnSelectedLapChanged(LapRowViewModel? value)
     {
@@ -134,7 +140,8 @@ public sealed partial class SessionViewModel(TelemetryRuntime runtime) : Observa
             return;
         }
 
-        LapOpened?.Invoke(recording, value.Lap);
+        picked.Picks = LapPicks.Of(new LapKey(recording.Id, value.Lap.LapNumber));
+        LapsOpened?.Invoke(recording);
     }
 
     partial void OnSelectedStintChanged(StintViewModel? value) => UpdateFuelCalculator();
@@ -214,13 +221,14 @@ public sealed partial class SessionViewModel(TelemetryRuntime runtime) : Observa
 
     private void Show(RecordingInfo recording, IReadOnlyList<LapRecord> laps, SessionAnalysis? analysis)
     {
-        ClassifiedLaps = laps;
+        (ClassifiedLaps, Analysis) = (laps, analysis);
         Header = recording.TrackName;
         HeaderPlate = SessionTypes.Name(recording.SessionType);
         HeaderDetail = SessionStatus.Laps(laps.Count(l => l.HasTime));
         Facts.Show(SessionFacts.Of(laps, analysis), recording.SessionType, recording.Id == runtime.Recorder.ActiveRecordingId);
         FillLaps(laps);
         FillStints(analysis);
+        LapsRead?.Invoke();
     }
 
     private static ChartModel Positions(double[] x, double[] positions, string label, bool isTime) =>

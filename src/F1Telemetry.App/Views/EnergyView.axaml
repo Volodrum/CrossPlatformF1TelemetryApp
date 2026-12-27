@@ -69,7 +69,7 @@
           <!-- Battery map: the session as driven -->
           <Border Classes="panel" Padding="0" ClipToBounds="True">
             <Panel>
-              <controls:TrackMapControl Outline="{Binding Outline}" ActiveLap="{Binding Samples}" ColorByInputs="True" Coloring="{Binding Layer}"
+              <controls:TrackMapControl Outline="{Binding Outline}" Laps="{Binding MapLaps}" ColorByInputs="True" Coloring="{Binding Layer}"
                                         BatteryAtModeChanges="True" />
               <StackPanel Margin="16,14" HorizontalAlignment="Left" VerticalAlignment="Top" Spacing="2" IsHitTestVisible="False">
                 <TextBlock Classes="h2" Text="{Binding TrackName}" FontSize="20" />

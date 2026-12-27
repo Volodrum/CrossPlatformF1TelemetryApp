@@ -1,0 +1,172 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:F1Telemetry.App.ViewModels"
+             xmlns:controls="using:F1Telemetry.App.Controls"
+             x:Class="F1Telemetry.App.Views.LapStrip"
+             x:DataType="vm:LapStripViewModel">
+  <UserControl.Resources>
+    <!-- A lap: its edge says it is picked, and lights up under the mouse. -->
+    <ControlTheme x:Key="LapButton" TargetType="Button">
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="Background" Value="{StaticResource PanelBrush}" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Panel>
+            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" ClipToBounds="True">
+              <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
+            </Border>
+            <Border Name="PART_Hover" BorderBrush="{StaticResource TextMidBrush}" BorderThickness="1" IsVisible="False" IsHitTestVisible="False" />
+          </Panel>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^:pointerover /template/ Border#PART_Hover"><Setter Property="IsVisible" Value="True" /></Style>
+      <Style Selector="^:disabled">
+        <Setter Property="Opacity" Value="0.55" />
+        <Setter Property="Cursor" Value="Arrow" />
+      </Style>
+    </ControlTheme>
+  </UserControl.Resources>
+  <UserControl.Styles>
+    <Style Selector="TextBlock.input">
+      <Setter Property="FontFamily" Value="{StaticResource DataFont}" />
+      <Setter Property="FontSize" Value="10" />
+      <Setter Property="Foreground" Value="{StaticResource TextLoBrush}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.number">
+      <Setter Property="FontFamily" Value="{StaticResource DataFont}" />
+      <Setter Property="FontSize" Value="20" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="LineHeight" Value="22" />
+      <Setter Property="Foreground" Value="{StaticResource TextHiBrush}" />
+    </Style>
+    <Style Selector="Border.letter">
+      <Setter Property="Width" Value="15" />
+      <Setter Property="Height" Value="15" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.letter > TextBlock">
+      <Setter Property="FontFamily" Value="{StaticResource DataFont}" />
+      <Setter Property="FontSize" Value="10" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="Foreground" Value="{StaticResource OnColorBrush}" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <!-- Room for the scroll bar, so that it doesn't lie over the laps' own bars. -->
+    <Style Selector="ItemsControl.scrolls"><Setter Property="Margin" Value="0,0,0,8" /></Style>
+  </UserControl.Styles>
+
+  <Grid ColumnDefinitions="Auto,*" Height="84">
+    <ItemsControl ItemsSource="{Binding Cards}">
+      <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="vm:LapCardViewModel">
+          <Button Name="Card" Theme="{StaticResource LapButton}" Height="84" MinHeight="0" Margin="0,0,8,0" BorderBrush="{StaticResource DividerBrush}" BorderThickness="1"
+                  Width="{Binding $parent[ItemsControl].((vm:LapStripViewModel)DataContext).CardWidth}"
+                  Command="{Binding $parent[ItemsControl].((vm:LapStripViewModel)DataContext).MakeReferenceCommand}" CommandParameter="{Binding}"
+                  ToolTip.Tip="{Binding Tip}" AutomationProperties.Name="{Binding Label}">
+            <DockPanel>
+              <Border DockPanel.Dock="Top" Height="3" Margin="-1,-1,-1,0" Background="{Binding Brush}" />
+              <Panel>
+                <!-- Wide: letter, lap, time and gap in one line; the inputs at the mouse, or the sectors, below. -->
+                <Grid RowDefinitions="24,*" Margin="7,2,0,4" IsVisible="{Binding !$parent[ItemsControl].((vm:LapStripViewModel)DataContext).IsNarrow}">
+                  <DockPanel>
+                    <Border Classes="letter" Background="{Binding Brush}"><TextBlock Text="{Binding Letter}" /></Border>
+                    <Button Name="TakeOff" DockPanel.Dock="Right" Theme="{StaticResource LapButton}" Background="Transparent" Width="18" MinWidth="0" Height="22" MinHeight="0"
+                            Command="{Binding $parent[ItemsControl].((vm:LapStripViewModel)DataContext).TakeOffCommand}" CommandParameter="{Binding}"
+                            IsVisible="{Binding $parent[ItemsControl].((vm:LapStripViewModel)DataContext).CanTakeOff}"
+                            ToolTip.Tip="Take this lap off" AutomationProperties.Name="Take this lap off">
+                      <PathIcon Width="8" Height="8" Foreground="{StaticResource TextMidBrush}" Data="M19,6.41 L17.59,5 L12,10.59 L6.41,5 L5,6.41 L10.59,12 L5,17.59 L6.41,19 L12,13.41 L17.59,19 L19,17.59 L13.41,12 Z" />
+                    </Button>
+                    <TextBlock Text="{Binding Label}" FontFamily="{StaticResource DisplayFont}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextHiBrush}" Margin="5,0,0,0" VerticalAlignment="Center" />
+                    <TextBlock Classes="mono" Text="{Binding Time}" FontSize="11" FontWeight="Bold" Foreground="{StaticResource TextHiBrush}" Margin="6,0,0,0" VerticalAlignment="Center" />
+                    <TextBlock Classes="mono" Text="{Binding Gap}" FontSize="11" FontWeight="Bold" Foreground="{Binding GapBrush}" Margin="6,0,0,0" VerticalAlignment="Center" />
+                  </DockPanel>
+                  <Grid Grid.Row="1" ColumnDefinitions="46,32,26,*" ColumnSpacing="4" Margin="0,2,8,0" IsVisible="{Binding IsReading}">
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Classes="number" Text="{Binding Speed}" />
+                      <TextBlock Classes="input" Text="km/h" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                      <TextBlock Classes="number" Text="{Binding Gear}" />
+                      <TextBlock Classes="input" Text="gear" />
+                    </StackPanel>
+                    <UniformGrid Grid.Column="2" Columns="1" Margin="0,2">
+                      <TextBlock Classes="input" Text="THR" />
+                      <TextBlock Classes="input" Text="BRK" />
+                      <TextBlock Classes="input" Text="STR" />
+                    </UniformGrid>
+                    <UniformGrid Grid.Column="3" Columns="1" Margin="0,2">
+                      <controls:ShareBar Height="7" Value="{Binding Throttle}" Fill="{StaticResource FasterBrush}" />
+                      <controls:ShareBar Height="7" Value="{Binding Brake}" Fill="{StaticResource DangerBrush}" />
+                      <controls:ShareBar Height="7" Value="{Binding Steering}" IsCentred="True" Fill="{StaticResource TextHiBrush}" />
+                    </UniformGrid>
+                  </Grid>
+                  <UniformGrid Grid.Row="1" Rows="1" Margin="0,2,8,0" IsVisible="{Binding !IsReading}">
+                    <StackPanel VerticalAlignment="Center"><TextBlock Classes="input" Text="S1" /><TextBlock Classes="mono" FontSize="13" FontWeight="Bold" Text="{Binding Sectors[0]}" /></StackPanel>
+                    <StackPanel VerticalAlignment="Center"><TextBlock Classes="input" Text="S2" /><TextBlock Classes="mono" FontSize="13" FontWeight="Bold" Text="{Binding Sectors[1]}" /></StackPanel>
+                    <StackPanel VerticalAlignment="Center"><TextBlock Classes="input" Text="S3" /><TextBlock Classes="mono" FontSize="13" FontWeight="Bold" Text="{Binding Sectors[2]}" /></StackPanel>
+                  </UniformGrid>
+                </Grid>
+                <!-- Narrow: the same without the bars and the sectors. -->
+                <Grid RowDefinitions="22,18,*" Margin="7,2,0,4" IsVisible="{Binding $parent[ItemsControl].((vm:LapStripViewModel)DataContext).IsNarrow}">
+                  <DockPanel>
+                    <Border Classes="letter" Background="{Binding Brush}"><TextBlock Text="{Binding Letter}" /></Border>
+                    <Button Name="TakeOffNarrow" DockPanel.Dock="Right" Theme="{StaticResource LapButton}" Background="Transparent" Width="18" MinWidth="0" Height="22" MinHeight="0"
+                            Command="{Binding $parent[ItemsControl].((vm:LapStripViewModel)DataContext).TakeOffCommand}" CommandParameter="{Binding}"
+                            IsVisible="{Binding $parent[ItemsControl].((vm:LapStripViewModel)DataContext).CanTakeOff}"
+                            ToolTip.Tip="Take this lap off" AutomationProperties.Name="Take this lap off">
+                      <PathIcon Width="8" Height="8" Foreground="{StaticResource TextMidBrush}" Data="M19,6.41 L17.59,5 L12,10.59 L6.41,5 L5,6.41 L10.59,12 L5,17.59 L6.41,19 L12,13.41 L17.59,19 L19,17.59 L13.41,12 Z" />
+                    </Button>
+                    <TextBlock Text="{Binding Label}" FontFamily="{StaticResource DisplayFont}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextHiBrush}" Margin="5,0,0,0" VerticalAlignment="Center" />
+                  </DockPanel>
+                  <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6">
+                    <TextBlock Classes="mono" Text="{Binding Time}" FontSize="11" FontWeight="Bold" Foreground="{StaticResource TextHiBrush}" VerticalAlignment="Center" />
+                    <TextBlock Classes="mono" Text="{Binding Gap}" FontSize="11" FontWeight="Bold" Foreground="{Binding GapBrush}" VerticalAlignment="Center" />
+                  </StackPanel>
+                  <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                    <TextBlock Classes="number" FontSize="16" Text="{Binding Speed}" />
+                    <TextBlock Classes="input" Text="km/h" Margin="0,3,6,0" />
+                    <TextBlock Classes="number" FontSize="16" Text="{Binding Gear}" />
+                    <TextBlock Classes="input" Text="gear" Margin="0,3,0,0" />
+                  </StackPanel>
+                </Grid>
+              </Panel>
+            </DockPanel>
+          </Button>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+
+    <ScrollViewer Name="BoxScroll" Grid.Column="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+      <ItemsControl Name="Laps" Classes.scrolls="{Binding Scrolls}" ItemsSource="{Binding Boxes}" Width="{Binding BoxesWidth}" HorizontalAlignment="Left">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <UniformGrid x:DataType="vm:LapStripViewModel" Columns="{Binding Columns}" ColumnSpacing="4" RowSpacing="4" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:LapBoxViewModel">
+            <Button Name="Box" Theme="{StaticResource LapButton}" Height="NaN" MinHeight="0" MinWidth="0" BorderBrush="{Binding Edge}" BorderThickness="1" IsEnabled="{Binding CanClick}"
+                    VerticalAlignment="Stretch" Command="{Binding $parent[ItemsControl].((vm:LapStripViewModel)DataContext).ToggleCommand}" CommandParameter="{Binding}"
+                    ToolTip.Tip="{Binding Tip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="{Binding Label}">
+              <DockPanel>
+                <controls:ShareBar DockPanel.Dock="Bottom" Height="3" Value="{Binding Share}" IsHatched="{Binding IsHatched}" Fill="{StaticResource TextLoBrush}" />
+                <Panel>
+                  <StackPanel Margin="5,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Label}" FontFamily="{StaticResource DisplayFont}" FontSize="12" LineHeight="16" FontWeight="SemiBold" Foreground="{StaticResource TextHiBrush}" />
+                    <TextBlock Classes="mono" Text="{Binding Time}" FontSize="10" LineHeight="14" FontWeight="Bold" Foreground="{Binding TimeBrush}" />
+                  </StackPanel>
+                  <Border Classes="letter" Background="{Binding Edge}" IsVisible="{Binding IsPicked}" HorizontalAlignment="Right" VerticalAlignment="Top"><TextBlock Text="{Binding Letter}" /></Border>
+                  <TextBlock Classes="mono" controls:Caps.On="True" Text="Best" FontSize="8.5" FontWeight="Bold" Foreground="{StaticResource SessionBestBrush}" IsVisible="{Binding ShowBest}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,3,4,0" />
+                </Panel>
+              </DockPanel>
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

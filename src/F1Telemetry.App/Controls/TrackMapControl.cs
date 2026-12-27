@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
+using F1Telemetry.App.ViewModels;
 using F1Telemetry.Core.Energy;
 using F1Telemetry.Core.Models;
 using F1Telemetry.Core.Tracks;
@@ -23,7 +24,7 @@ public enum MapColoring
 }
 
 /// <summary>
-/// Circuit map: track limits from the SRTT outline, a faint reference lap, and the active lap as a
+/// Circuit map: track limits from the SRTT outline, up to four laps in their colours, the first of them over the others as a
 /// trajectory or coloured by driver input (green full throttle, yellow partial, red braking, white coasting), by ERS
 /// deploy mode or by battery level (see <see cref="Coloring"/>).
 /// On the deploy-mode map, <see cref="BatteryAtModeChanges"/> labels each change of mode with the battery there.
@@ -40,11 +41,8 @@ public sealed class TrackMapControl : Control
     public static readonly StyledProperty<TrackOutline?> OutlineProperty =
         AvaloniaProperty.Register<TrackMapControl, TrackOutline?>(nameof(Outline));
 
-    public static readonly StyledProperty<IReadOnlyList<TelemetrySample>?> ActiveLapProperty =
-        AvaloniaProperty.Register<TrackMapControl, IReadOnlyList<TelemetrySample>?>(nameof(ActiveLap));
-
-    public static readonly StyledProperty<IReadOnlyList<TelemetrySample>?> ReferenceLapProperty =
-        AvaloniaProperty.Register<TrackMapControl, IReadOnlyList<TelemetrySample>?>(nameof(ReferenceLap));
+    public static readonly StyledProperty<IReadOnlyList<MapLap>?> LapsProperty =
+        AvaloniaProperty.Register<TrackMapControl, IReadOnlyList<MapLap>?>(nameof(Laps));
 
     public static readonly StyledProperty<bool> ColorByInputsProperty =
         AvaloniaProperty.Register<TrackMapControl, bool>(nameof(ColorByInputs), true);
@@ -56,7 +54,7 @@ public sealed class TrackMapControl : Control
         AvaloniaProperty.Register<TrackMapControl, bool>(nameof(BatteryAtModeChanges));
 
     // Race HUD styling: dark ground, tarmac at true width (at least 6 px) with 1 px limits, a thin input ribbon (green full throttle,
-    // amber partial, red braking, grey coasting), a thin solid grey reference lap and a small white car marker.
+    // amber partial, red braking, grey coasting), thin lines in the other laps' colours and a small white car marker.
     // Widths are screen pixels at every zoom level.
     private const double RibbonWidth = 2.5;
     private const double MarkerRadius = 4.5;
@@ -67,8 +65,7 @@ public sealed class TrackMapControl : Control
     // tarmac is wider than this and takes over.
     private static readonly IPen MinimumBandPen = new Pen(Tarmac, 6, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
     private static readonly IPen LimitPen = new Pen(new SolidColorBrush(Color.Parse("#4A5160")), 1);
-    private static readonly IPen ReferencePen = new Pen(new SolidColorBrush(Color.Parse(ViewModels.Palette.TextLoHex), 0.85), 1.5, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
-    private static readonly IPen TrajectoryPen = new Pen(new SolidColorBrush(Color.Parse(ViewModels.Palette.TextHiHex)), 2, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+    private const double LapWidth = 2;
     private static readonly IPen MarkerPen = new Pen(new SolidColorBrush(Color.Parse(ViewModels.Palette.Bg0Hex)), 1.5);
     private static readonly IPen MarkerHalo = new Pen(new SolidColorBrush(Color.Parse(ViewModels.Palette.TextHiHex), 0.35), 1.5);
     private static readonly IBrush MarkerFill = new SolidColorBrush(Color.Parse(ViewModels.Palette.TextHiHex));
@@ -100,14 +97,14 @@ public sealed class TrackMapControl : Control
 
     static TrackMapControl()
     {
-        AffectsRender<TrackMapControl>(OutlineProperty, ActiveLapProperty, ReferenceLapProperty, ColorByInputsProperty, ColoringProperty,
+        AffectsRender<TrackMapControl>(OutlineProperty, LapsProperty, ColorByInputsProperty, ColoringProperty,
             BatteryAtModeChangesProperty);
         ClipToBoundsProperty.OverrideDefaultValue<TrackMapControl>(true);
     }
 
     public TrackOutline? Outline { get => GetValue(OutlineProperty); set => SetValue(OutlineProperty, value); }
-    public IReadOnlyList<TelemetrySample>? ActiveLap { get => GetValue(ActiveLapProperty); set => SetValue(ActiveLapProperty, value); }
-    public IReadOnlyList<TelemetrySample>? ReferenceLap { get => GetValue(ReferenceLapProperty); set => SetValue(ReferenceLapProperty, value); }
+    /// <summary>The first is drawn over the others, and is the one <see cref="ColorByInputs"/> colours.</summary>
+    public IReadOnlyList<MapLap>? Laps { get => GetValue(LapsProperty); set => SetValue(LapsProperty, value); }
     public bool ColorByInputs { get => GetValue(ColorByInputsProperty); set => SetValue(ColorByInputsProperty, value); }
     public MapColoring Coloring { get => GetValue(ColoringProperty); set => SetValue(ColoringProperty, value); }
 
@@ -118,10 +115,10 @@ public sealed class TrackMapControl : Control
     {
         context.FillRectangle(Background, new Rect(Bounds.Size));
         var outline = Outline;
-        var active = ActiveLap?.Where(s => s.WorldPosX != 0 || s.WorldPosZ != 0).ToList() ?? [];
-        var reference = ReferenceLap?.Where(s => s.WorldPosX != 0 || s.WorldPosZ != 0).ToList() ?? [];
+        List<(List<TelemetrySample> Samples, string Color)> laps = [.. (Laps ?? []).Select(l => (l.Samples.Where(s => s.WorldPosX != 0 || s.WorldPosZ != 0).ToList(), l.Color))];
+        var active = laps.Count > 0 ? laps[0].Samples : [];
 
-        if (!TryGetBounds(outline, active, reference, out var minX, out var maxX, out var minZ, out var maxZ))
+        if (!TryGetBounds(outline, laps.FirstOrDefault(l => l.Samples.Count > 1).Samples ?? [], out var minX, out var maxX, out var minZ, out var maxZ))
         {
             return;
         }
@@ -160,9 +157,9 @@ public sealed class TrackMapControl : Control
             context.DrawGeometry(null, LimitPen, Polyline(outline.Right.Select(p => Map(p.X, p.Z)), closed: true));
         }
 
-        if (reference.Count > 1)
+        foreach (var (samples, color) in laps.Skip(1).Reverse().Where(l => l.Samples.Count > 1))
         {
-            context.DrawGeometry(null, ReferencePen, Polyline(reference.Select(s => Map(s.WorldPosX, s.WorldPosZ)), closed: false));
+            context.DrawGeometry(null, Pens(LapWidth, color)[0], Polyline(samples.Select(s => Map(s.WorldPosX, s.WorldPosZ)), closed: false));
         }
 
         if (active.Count > 1)
@@ -184,7 +181,7 @@ public sealed class TrackMapControl : Control
             }
             else
             {
-                context.DrawGeometry(null, TrajectoryPen, Polyline(active.Select(s => Map(s.WorldPosX, s.WorldPosZ)), closed: false));
+                context.DrawGeometry(null, Pens(LapWidth, laps[0].Color)[0], Polyline(active.Select(s => Map(s.WorldPosX, s.WorldPosZ)), closed: false));
             }
 
             var last = Map(active[^1].WorldPosX, active[^1].WorldPosZ);
@@ -328,7 +325,7 @@ public sealed class TrackMapControl : Control
         return geometry;
     }
 
-    private static bool TryGetBounds(TrackOutline? outline, List<TelemetrySample> active, List<TelemetrySample> reference,
+    private static bool TryGetBounds(TrackOutline? outline, List<TelemetrySample> lap,
         out double minX, out double maxX, out double minZ, out double maxZ)
     {
         if (outline is not null)
@@ -337,14 +334,13 @@ public sealed class TrackMapControl : Control
             return true;
         }
 
-        var all = active.Count > 0 ? active : reference;
-        if (all.Count < 2)
+        if (lap.Count < 2)
         {
             minX = maxX = minZ = maxZ = 0;
             return false;
         }
 
-        (minX, maxX, minZ, maxZ) = (all.Min(s => s.WorldPosX), all.Max(s => s.WorldPosX), all.Min(s => s.WorldPosZ), all.Max(s => s.WorldPosZ));
+        (minX, maxX, minZ, maxZ) = (lap.Min(s => s.WorldPosX), lap.Max(s => s.WorldPosX), lap.Min(s => s.WorldPosZ), lap.Max(s => s.WorldPosZ));
         return true;
     }
 
