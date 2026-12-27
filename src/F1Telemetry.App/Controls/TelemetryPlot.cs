@@ -70,6 +70,12 @@ public sealed class TelemetryPlot : ContentControl
     private readonly CursorLayer _cursor;
     private Point? _doublePress;
 
+    /// <summary>A compact chart scrolled out of its page's view.</summary>
+    private bool _isOutOfSight;
+
+    /// <summary>Its lap or the shared range changed while it was out of sight.</summary>
+    private bool _isOutOfDate;
+
     /// <summary>The whole x range of the data: a shared range is clamped to it.</summary>
     private (double Left, double Right) _full;
 
@@ -98,6 +104,8 @@ public sealed class TelemetryPlot : ContentControl
         ApplyStyle(_plot.Plot);
         _plot.Plot.HideLegend();
         _plot.UserInputProcessor.DoubleLeftClickBenchmark(false);
+
+        EffectiveViewportChanged += OnViewportChanged;
 
         // Tunnel so this runs before ScottPlot sees the wheel.
         AddHandler(PointerWheelChangedEvent, OnPreviewPointerWheel, RoutingStrategies.Tunnel);
@@ -203,6 +211,12 @@ public sealed class TelemetryPlot : ContentControl
             return;
         }
 
+        if (_isOutOfSight)
+        {
+            _isOutOfDate = true;
+            return;
+        }
+
         _view = _sync.XRange is { } range ? Clamp(range) : _full;
         lock (_plot.Plot.Sync)
         {
@@ -211,6 +225,17 @@ public sealed class TelemetryPlot : ContentControl
 
         _plot.Refresh();
         _cursor.InvalidateVisual();
+    }
+
+    /// <summary>A row scrolled out of sight isn't kept up to date, so a zoom costs only the rows that show; it catches up when it comes back.</summary>
+    private void OnViewportChanged(object? sender, Avalonia.Layout.EffectiveViewportChangedEventArgs e)
+    {
+        _isOutOfSight = Compact && Bounds.Height > 0 && !e.EffectiveViewport.Intersects(new Rect(Bounds.Size));
+        if (_isOutOfDate && !_isOutOfSight)
+        {
+            _isOutOfDate = false;
+            Rebuild(Model);
+        }
     }
 
     /// <summary>A shared range inside this chart's data; the whole range when they don't overlap.</summary>
@@ -347,6 +372,12 @@ public sealed class TelemetryPlot : ContentControl
 
     private void Rebuild(ChartModel? model)
     {
+        if (_isOutOfSight)
+        {
+            _isOutOfDate = true;
+            return;
+        }
+
         lock (_plot.Plot.Sync)
         {
             Build(model);
@@ -392,14 +423,22 @@ public sealed class TelemetryPlot : ContentControl
                 continue;
             }
 
+            var color = series.IsReference ? TextLo : Color.FromHex(series.Color);
+            var dashed = series.IsReference || series.Line == ChartLine.Dashed;
+            if (Compact && series.X.Length >= 3 && series is { MarkerSize: null, Line: not ChartLine.None })
+            {
+                plot.Add.Plottable(new ThinLine(series) { Color = color, Dashed = dashed });
+                continue;
+            }
+
             var scatter = plot.Add.Scatter(series.X, series.Y);
-            scatter.Color = series.IsReference ? TextLo : Color.FromHex(series.Color);
+            scatter.Color = color;
             // A line of one or two points would be invisible or easy to miss.
             scatter.MarkerSize = series.MarkerSize ?? (series.X.Length < 3 ? 7 : 0);
             scatter.MarkerShape = series.OpenMarkers ? MarkerShape.OpenCircle : MarkerShape.FilledCircle;
             scatter.MarkerLineWidth = 2;
             scatter.LineWidth = series.IsReference ? 2 : series.Line == ChartLine.None ? 0 : Compact ? 2 : series.LineWidth;
-            if (series.IsReference || series.Line == ChartLine.Dashed)
+            if (dashed)
             {
                 scatter.LinePattern = LinePattern.Dashed;
             }

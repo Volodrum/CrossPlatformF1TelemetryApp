@@ -2532,7 +2532,9 @@ void CheckLapPage(Window window)
     Point On(double share) => pointed.TranslatePoint(new Point(pointed.Bounds.Width * share, pointed.Bounds.Height / 2), window)!.Value;
     int Drawn() => plots.Sum(p => p.Plot.RenderManager.RenderCount);
     (double Left, double Right) InView(ScottPlot.Avalonia.AvaPlot plot) => plot.Plot.Axes.GetLimits() is var limits ? (limits.Left, limits.Right) : default;
-    bool Together() => plots.All(p => InView(p) == InView(pointed));
+    // A row scrolled out of sight takes the shared range only when it comes back.
+    List<ScottPlot.Avalonia.AvaPlot> OnScreen() => [.. plots.Where(p => p.TranslatePoint(default, rows) is { } at && at.Y + p.Bounds.Height > 0 && at.Y < rows.Viewport.Height)];
+    bool Together() => OnScreen().All(p => InView(p) == InView(pointed));
 
     // In the app a chart is drawn on the render thread, here on this one. Draw one elsewhere, just moved and under the pointer:
     // an exception there would stop the whole window from being drawn.
@@ -2598,9 +2600,26 @@ void CheckLapPage(Window window)
     Click(pointed);
     Expect(InView(pointed) == whole && page.ChartSync.XRange is null && Together(), "a double-click shows the whole lap");
 
+    var hidden = plots.Except(OnScreen()).ToList();
+    var hiddenDrawn = hidden.Select(p => p.Plot.RenderManager.RenderCount).ToList();
+    var hiddenViews = hidden.Select(InView).ToList();
     page.ChartSync.SetXRange(window, 500, 1500);
     page.ChartSync.SetCursor(window, 700);
     Capture(window, "03b-lap-zoom");
+    var speedRow = page.Tabs[0].Rows.ToList().FindIndex(r => r.Name == "Speed");
+    var speed = page.Tabs[0].Rows[speedRow].Chart.Series.First(s => !s.IsReference);
+    var line = plots[speedRow].Plot.GetPlottables().OfType<ThinLine>().LastOrDefault();
+    Expect(line is { Drawn: > 2 } && line.Drawn < speed.X.Length / 3, $"zoomed in, the speed line is drawn from the points that show ({line?.Drawn} of {speed.X.Length})");
+    var sample = speed.Y[F1Telemetry.Core.Analytics.LapTrace.NearestIndex(speed.X, 700)];
+    var speedShown = page.Tabs[0].Rows[speedRow].Values[0].Shown.Text;
+    Expect(speedShown.StartsWith(sample.ToString("0", System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal), $"the value at the cursor is the recorded one ({speedShown}, {sample})");
+    Expect(hidden.Count > 0 && hidden.Select(p => p.Plot.RenderManager.RenderCount).SequenceEqual(hiddenDrawn) && hidden.Select(InView).SequenceEqual(hiddenViews), $"{hidden.Count} rows out of sight aren't touched by a zoom");
+    rows.Offset = rows.Offset.WithY(10_000);
+    Pump(minMs: 100);
+    window.CaptureRenderedFrame();
+    Expect(OnScreen().Contains(hidden[^1]) && hidden.Intersect(OnScreen()).All(p => InView(p) == (500, 1500)), "scrolled to, they show the shared range");
+    rows.Offset = default;
+    Pump(minMs: 100);
 
     // Held →: three laps on at once, only the last one loads; the zoom stays.
     Press(Avalonia.Input.Key.Right, 3);
