@@ -734,6 +734,29 @@ void CheckSessionList(Window window)
     var lastYear = new RecordingItemViewModel(one.Entry with { Recording = one.Info with { StartTime = new DateTimeOffset(DateTime.Now.Year - 1, 12, 26, 20, 29, 0, TimeSpan.Zero) } });
     Check(lastYear.When == $"26 Dec {DateTime.Now.Year - 1}", $"one of another year has the year in place of the time ({lastYear.When})");
     Check(Texts(Item(live)).Contains(Loc.T("LIVE")) && !Texts(Item(live)).Contains(Loc.T("RECORDING")), "the session being recorded has its LIVE plate");
+
+    // A track by its shape, a race and a qualifying by the position, every session by its tyres.
+    TrackThumb Shape(object item) => Item(item).GetVisualDescendants().OfType<TrackThumb>().Single();
+    PumpUntil(() => list.Groups.All(g => g.Outline is not null), 10);
+    var name = Item(list.Groups[0]).GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == list.Groups[0].Title);
+    Check(list.Groups.All(g => Shape(g) is { IsEffectivelyVisible: true, Outline.Centerline.Count: > 10 }) && Shape(list.Groups[0]).TranslatePoint(default, window)!.Value.X < name.TranslatePoint(default, window)!.Value.X,
+        "a track's shape stands before its name");
+    var shape = spa.Outline;
+    spa.Outline = null;
+    Pump(minMs: 50);
+    Check(!Item(spa).GetVisualDescendants().OfType<TrackThumb>().Any(t => t.IsEffectivelyVisible), "a track without a map has none");
+    spa.Outline = shape;
+    vm.SelectedRecording = one;
+    PumpUntil(() => vm.Session.Recording?.Id == one.Info.Id && vm.Session.Laps.Count == 12, 20);
+    var finished = F1Telemetry.Core.Analytics.SessionFacts.Of(vm.Session.ClassifiedLaps, null).Position;
+    Check(finished > 0 && Texts(Item(one)).Contains($"P{finished}") && vm.Session.Facts.All.Any(f => f.Value == $"P{finished}"), $"a race has the position FINISHED shows ({one.PositionText})");
+    var strip = Item(one).GetVisualDescendants().OfType<TyreStrip>().Single();
+    var runs = one.Entry.Result.Tyres;
+    Check(strip.IsEffectivelyVisible && runs.Count == 2 && strip.Parts.Count == 2 && Math.Abs(strip.Parts[0].Width / strip.Parts[1].Width - (double)runs[0].Laps / runs[1].Laps) < 0.02 && Math.Abs(strip.Parts[1].Right - strip.Bounds.Width) < 0.5,
+        $"its tyres are a strip, as long as the laps on each ({string.Join(", ", strip.Parts.Select(p => $"{p.Width:0}"))} px for {one.TyresTip})");
+    Check(one.TyresTip == string.Join(" · ", runs.Select(r => $"{r.Compound} {r.Laps}")) && ToolTip.GetTip(strip.FindAncestorOfType<Border>()!) as string == one.TyresTip, "with their names in the tooltip");
+    var noRace = new RecordingItemViewModel(one.Entry with { Recording = one.Info with { SessionType = 1 } });
+    Check(noRace is { HasPosition: false, HasTyres: true }, "a practice has its tyres and no position");
     foreach (var (width, height) in new[] { (1440, 900), (1100, 700) })
     {
         (window.Width, window.Height) = (width, height);
@@ -794,6 +817,7 @@ void CheckSessionList(Window window)
     PumpUntil(() => vm.Session.IsHubOnly, 20);
     Check(vm.SelectedRecording == one && one.Entry.Status == F1Telemetry.Core.Hub.HubStatus.HubOnly && Texts(Item(one)).Contains(Loc.T("HUB ONLY")) && deleted.StartsWith("Deleted recording #1", StringComparison.Ordinal),
         $"a saved session stays open when its recording is deleted, as HUB ONLY ({deleted}, {vm.SelectedRecording?.Status.Text})");
+    Check(one is { HasPosition: true, HasTyres: true } && one.TyresTip == string.Join(" · ", runs.Select(r => $"{r.Compound} {r.Laps}")), "with the position and the tyres the hub kept");
     Check(shown.Count > 15 && Shown().SequenceEqual(shown), $"with the laps, stints and pit stops it had ({shown.Count} lines, not {string.Join(" / ", Shown().Except(shown))})");
     Check(vm.Session.PositionChart is { XIsTime: false, Series: [var positions] } && positions.X.SequenceEqual(vm.Session.ClassifiedLaps.Where(l => l.CarPosition is not null).Select(l => (double)l.LapNumber)), "its positions have one point a lap");
     Check(vm.Strip is { CanSave: false, HasHub: true } && vm.Strip.Status.Text == "HUB ONLY", "its strip says so and has nothing to save");

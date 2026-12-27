@@ -1,3 +1,4 @@
+using F1Telemetry.Core.Analytics;
 using F1Telemetry.Core.Recording;
 
 namespace F1Telemetry.Tests;
@@ -27,6 +28,9 @@ public sealed class LapSummaryTests : HubTestBase
             var timed = (await analysis.GetClassifiedLapsAsync(recording, Ct)).Where(l => l.HasTime).ToList();
             Assert.Equal(timed.Count, summaries[recording.Id].TimedLaps);
             Assert.Equal(timed.Where(l => l.IsValid).Min(l => l.LapTimeMs), summaries[recording.Id].BestLapMs);
+            var result = SessionResult.Of(await analysis.GetClassifiedLapsAsync(recording, Ct));
+            Assert.Equal(result, summaries[recording.Id].Result);
+            Assert.True(result.Position > 0 && result.Tyres.Count == 2);
         }
     }
 }

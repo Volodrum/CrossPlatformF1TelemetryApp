@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Threading.Channels;
 using DuckDB.NET.Data;
 using F1Telemetry.Core.Energy;
+using F1Telemetry.Core.Analytics;
 using F1Telemetry.Core.Models;
 using F1Telemetry.Core.Recording;
 using F1Telemetry.Protocol;
@@ -523,17 +524,28 @@ public sealed partial class DuckDbTelemetryStore(string databasePath, ILogger<Du
             },
             cancellationToken, ("id", recordingId));
 
-    // The same laps GetLapsAsync lists with a time: a lap with no samples left isn't one (undone by a flashback).
+    // The laps GetLapsAsync lists: one with no samples left isn't one (undone by a flashback).
     public async Task<IReadOnlyDictionary<long, LapSummary>> GetLapSummariesAsync(CancellationToken cancellationToken = default) =>
         (await QueryAsync("""
-            SELECT l.recording_id, count(*), min(CASE WHEN coalesce(l.is_valid, true) THEN l.lap_time_ms END)
-            FROM laps l
-            SEMI JOIN telemetry t ON t.recording_id = l.recording_id AND t.lap_number = l.lap_number
-            WHERE l.lap_number >= 1 AND l.lap_time_ms > 0
-            GROUP BY l.recording_id
+            SELECT t.recording_id, t.lap_number, l.lap_time_ms, l.is_valid, l.compound, l.stint_index, l.car_position
+            FROM (SELECT DISTINCT recording_id, lap_number FROM telemetry WHERE lap_number >= 1) t
+            LEFT JOIN laps l ON l.recording_id = t.recording_id AND l.lap_number = t.lap_number
+            ORDER BY t.recording_id, t.lap_number
             """,
-            r => (Id: r.GetInt64(0), Laps: new LapSummary((int)GetLong(r, 1), (uint)GetLong(r, 2))),
-            cancellationToken)).ToDictionary(r => r.Id, r => r.Laps);
+            r => (Id: r.GetInt64(0), Lap: new LapRecord
+            {
+                LapNumber = r.GetInt32(1),
+                LapTimeMs = (uint)GetLong(r, 2),
+                IsValid = r.IsDBNull(3) || r.GetBoolean(3),
+                Compound = r.IsDBNull(4) ? "Unknown" : r.GetString(4),
+                StintIndex = r.IsDBNull(5) ? -1 : r.GetInt32(5),
+                CarPosition = r.IsDBNull(6) ? null : r.GetInt32(6),
+            }),
+            cancellationToken)).GroupBy(r => r.Id, r => r.Lap).ToDictionary(g => g.Key, g =>
+        {
+            var timed = g.Where(l => l.HasTime).ToList();
+            return new LapSummary(timed.Count, timed.Where(l => l.IsValid).Select(l => l.LapTimeMs).DefaultIfEmpty().Min()) { Result = SessionResult.Of([.. g]) };
+        });
 
     public Task<IReadOnlyList<TelemetrySample>> GetLapSamplesAsync(long recordingId, int lapNumber, CancellationToken cancellationToken = default) =>
         QueryAsync($"SELECT {TelemetryColumns.SelectList} FROM telemetry WHERE recording_id = $id AND lap_number = $lap ORDER BY session_time",

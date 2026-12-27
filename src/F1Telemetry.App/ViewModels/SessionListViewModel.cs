@@ -3,10 +3,12 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using F1Telemetry.App.Services;
+using F1Telemetry.Core.Analytics;
 using F1Telemetry.Core.Formatting;
 using F1Telemetry.Core.Games;
 using F1Telemetry.Core.Hub;
 using F1Telemetry.Core.Models;
+using F1Telemetry.Core.Tracks;
 using F1Telemetry.Protocol;
 using F1Telemetry.Protocol.Lookups;
 
@@ -46,6 +48,18 @@ public sealed partial class RecordingItemViewModel(SessionEntry entry, bool hasD
     public string BestLap => HasDetails && Entry.BestLapMs > 0 ? TimeFormat.Lap(Entry.BestLapMs) : "";
 
     public bool HasBestLap => BestLap.Length > 0;
+
+    /// <summary>"P3" for a race and a qualifying.</summary>
+    public string PositionText => HasDetails && Entry.Position is { } position ? $"P{position}" : "";
+
+    public bool HasPosition => PositionText.Length > 0;
+
+    public IReadOnlyList<TyreRun> Tyres => HasDetails ? Entry.Result.Tyres : [];
+
+    public bool HasTyres => Tyres.Count > 0;
+
+    /// <summary>"Medium 12 · Hard 13": the strip's colours alone aren't enough to tell the tyres.</summary>
+    public string TyresTip => string.Join(" · ", Tyres.Select(t => $"{t.Compound} {t.Laps}"));
 
     /// <summary>The recording's number, its full date and its own description.</summary>
     public string Tip
@@ -103,6 +117,9 @@ public sealed partial class SessionGroupViewModel(SessionGroup group, Action cha
     public partial IReadOnlyList<RecordingItemViewModel> Rows { get; set; } = [];
 
     public int Count => Rows.Count;
+
+    /// <summary>The track's shape; null until it is read, and for a track without a map.</summary>
+    [ObservableProperty] public partial TrackOutline? Outline { get; set; }
 
     [ObservableProperty] public partial bool IsOpen { get; set; }
 
@@ -189,6 +206,15 @@ public sealed partial class SessionListViewModel(TelemetryRuntime runtime) : Obs
             }
 
             Read?.Invoke();
+            await ReadOutlinesAsync();
+        }
+    }
+
+    private async Task ReadOutlinesAsync()
+    {
+        foreach (var track in Groups.Where(g => g is { Outline: null, Key.TrackId: >= 0 }).ToList())
+        {
+            track.Outline = await Task.Run(() => runtime.Tracks.ForTrackId(track.Key.TrackId));
         }
     }
 

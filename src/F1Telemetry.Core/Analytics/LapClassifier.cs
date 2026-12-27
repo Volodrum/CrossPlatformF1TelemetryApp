@@ -80,7 +80,7 @@ public static class LapClassifier
             ? previous.StintIndex != current.StintIndex
             : previous.Compound != current.Compound;
 
-    private static List<LapRecord> BackfillCompounds(IReadOnlyList<LapRecord> laps)
+    internal static List<LapRecord> BackfillCompounds(IReadOnlyList<LapRecord> laps)
     {
         var result = laps.ToList();
         for (var i = 0; i < result.Count; i++)

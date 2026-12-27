@@ -1,5 +1,7 @@
+using F1Telemetry.Core.Analytics;
 using F1Telemetry.Core.Models;
 using F1Telemetry.Protocol;
+using F1Telemetry.Protocol.Lookups;
 
 namespace F1Telemetry.Core.Hub;
 
@@ -9,6 +11,11 @@ namespace F1Telemetry.Core.Hub;
 /// <param name="IsLive">Being recorded right now.</param>
 public sealed record SessionEntry(RecordingInfo? Recording, HubSession? Saved, int TimedLaps, uint BestLapMs, bool IsLive)
 {
+    public SessionResult Result { get; init; } = SessionResult.None;
+
+    /// <summary>Where it finished: a race or a qualifying, the others are about something else.</summary>
+    public int? Position => SessionTypes.IsRace(Info.SessionType) || SessionTypes.IsQualifying(Info.SessionType) ? Result.Position : null;
+
     public HubStatus Status => SessionStatus.Of(Recording is not null, Saved?.Laps, TimedLaps, IsLive);
 
     /// <summary>The recording, else the hub copy as one (with a negative id, see <see cref="HubSession.AsRecording"/>).</summary>
@@ -49,10 +56,10 @@ public static class SessionList
         {
             copies.Remove((recording.Id, recording.SessionUid), out var copy);
             var summary = laps.GetValueOrDefault(recording.Id);
-            entries.Add(new SessionEntry(recording, copy, summary?.TimedLaps ?? 0, summary?.BestLapMs ?? 0, recording.Id == live));
+            entries.Add(new SessionEntry(recording, copy, summary?.TimedLaps ?? 0, summary?.BestLapMs ?? 0, recording.Id == live) { Result = summary?.Result ?? SessionResult.None });
         }
 
-        entries.AddRange(copies.Values.Select(copy => new SessionEntry(null, copy, copy.Laps, copy.BestLapMs, false)));
+        entries.AddRange(copies.Values.Select(copy => new SessionEntry(null, copy, copy.Laps, copy.BestLapMs, false) { Result = SessionResult.Of(copy.Strategy.Laps) }));
         return [.. entries.OrderByDescending(e => e.Info.StartTime)];
     }
 }

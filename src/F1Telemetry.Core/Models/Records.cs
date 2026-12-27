@@ -97,7 +97,10 @@ public sealed record RecordingInfo(
 /// <summary>A recording's laps in short.</summary>
 /// <param name="TimedLaps">Laps driven and timed.</param>
 /// <param name="BestLapMs">The fastest valid one; 0 when there is none.</param>
-public sealed record LapSummary(int TimedLaps, uint BestLapMs);
+public sealed record LapSummary(int TimedLaps, uint BestLapMs)
+{
+    public Analytics.SessionResult Result { get; init; } = Analytics.SessionResult.None;
+}
 
 /// <summary>Weather (see <see cref="Protocol.Lookups.WeatherTypes"/>) and temperatures in °C.</summary>
 public readonly record struct SessionConditions(byte Weather, sbyte TrackTemperature, sbyte AirTemperature);

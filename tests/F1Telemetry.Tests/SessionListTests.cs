@@ -51,6 +51,8 @@ public sealed class SessionListTests : HubTestBase
         Assert.Equal((HubStatus.HubOnly, 6, before.BestLapMs), (after.Status, after.TimedLaps, after.BestLapMs));
         Assert.True(after.BestLapMs > 0 && after.Info.Id < 0);
         Assert.Equal(before.Key, after.Key);
+        Assert.Equal(before.Result, after.Result);
+        Assert.True(after.Position > 0 && after.Result.Tyres.Count == 2);
     }
 
     [Fact]

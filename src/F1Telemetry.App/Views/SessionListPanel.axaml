@@ -106,22 +106,30 @@
         <ListBox.DataTemplates>
           <DataTemplate x:DataType="vm:SessionGroupViewModel">
             <Button Classes="track" Classes.open="{Binding IsOpen}" Command="{Binding ToggleCommand}" AutomationProperties.Name="{Binding Title}">
-              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+              <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
                 <PathIcon Width="7" Height="11" Data="M0,0 L3,0 L10,7 L3,14 L0,14 L7,7 Z" />
-                <TextBlock Grid.Column="1" Classes="h2" FontSize="16" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
-                <TextBlock Grid.Column="2" Classes="mono" FontSize="13" Foreground="{StaticResource TextMidBrush}" Text="{Binding Count}" VerticalAlignment="Center" />
+                <controls:TrackThumb Grid.Column="1" Width="34" Height="22" Flat="True" Stroke="{StaticResource TextMidBrush}" Thickness="1.4" Outline="{Binding Outline}"
+                                     IsVisible="{Binding Outline, Converter={x:Static ObjectConverters.IsNotNull}}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="2" Classes="h2" FontSize="16" Text="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="3" Classes="mono" FontSize="13" Foreground="{StaticResource TextMidBrush}" Text="{Binding Count}" VerticalAlignment="Center" />
               </Grid>
             </Button>
           </DataTemplate>
           <DataTemplate x:DataType="vm:RecordingItemViewModel">
             <StackPanel Spacing="6" Background="Transparent" ToolTip.Tip="{Binding Tip}">
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                <TextBlock Classes="h2" Text="{Binding Type}" TextTrimming="CharacterEllipsis" />
+                <controls:TrimFirst Spacing="7">
+                  <TextBlock Classes="h2" Text="{Binding Type}" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Classes="h2" Text="{Binding PositionText}" Foreground="{StaticResource TextMidBrush}" IsVisible="{Binding HasPosition}" />
+                </controls:TrimFirst>
                 <Border Grid.Column="1" Classes="pill" Background="{StaticResource BrandBrush}" IsVisible="{Binding IsLive}" VerticalAlignment="Center">
                   <TextBlock Text="LIVE" FontFamily="{StaticResource DataFont}" FontSize="11" FontWeight="Bold" LetterSpacing="0.6" Foreground="White" />
                 </Border>
                 <ContentControl Grid.Column="1" Content="{Binding Status}" IsVisible="{Binding ShowsStatus}" ToolTip.Tip="{Binding StatusTip}" VerticalAlignment="Center" />
               </Grid>
+              <Border Background="Transparent" Padding="0,2" Margin="0,-2" ToolTip.Tip="{Binding TyresTip}" IsVisible="{Binding HasTyres}">
+                <controls:TyreStrip Height="4" Tyres="{Binding Tyres}" />
+              </Border>
               <StackPanel Classes="line" Orientation="Horizontal" Spacing="6">
                 <TextBlock Text="{Binding When}" />
                 <TextBlock Text="·" IsVisible="{Binding HasDetails}" />
