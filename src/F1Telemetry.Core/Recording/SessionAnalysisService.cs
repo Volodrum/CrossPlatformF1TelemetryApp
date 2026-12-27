@@ -125,13 +125,18 @@ public sealed class SessionAnalysisService(ITelemetryStore store, StrategyOption
         sessions.AddRange(saved.Where(h => !recordings.Any(h.IsOf)).Select(h => new TrackSession(null, h, Length(h, null))));
         return [.. sessions.OrderBy(s => s.StartTime)];
 
-        // A saved session counts for the length it was saved with. One saved before its race was known (practice saved
-        // before the race was run) takes its weekend's race once there is one.
+        // A saved session counts for the length it was saved with, a recording for the one picked for it. One saved before
+        // its race was known (practice saved before the race was run) takes its weekend's race once there is one.
         int Length(HubSession? copy, RecordingInfo? recording)
         {
             if (copy is not null && (RaceLengths.IsKnown(copy.RaceLength) || SessionTypes.IsRace(copy.SessionType)))
             {
-                return copy.RaceLength;
+                return copy.RaceLength == RaceLengths.Any ? RaceLengths.Unknown : copy.RaceLength;
+            }
+
+            if (copy?.RaceLength == RaceLengths.Any || recording is { PickedRaceLength: not RaceLengths.Unknown })
+            {
+                return copy?.RaceLength == RaceLengths.Any ? RaceLengths.Unknown : recording!.CountsForLength;
             }
 
             var info = copy?.AsRecording() is { } r ? r with { SessionLength = 0 } : recording!;
@@ -164,7 +169,7 @@ public sealed class SessionAnalysisService(ITelemetryStore store, StrategyOption
 
         var data = saved.Strategy;
         var analysis = data.Laps.Count == 0 ? null : StintAnalyzer.Analyze(data.Laps, data.Aggregates, data.LatestWear, saved.SessionType, options);
-        var race = analysis is null ? null : new RaceInput(saved.AsRecording(), data.Laps, data.Aggregates, analysis) { RaceLength = saved.RaceLength };
+        var race = analysis is null ? null : new RaceInput(saved.AsRecording(), data.Laps, data.Aggregates, analysis) { RaceLength = saved.AsRecording().SessionLength };
         _restored[saved.Id] = (saved.SavedAt, saved.RaceLength, saved.SessionType, race);
         return race;
     }

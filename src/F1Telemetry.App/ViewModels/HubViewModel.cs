@@ -49,6 +49,7 @@ public sealed partial class HubSessionRowViewModel : ObservableObject
         Session = session;
         LapsNow = lapsNow;
         IsLive = isLive;
+        HubStatus = SessionStatus.Of(session.HasRecording, session.Saved?.Laps, lapsNow, isLive);
         _lengthChanged = lengthChanged;
         _typeChanged = typeChanged;
         Length = LengthOptions.FirstOrDefault(o => o.Length == session.RaceLength) ?? LengthOptions[0];
@@ -114,8 +115,11 @@ public sealed partial class HubSessionRowViewModel : ObservableObject
 
     public int RaceLength => Length?.Length ?? 0;
 
+    /// <summary>What the hub has of it, the chip at its end.</summary>
+    public HubStatus HubStatus { get; }
+
     /// <summary>Saved, but the recording has laps since (it was saved while being recorded).</summary>
-    public bool Changed => Session is { Saved: { } saved, HasRecording: true } && LapsNow != saved.Laps;
+    public bool Changed => HubStatus == HubStatus.Changed;
 
     public bool CanSave => Session.HasRecording;
 
@@ -137,20 +141,20 @@ public sealed partial class HubSessionRowViewModel : ObservableObject
         }
     }
 
-    public Chip Status => Session switch
+    public Chip Status => HubStatus switch
     {
-        { IsSaved: true, HasRecording: false } => Chip.Outlined("HUB ONLY", Palette.Faster),
-        { IsSaved: true } when Changed => Chip.Outlined("CHANGED", Palette.Slower),
-        { IsSaved: true } => Chip.Filled("SAVED", Palette.Faster),
-        _ when IsLive => Chip.Outlined("RECORDING", Palette.Info),
+        HubStatus.HubOnly => Chip.Outlined("HUB ONLY", Palette.Faster),
+        HubStatus.Changed => Chip.Outlined("CHANGED", Palette.Slower),
+        HubStatus.Saved => Chip.Filled("SAVED", Palette.Faster),
+        HubStatus.Recording => Chip.Outlined("RECORDING", Palette.Info),
         _ => Chip.Outlined("NOT SAVED", Palette.Slower),
     };
 
-    public string StatusTip => Session switch
+    public string StatusTip => HubStatus switch
     {
-        { IsSaved: true, HasRecording: false } => "Kept in the hub only: the recording was deleted, and the plans use what was saved.",
-        { IsSaved: true } when Changed => "The recording has laps the hub copy doesn't. Save it again to update the hub.",
-        { IsSaved: true } => "In the hub: the plans use the saved copy. The recording can be deleted without losing anything the plans use.",
+        HubStatus.HubOnly => "Kept in the hub only: the recording was deleted, and the plans use what was saved.",
+        HubStatus.Changed => "The recording has laps the hub copy doesn't. Save it again to update the hub.",
+        HubStatus.Saved => "In the hub: the plans use the saved copy. The recording can be deleted without losing anything the plans use.",
         _ => "Not in the hub: the plans use the recording while it exists. Save it to keep what it taught after deleting it.",
     };
 }
@@ -271,9 +275,6 @@ public sealed partial class HubViewModel : ObservableObject
 
     /// <summary>The track's ERS plan from the hub and its unsaved recordings.</summary>
     public EnergyPlanViewModel EnergyPlan { get; }
-
-    /// <summary>Recordings were deleted here: the sidebar's list needs reading again.</summary>
-    public event Action? RecordingsDeleted;
 
     [ObservableProperty] public partial HubPage Page { get; set; } = HubPage.Sessions;
 
@@ -664,7 +665,7 @@ public sealed partial class HubViewModel : ObservableObject
             var laps = session.Recording is { } recording
                 ? (await _runtime.Analysis.GetClassifiedLapsAsync(recording)).Count(l => l.HasTime)
                 : session.Saved!.Laps;
-            var row = new HubSessionRowViewModel(session, laps, session.Recording?.Id == _runtime.Recorder.ActiveRecordingId && session.Recording?.EndTime is null,
+            var row = new HubSessionRowViewModel(session, laps, session.Recording is { } r && r.Id == _runtime.Recorder.ActiveRecordingId,
                 OnRowLengthChanged, OnRowTypeChanged) { IsChecked = ticked.Contains(Key(session)) };
             row.PropertyChanged += (_, e) =>
             {
@@ -718,27 +719,18 @@ public sealed partial class HubViewModel : ObservableObject
         DeleteRecordingsCommand.NotifyCanExecuteChanged();
     }
 
-    /// <summary>A saved session's race length is changed in the hub at once; an unsaved one's is used when it is saved.</summary>
+    /// <summary>A picked race length is kept with the session, saved or not, and the plans count it at once.</summary>
     private async void OnRowLengthChanged(HubSessionRowViewModel row)
     {
-        if (row.Session.Saved is not { } saved)
-        {
-            return;
-        }
-
         try
         {
-            _saving = true;
-            await _runtime.Hub.SetRaceLengthAsync(saved, row.RaceLength);
+            await _runtime.Hub.SetRaceLengthAsync(row.Session, row.RaceLength);
             Status = $"{row.Title} now counts for {RaceLengths.Name(row.RaceLength).ToLowerInvariant()} races.";
         }
         catch (Exception ex)
         {
+            _log.LogError(ex, "Changing the race length failed");
             Status = $"Could not change the race length: {ex.Message}";
-        }
-        finally
-        {
-            _saving = false;
         }
     }
 
@@ -1137,7 +1129,6 @@ public sealed partial class HubViewModel : ObservableObject
                 deleted++;
             }
 
-            RecordingsDeleted?.Invoke();
             await LoadAsync();
             var mb = (bytes / 1_000_000.0).ToString("0", CultureInfo.InvariantCulture);
             Status = $"Deleted {Count(deleted, "recording")}{(bytes > 0 ? $" and {mb} MB of raw captures" : "")}. The hub keeps what the plans use."
@@ -1147,7 +1138,6 @@ public sealed partial class HubViewModel : ObservableObject
         {
             _log.LogError(ex, "Deleting saved recordings failed");
             Status = $"Could not delete every recording: {ex.Message}";
-            RecordingsDeleted?.Invoke();
         }
         finally
         {

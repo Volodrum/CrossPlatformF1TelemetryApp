@@ -52,6 +52,13 @@ public sealed partial class DuckDbTelemetryStore
             return null;
         }, cancellationToken);
 
+    public Task SetPickedRaceLengthAsync(long recordingId, int raceLength, CancellationToken cancellationToken = default) =>
+        RunHubAsync(() =>
+        {
+            NonQuery("UPDATE recordings SET picked_race_length = $length WHERE id = $id", ("id", recordingId), ("length", raceLength));
+            return null;
+        }, cancellationToken);
+
     public Task SetHubSessionTypeAsync(long hubId, int sessionType, CancellationToken cancellationToken = default) =>
         RunHubAsync(() =>
         {

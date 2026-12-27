@@ -479,13 +479,15 @@ public sealed partial class DuckDbTelemetryStore(string databasePath, ILogger<Du
 
     public Task<IReadOnlyList<RecordingInfo>> GetRecordingsAsync(CancellationToken cancellationToken = default) =>
         QueryAsync("""
-            SELECT id, session_uid, description, track_id, track_name, session_type, game_format, start_time, end_time, session_length, weekend_id
+            SELECT id, session_uid, description, track_id, track_name, session_type, game_format, start_time, end_time, session_length, weekend_id,
+                   picked_race_length
             FROM recordings ORDER BY start_time DESC
             """, ReadRecording, cancellationToken);
 
     public async Task<RecordingInfo?> GetRecordingAsync(long recordingId, CancellationToken cancellationToken = default) =>
         (await QueryAsync("""
-            SELECT id, session_uid, description, track_id, track_name, session_type, game_format, start_time, end_time, session_length, weekend_id
+            SELECT id, session_uid, description, track_id, track_name, session_type, game_format, start_time, end_time, session_length, weekend_id,
+                   picked_race_length
             FROM recordings WHERE id = $id
             """, ReadRecording, cancellationToken, ("id", recordingId))).FirstOrDefault();
 
@@ -520,6 +522,18 @@ public sealed partial class DuckDbTelemetryStore(string databasePath, ILogger<Du
                 Neutralisation = !r.IsDBNull(17) && Enum.TryParse<Neutralisation>(r.GetString(17), out var neutralisation) ? neutralisation : Neutralisation.None,
             },
             cancellationToken, ("id", recordingId));
+
+    // The same laps GetLapsAsync lists with a time: a lap with no samples left isn't one (undone by a flashback).
+    public async Task<IReadOnlyDictionary<long, LapSummary>> GetLapSummariesAsync(CancellationToken cancellationToken = default) =>
+        (await QueryAsync("""
+            SELECT l.recording_id, count(*), min(CASE WHEN coalesce(l.is_valid, true) THEN l.lap_time_ms END)
+            FROM laps l
+            SEMI JOIN telemetry t ON t.recording_id = l.recording_id AND t.lap_number = l.lap_number
+            WHERE l.lap_number >= 1 AND l.lap_time_ms > 0
+            GROUP BY l.recording_id
+            """,
+            r => (Id: r.GetInt64(0), Laps: new LapSummary((int)GetLong(r, 1), (uint)GetLong(r, 2))),
+            cancellationToken)).ToDictionary(r => r.Id, r => r.Laps);
 
     public Task<IReadOnlyList<TelemetrySample>> GetLapSamplesAsync(long recordingId, int lapNumber, CancellationToken cancellationToken = default) =>
         QueryAsync($"SELECT {TelemetryColumns.SelectList} FROM telemetry WHERE recording_id = $id AND lap_number = $lap ORDER BY session_time",
@@ -646,6 +660,7 @@ public sealed partial class DuckDbTelemetryStore(string databasePath, ILogger<Du
     {
         SessionLength = r.IsDBNull(9) ? 0 : r.GetInt32(9),
         WeekendId = r.FieldCount > 10 ? GetLong(r, 10) : 0,
+        PickedRaceLength = r.FieldCount > 11 ? (int)GetLong(r, 11) : 0,
     };
 
     private static long GetLong(DbDataReader r, int i) => r.IsDBNull(i) ? 0 : r.GetInt64(i);

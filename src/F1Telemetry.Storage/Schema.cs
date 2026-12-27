@@ -165,6 +165,11 @@ internal static class Schema
             )
             """,
         ],
+
+        // v11: the race length picked by hand for a recording not saved to the hub (-1: any length)
+        [
+            "ALTER TABLE recordings ADD COLUMN IF NOT EXISTS picked_race_length INTEGER",
+        ],
     ];
 
     public static int LatestVersion => Migrations.Length;

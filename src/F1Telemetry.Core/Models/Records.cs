@@ -79,9 +79,25 @@ public sealed record RecordingInfo(
     /// <summary>The game's session length setting (see <see cref="Protocol.Lookups.RaceLengths"/>); 0 when not recorded.</summary>
     public int SessionLength { get; init; }
 
+    /// <summary>The race length picked for it by hand: 0 when none was, <see cref="Protocol.Lookups.RaceLengths.Any"/> for any length.</summary>
+    public int PickedRaceLength { get; init; }
+
+    /// <summary>The race length a race counts for: the one picked, else the game's; 0 for any length or when not known.</summary>
+    public int CountsForLength => PickedRaceLength switch
+    {
+        Protocol.Lookups.RaceLengths.Unknown => SessionLength,
+        Protocol.Lookups.RaceLengths.Any => Protocol.Lookups.RaceLengths.Unknown,
+        var picked => picked,
+    };
+
     /// <summary>The game's weekend link identifier (session packet <c>m_weekendLinkIdentifier</c>, kept across saves); 0 when not recorded.</summary>
     public long WeekendId { get; init; }
 }
+
+/// <summary>A recording's laps in short.</summary>
+/// <param name="TimedLaps">Laps driven and timed.</param>
+/// <param name="BestLapMs">The fastest valid one; 0 when there is none.</param>
+public sealed record LapSummary(int TimedLaps, uint BestLapMs);
 
 /// <summary>Weather (see <see cref="Protocol.Lookups.WeatherTypes"/>) and temperatures in °C.</summary>
 public readonly record struct SessionConditions(byte Weather, sbyte TrackTemperature, sbyte AirTemperature);

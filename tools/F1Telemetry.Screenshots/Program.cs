@@ -24,11 +24,17 @@ using Microsoft.Extensions.DependencyInjection;
 // --overlays: only the HUD overlay boards (no seeding, a few seconds).
 // --lap: only the lap page (03…), with its checks.
 // --hub: only the hub's pages (14, 24–35), with their checks; --hub-pages and --hub-tune run half of it each.
+// --hub-looks, --hub-figures, --hub-tracks and --hub-speed: --hub-pages in four parts, how the pages look at both window
+// sizes, what their figures do, going from track to track, and how long opening a track takes.
 // --session: only the session's pages (01–23), with their checks. The parts can run at the same time.
 // --hub-empty: only the hub without any recording (31), its library filled from a file.
 var overlaysOnly = args.Contains("--overlays");
 var lapOnly = args.Contains("--lap");
-var hubPages = args.Contains("--hub-pages");
+var hubLooks = args.Contains("--hub-looks");
+var hubFigures = args.Contains("--hub-figures");
+var hubTracks = args.Contains("--hub-tracks");
+var hubSpeed = args.Contains("--hub-speed");
+var hubPages = args.Contains("--hub-pages") || hubLooks || hubFigures || hubTracks || hubSpeed;
 var hubTune = args.Contains("--hub-tune");
 var hubOnly = args.Contains("--hub") || hubPages || hubTune;
 var sessionOnly = args.Contains("--session");
@@ -55,6 +61,17 @@ void Pump(Task? task = null, int minMs = 0)
 
     task?.GetAwaiter().GetResult();
     Dispatcher.UIThread.RunJobs();
+}
+
+// Waits for something worked out in the background, however busy the machine is.
+void PumpUntil(Func<bool> done, int seconds = 60)
+{
+    for (var end = DateTime.UtcNow.AddSeconds(seconds); !done() && DateTime.UtcNow < end;)
+    {
+        Pump(minMs: 50);
+    }
+
+    Pump(minMs: 200);
 }
 
 void Capture(Window window, string name)
@@ -466,6 +483,7 @@ if (!hubOnly)
     // Not recording: the toolbar's quiet START button (solid red is kept for a recording in progress).
     runtime.Recorder.Stop();
     Pump(runtime.Store.FlushAsync(), 600);
+    Check(vm.StatusMessage == "Recording #3 finished · 5 laps · not saved to the hub" || !sessionOnly, $"what a finished recording has is said ({vm.StatusMessage})");
     Capture(window, "01-idle");
 }
 
@@ -584,6 +602,51 @@ Capture(window, "15-energy-plan");
 vm.Energy.Page = EnergyPage.Guide;
 Capture(window, "30-energy-guide");
 vm.Energy.Page = EnergyPage.Session;
+CheckSessionFollows();
+}
+
+// What is saved, relabelled or left by a crash elsewhere shows in the sessions at once, and an open lap stays open.
+void CheckSessionFollows()
+{
+    F1Telemetry.Core.Hub.TrackSession Of(long id)
+    {
+        var read = runtime.Hub.SessionsAsync(GameFormat.F1_26, 11);
+        Pump(read);
+        return read.Result.Single(s => s.Recording?.Id == id);
+    }
+
+    var race = vm.Recordings.First(r => r.Description == "One stop");
+    vm.SelectedRecording = race;
+    vm.SelectedTab = MainTab.Laps;
+    Pump(vm.Session.RefreshAsync(), 200);
+    vm.Session.SelectedLap = vm.Session.Laps.First(l => l.Lap.LapNumber == 2);
+    Pump(minMs: 1000);
+    Check(vm.IsLapOpen, "a lap is open");
+    Pump(runtime.Hub.SaveAsync([Of(race.Info.Id)]), 800);
+    Check(vm.IsLapOpen && vm.SelectedRecording == race, "saving its session in the hub leaves the lap open");
+    Pump(runtime.Hub.SetSessionTypeAsync(Of(race.Info.Id), 5), 1500);
+    Check(vm.IsLapOpen && vm.SelectedRecording == race, "so does another session type");
+    Check(race.Title == "Monza · Qualifying 1" && vm.Session.HeaderPlate == "Qualifying 1", $"the type picked in the hub is on the session's row and title ({race.Title}, {vm.Session.HeaderPlate})");
+    Pump(runtime.Hub.SetSessionTypeAsync(Of(race.Info.Id), 15), 800);
+    Pump(runtime.Hub.RemoveAsync([Of(race.Info.Id).Saved!]), 800);
+
+    // Cut off by a crash: no end time for ever.
+    var crashed = runtime.Store.BeginRecording(new NewRecording("crash", "Crashed", 11, "Monza", 1, GameFormat.F1_26));
+    Pump(runtime.Store.FlushAsync());
+    Pump(vm.RefreshRecordingsCommand.ExecuteAsync(null), 300);
+    var live = vm.Recordings.Where(r => r.IsLive).Select(r => r.Description).ToList();
+    Check(vm.Recordings.Any(r => r.Info.Id == crashed && r.Info.EndTime is null) && live is ["Screenshot seed"], $"only the recording running now is LIVE ({string.Join(", ", live)})");
+    vm.DeleteRecordingCommand.Execute(vm.Recordings.First(r => r.Info.Id == crashed));
+    Pump(vm.ConfirmDeleteCommand.ExecuteAsync(null), 500);
+    Check(vm.Recordings.All(r => r.Info.Id != crashed) && vm.SelectedRecording == race && vm.IsLapOpen, "it can be deleted, and the open lap stays open");
+
+    // Stopped on lap 6: five laps have a time, in the title as in the hub, and the lap list shows all six.
+    vm.SelectedRecording = vm.Recordings.First(r => r.Description == "Screenshot seed");
+    Pump(vm.Session.RefreshAsync(), 300);
+    Pump(vm.Hub.LoadAsync(), 300);
+    var detail = vm.Hub.Sessions.First(s => s.Session.Recording?.Id == vm.SelectedRecording!.Info.Id).Detail;
+    Check(vm.Session.HeaderDetail == "5 laps" && vm.Session.Laps.Count == 6 && detail.StartsWith("5 laps", StringComparison.Ordinal),
+        $"laps are counted the same everywhere ({vm.Session.HeaderDetail}, {vm.Session.Laps.Count} rows, {detail})");
 }
 
 void CaptureHub(Window window)
@@ -618,15 +681,17 @@ strategyPage.GetVisualDescendants().OfType<FuelSourcesPanel>().First().IsOpen = 
 strategyPage.FindAncestorOfType<ScrollViewer>()!.Offset = default;
 vm.Hub.Plans.SelectPlanCommand.Execute(vm.Hub.Plans.Plans[0]);
 vm.Hub.Page = HubPage.Energy;
-Pump(minMs: 4000); // the plan is computed in the background
+DeployMap? ShownMap() => window.GetVisualDescendants().OfType<DeployMap>().FirstOrDefault(m => m.IsEffectivelyVisible);
+PumpUntil(() => ShownMap()?.Stretches?.Any(s => s.Stretch.Zone is not null) == true); // the plan is computed in the background
 Capture(window, "28-hub-energy");
-var deployMap = window.GetVisualDescendants().OfType<DeployMap>().First(m => m.IsEffectivelyVisible);
+var deployMap = ShownMap()!;
 deployMap.Show(deployMap.Stretches!.First(s => s.Stretch.Zone is not null));
 Capture(window, "28b-hub-energy-zone"); // a zone's details over the map
 deployMap.Show(null);
 // The hub's data guide: both guides of the track, one score, and what is left to drive by session.
 vm.Hub.Page = HubPage.Guide;
-Pump(minMs: 4000);
+Pump(minMs: 300);
+PumpUntil(() => !vm.Hub.IsFilling && vm.Hub.Facts.All.All(f => f.Value != "…"));
 Capture(window, "28c-hub-data-guide");
 
 // Setups: the three Monza setups the races ran (a new front wing at each stop), the newest compared with the one before.
@@ -856,7 +921,8 @@ void CheckHub(Window window)
     var view = window.GetVisualDescendants().OfType<HubView>().First();
     List<Button> Tabs() => [.. view.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("tab") && b.IsEffectivelyVisible)];
     List<Button> Rows() => [.. view.GetVisualDescendants().OfType<Button>().Where(b => ReferenceEquals(b.Command, hub.OpenTrackCommand))];
-    foreach (var (width, height) in new[] { (1440, 900), (1100, 700) })
+    (int, int)[] sizes = hubFigures || hubTracks || hubSpeed ? [] : [(1440, 900), (1100, 700)];
+    foreach (var (width, height) in sizes)
     {
         (window.Width, window.Height) = (width, height);
         foreach (var page in Enum.GetValues<HubPage>())
@@ -901,6 +967,21 @@ void CheckHub(Window window)
         Check(table.Viewport.Height >= 120, $"two sessions stay visible at {height} px ({table.Viewport.Height:0} px)");
     }
 
+    if (hubLooks)
+    {
+        return;
+    }
+
+    if (hubSpeed)
+    {
+        hub.Page = HubPage.Sessions;
+        Settle();
+        MeasureOpening(hub.Tracks.First(t => t.IsOpen), hub.Tracks.First(t => !t.IsOpen));
+        return;
+    }
+
+    (window.Width, window.Height) = (1100, 700);
+
     // A plan without a racing line or a track map: its figures stay, and the map says what to record.
     hub.Page = HubPage.Energy;
     Settle();
@@ -916,7 +997,15 @@ void CheckHub(Window window)
     Settle();
     Capture(window, "30-hub-small");
     (window.Width, window.Height) = (1440, 900);
-    CheckFacts(view);
+    if (!hubTracks)
+    {
+        CheckFacts(view);
+    }
+
+    if (hubFigures)
+    {
+        return;
+    }
 
     // Coming back to the hub: the figures stay while they are read again.
     var known = Facts();
@@ -956,9 +1045,35 @@ void CheckHub(Window window)
     hub.OpenTrackCommand.Execute(first);
     hub.Page = HubPage.Sessions;
     Settle();
-    Console.WriteLine($"opening a track, until its last figure is there: {Opening(first, other):0} ms at {first.Name}, {Opening(other, first):0} ms at {other.Name} (median of 5)");
+    if (!hubTracks)
+    {
+        MeasureOpening(first, other);
+    }
+
     hub.OpenTrackCommand.Execute(first);
     Settle();
+
+    // A race length picked for a session that isn't saved: the plans offer it at once, and it stays.
+    hub.OpenTrackCommand.Execute(other);
+    Settle();
+    HubSessionRowViewModel Unsaved() => hub.Sessions.First(s => !s.Session.IsSaved);
+    var was = Unsaved().Length;
+    foreach (var pick in new[] { F1Telemetry.Protocol.Lookups.RaceLengths.Long, 0 })
+    {
+        Unsaved().Length = HubSessionRowViewModel.LengthOptions.Single(o => o.Length == pick);
+        Pump(minMs: 300);
+        Settle();
+        var offered = hub.Plans.RaceLengthOptions.Any(o => o.Length == F1Telemetry.Protocol.Lookups.RaceLengths.Long);
+        Pump(hub.LoadAsync());
+        Settle();
+        Check(Unsaved().Length!.Length == pick && offered == (pick != 0), $"{Unsaved().Length!.Label} picked for a session not saved stays (it was {was!.Label}), and the plans offer it at once");
+    }
+
+    hub.OpenTrackCommand.Execute(first);
+    Settle();
+
+    void MeasureOpening(HubTrackRowViewModel first, HubTrackRowViewModel other) =>
+        Console.WriteLine($"opening a track, until its last figure is there: {Opening(first, other):0} ms at {first.Name}, {Opening(other, first):0} ms at {other.Name} (median of 5)");
 
     double Opening(HubTrackRowViewModel track, HubTrackRowViewModel from)
     {

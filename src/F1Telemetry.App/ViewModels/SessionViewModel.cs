@@ -10,18 +10,27 @@ using F1Telemetry.Protocol.Lookups;
 
 namespace F1Telemetry.App.ViewModels;
 
-public sealed partial class RecordingItemViewModel(RecordingInfo info) : ObservableObject
+public sealed partial class RecordingItemViewModel(RecordingInfo info, bool isLive) : ObservableObject
 {
     public RecordingInfo Info { get; private set; } = info;
 
     public string Title => $"{Info.TrackName} · {SessionTypes.Name(Info.SessionType)}";
     public string Subtitle => $"#{Info.Id} · {Core.Games.GameCatalog.FormatName(Info.Format)} · {Info.StartTime.LocalDateTime:g}";
-    public bool IsLive => Info.EndTime is null;
+    
+    /// <summary>Being recorded right now. A missing end time doesn't tell: a recording cut off by a crash has none either.</summary>
+    public bool IsLive { get; private set; } = isLive;
+
     public string Description => Info.Description;
 
-    public void Update(RecordingInfo info)
+    public void Update(RecordingInfo info, bool isLive)
     {
+        if (info == Info && isLive == IsLive)
+        {
+            return;
+        }
+
         Info = info;
+        IsLive = isLive;
         OnPropertyChanged(string.Empty);
     }
 }
@@ -212,7 +221,7 @@ public sealed partial class SessionViewModel(TelemetryRuntime runtime, SettingsS
             ClassifiedLaps = laps;
             Header = fresh.TrackName;
             HeaderPlate = SessionTypes.Name(fresh.SessionType);
-            HeaderDetail = $"{laps.Count} laps";
+            HeaderDetail = laps.Count(l => l.HasTime) is var timed && timed == 1 ? "1 lap" : $"{timed} laps";
             FillLaps(laps);
             FillStints(analysis);
             PositionChart = new ChartModel("Race position", [new ChartSeries("Position", "#C77DFF",

@@ -4,6 +4,8 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using F1Telemetry.App.Services;
 using F1Telemetry.Core.Games;
+using F1Telemetry.Core.Hub;
+using F1Telemetry.Core.Models;
 using F1Telemetry.Core.Recording;
 using F1Telemetry.Protocol;
 using Microsoft.Extensions.Logging;
@@ -105,7 +107,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         Energy = energy;
         Setups = setups;
         Hub = trackHub;
-        trackHub.RecordingsDeleted += () => _ = RefreshRecordingsAsync();
+        runtime.SessionsChanged += (_, _) => Dispatcher.UIThread.Post(() => _ = FollowSessionsAsync());
         Settings = settings;
 
         Sources =
@@ -448,19 +450,104 @@ public sealed partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     private void ToggleRecording() => _runtime.Recorder.Toggle();
 
+    private Task _reading = Task.CompletedTask;
+    private bool _readAgain;
+    private long? _select;
+
+    /// <summary>
+    /// Reads the recordings again, one read at a time: asked for while one runs, it reads once more after it. The
+    /// selection stays on its recording unless another one is asked for.
+    /// </summary>
     [RelayCommand]
-    private async Task RefreshRecordingsAsync(long? select = null)
+    private Task RefreshRecordingsAsync(long? select = null)
     {
-        var recordings = await _runtime.Store.GetRecordingsAsync();
-        var selectedId = select ?? SelectedRecording?.Info.Id;
-        Recordings.Clear();
-        // The sidebar lists the current game's recordings: a session or a setup never mixes games.
-        foreach (var recording in recordings.Where(r => GameCatalog.ForFormat(r.Format).Id == Game.Id))
+        _select = select ?? _select;
+        _readAgain = true;
+        return _reading.IsCompleted ? _reading = ReadAsync() : _reading;
+
+        async Task ReadAsync()
         {
-            Recordings.Add(new RecordingItemViewModel(recording));
+            while (_readAgain)
+            {
+                _readAgain = false;
+                ShowRecordingList(await _runtime.Store.GetRecordingsAsync());
+            }
+        }
+    }
+
+    /// <summary>
+    /// Brings the list up to date row by row, so the selected row stays the same one: filling it afresh would drop the
+    /// selection for a moment, and with it the open lap.
+    /// </summary>
+    private void ShowRecordingList(IReadOnlyList<RecordingInfo> recordings)
+    {
+        // The sidebar lists the current game's recordings: a session or a setup never mixes games.
+        var shown = recordings.Where(r => GameCatalog.ForFormat(r.Format).Id == Game.Id).ToList();
+        var ids = shown.Select(r => r.Id).ToHashSet();
+        var before = SelectedRecording?.Info;
+        var live = _runtime.Recorder.ActiveRecordingId;
+        for (var i = Recordings.Count - 1; i >= 0; i--)
+        {
+            if (!ids.Contains(Recordings[i].Info.Id))
+            {
+                Recordings.RemoveAt(i);
+            }
         }
 
+        for (var i = 0; i < shown.Count; i++)
+        {
+            if (Recordings.FirstOrDefault(r => r.Info.Id == shown[i].Id) is { } row)
+            {
+                row.Update(shown[i], shown[i].Id == live);
+            }
+            else
+            {
+                Recordings.Insert(Math.Min(i, Recordings.Count), new RecordingItemViewModel(shown[i], shown[i].Id == live));
+            }
+        }
+
+        if (PendingDelete is { } pending && !ids.Contains(pending.Info.Id))
+        {
+            PendingDelete = null;
+        }
+
+        var selectedId = _select ?? before?.Id;
+        _select = null;
         SelectedRecording = Recordings.FirstOrDefault(r => r.Info.Id == selectedId);
+        if (SelectedRecording is { } selected && selected.Info.Id == before?.Id && selected.Info != before)
+        {
+            _ = ReloadSessionAsync(selected.Info);
+        }
+    }
+
+    /// <summary>The open session's recording changed (its type, its end): its pages are read again, an open lap stays.</summary>
+    private async Task ReloadSessionAsync(RecordingInfo recording)
+    {
+        try
+        {
+            await Session.LoadAsync(recording);
+            if (SelectedTab == MainTab.Energy)
+            {
+                await ActivateEnergyAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "Reading session {Id} again failed", recording.Id);
+        }
+    }
+
+    /// <summary>Sessions were saved, relabelled or deleted, here or in the hub: the list follows.</summary>
+    private async Task FollowSessionsAsync()
+    {
+        try
+        {
+            await RefreshRecordingsAsync();
+        }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "Refreshing the recordings failed");
+        }
     }
 
     /// <summary>First step of a delete: asks for confirmation in the sidebar (the raw captures go with it).</summary>
@@ -501,7 +588,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
 
         var captures = await _runtime.DeleteRecordingAsync(item.Info);
-        Recordings.Remove(item);
+        await RefreshRecordingsAsync();
         var mb = (captures.Bytes / 1_000_000.0).ToString("0", System.Globalization.CultureInfo.InvariantCulture);
         StatusMessage = $"Deleted recording #{item.Info.Id}"
             + (captures.Deleted.Count switch { 0 => "", 1 => $" and its raw capture ({mb} MB)", var n => $" and its {n} raw captures ({mb} MB)" })
@@ -568,8 +655,28 @@ public sealed partial class MainWindowViewModel : ObservableObject
         else
         {
             _liveRefresh.Stop();
-            StatusMessage = $"Recording #{state.RecordingId} saved.";
+            StatusMessage = await FinishedAsync(state.RecordingId);
         }
+    }
+
+    /// <summary>What a recording that ended has, and whether the hub has it: "saved" always means the hub.</summary>
+    private async Task<string> FinishedAsync(long? id)
+    {
+        try
+        {
+            if (id is { } recordingId && await _runtime.Store.GetRecordingAsync(recordingId) is { } recording)
+            {
+                var laps = (await _runtime.Analysis.GetClassifiedLapsAsync(recording)).Count(l => l.HasTime);
+                var saved = (await _runtime.Store.GetHubSessionsAsync(recording.Format, recording.TrackId)).FirstOrDefault(s => s.IsOf(recording));
+                return SessionStatus.Finished(recordingId, SessionStatus.Of(true, saved?.Laps, laps, isLive: false), laps);
+            }
+        }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "Reading the finished recording failed");
+        }
+
+        return "";
     }
 
     private void ScheduleLiveRefresh()
@@ -601,7 +708,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         await Session.RefreshAsync();
         if (Session.Recording is { } info)
         {
-            SelectedRecording?.Update(info);
+            SelectedRecording?.Update(info, isLive: true);
         }
 
         if (SelectedTab == MainTab.Energy)

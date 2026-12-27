@@ -415,7 +415,7 @@ public sealed partial class RacePlansViewModel(TelemetryRuntime runtime, Setting
     /// <param name="sessionLaps">Laps of <paramref name="recording"/>: the race distance offered when no race was recorded at the track.</param>
     public async Task LoadAsync(RecordingInfo recording, int sessionLaps)
     {
-        var live = recording.EndTime is null;
+        var live = recording.Id == runtime.Recorder.ActiveRecordingId;
         if (_loadedFor == (recording.Id, live) && (!live || DateTime.UtcNow - _loadedAt < LiveRebuild))
         {
             return;

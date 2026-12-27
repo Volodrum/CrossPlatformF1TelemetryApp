@@ -67,7 +67,7 @@ public sealed class TrackHubService(ITelemetryStore store, SessionAnalysisServic
         foreach (var session in sessions.Where(s => s.Recording is not null))
         {
             var recording = session.Recording!;
-            if (await SnapshotAsync(recording, session.RaceLength, [.. runs.Where(r => r.RecordingId == recording.Id)]) is { } snapshot)
+            if (await SnapshotAsync(recording, recording.PickedRaceLength != RaceLengths.Unknown ? recording.PickedRaceLength : session.RaceLength, [.. runs.Where(r => r.RecordingId == recording.Id)]) is { } snapshot)
             {
                 snapshots.Add(snapshot);
             }
@@ -97,10 +97,27 @@ public sealed class TrackHubService(ITelemetryStore store, SessionAnalysisServic
         }
     }
 
-    public async Task SetRaceLengthAsync(HubSession session, int raceLength)
+    /// <summary>
+    /// Picks the race length a session counts for, 0 for any length: kept with its recording, where there is one, and with
+    /// its hub copy, where it was saved. The plans use it at once.
+    /// </summary>
+    public async Task SetRaceLengthAsync(TrackSession session, int raceLength)
     {
-        await store.SetHubRaceLengthAsync(session.Id, raceLength);
-        Changed?.Invoke(session.Format, session.TrackId);
+        var picked = raceLength == RaceLengths.Unknown ? RaceLengths.Any : raceLength;
+        if (session.Recording is { } recording)
+        {
+            await store.SetPickedRaceLengthAsync(recording.Id, picked);
+            analysis.Forget(recording.Id);
+            Forget(recording.Id);
+        }
+
+        if (session.Saved is { } saved)
+        {
+            await store.SetHubRaceLengthAsync(saved.Id, picked);
+        }
+
+        var (format, trackId) = session.Recording is { } r ? (r.Format, r.TrackId) : (session.Saved!.Format, session.Saved.TrackId);
+        Changed?.Invoke(format, trackId);
     }
 
     /// <summary>

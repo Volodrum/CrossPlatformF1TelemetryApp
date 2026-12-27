@@ -14,62 +14,8 @@ using F1Telemetry.Storage;
 namespace F1Telemetry.Tests;
 
 /// <summary>The track hub: sessions saved with what the plans learned from them, kept after their recordings are deleted.</summary>
-public sealed class TrackHubTests : IAsyncLifetime
+public sealed class TrackHubTests : HubTestBase
 {
-    private const GameFormat Format = GameFormat.F1_26;
-    private const int Monza = 11;
-
-    private readonly string _dir = Path.Combine(Path.GetTempPath(), "f1tel-tests-" + Guid.NewGuid().ToString("N"));
-
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    public ValueTask InitializeAsync()
-    {
-        Directory.CreateDirectory(_dir);
-        return ValueTask.CompletedTask;
-    }
-
-    public ValueTask DisposeAsync()
-    {
-        try
-        {
-            Directory.Delete(_dir, true);
-        }
-        catch (IOException)
-        {
-        }
-
-        return ValueTask.CompletedTask;
-    }
-
-    private async Task<DuckDbTelemetryStore> OpenAsync(string name)
-    {
-        var store = new DuckDbTelemetryStore(Path.Combine(_dir, name));
-        await store.InitializeAsync(Ct);
-        return store;
-    }
-
-    /// <summary>Records a simulated session at Monza and returns its recording.</summary>
-    private static async Task<RecordingInfo> RecordAsync(DuckDbTelemetryStore store, ulong uid, int laps = 6, byte length = RaceLengths.Medium)
-    {
-        var track = new TrackLibrary(Path.Combine(AppContext.BaseDirectory, "track_maps")).Get("Monza");
-        var engine = new SessionEngine();
-        using var coordinator = new RecordingCoordinator(engine, store);
-        var options = new SimulationOptions { Format = Format, Track = track, Laps = laps, PitOnLap = 3, TickRateHz = 20, SessionUid = uid, SessionLength = length, Seed = (int)uid };
-        foreach (var datagram in new SessionSimulator(options).Generate(Ct))
-        {
-            engine.Process(PacketParser.Parse(datagram.Data).Packet!);
-            if (!coordinator.IsRecording && engine.Session is { TrackId: >= 0 })
-            {
-                coordinator.Start("Hub");
-            }
-        }
-
-        coordinator.Stop();
-        await store.FlushAsync(Ct);
-        return (await store.GetRecordingsAsync(Ct)).Single(r => r.SessionUid == uid.ToString());
-    }
-
     [Fact]
     public async Task A_saved_session_keeps_the_plans_after_its_recording_is_deleted()
     {
@@ -138,7 +84,7 @@ public sealed class TrackHubTests : IAsyncLifetime
         Assert.All(await store.GetSetupRunsAsync(Ct), r => Assert.Equal(recording.Id, r.RecordingId));
         Assert.True(store.BeginRecording(new NewRecording("9", "Next", Monza, "Monza", 15, Format)) > recording.Id);
 
-        await hub.SetRaceLengthAsync(saved, RaceLengths.Full);
+        await hub.SetRaceLengthAsync(Assert.Single(await hub.SessionsAsync(Format, Monza)), RaceLengths.Full);
         Assert.Equal(RaceLengths.Full, Assert.Single(await store.GetHubSessionsAsync(cancellationToken: Ct)).RaceLength);
 
         await hub.RemoveAsync([saved]);

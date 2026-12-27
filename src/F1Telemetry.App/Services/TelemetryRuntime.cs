@@ -51,8 +51,12 @@ public sealed class TelemetryRuntime : IAsyncDisposable
         Hub = new TrackHubService(Store, Analysis);
         Tracks = new TrackLibrary(paths.TrackMapsDirectory, paths.TracksDirectory);
 
+        Hub.Changed += (format, trackId) => SessionsChanged?.Invoke(format, trackId);
         Recorder.StateChanged += OnRecordingStateChanged;
     }
+
+    /// <summary>A session was saved to the hub, taken out of it, relabelled or deleted at this track. Raised on any thread.</summary>
+    public event Action<GameFormat, int>? SessionsChanged;
 
     public ITelemetryStore Store { get; }
     public SessionEngine Engine { get; }
@@ -217,6 +221,7 @@ public sealed class TelemetryRuntime : IAsyncDisposable
             }
         }
 
+        SessionsChanged?.Invoke(recording.Format, recording.TrackId);
         return new CaptureCleanup(deleted, failed, bytes);
     }
 

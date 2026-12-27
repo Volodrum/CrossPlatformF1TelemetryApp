@@ -26,7 +26,10 @@ public sealed record HubEnergyData(ErsModelStats? Model, LapProfileData? Typical
 /// </summary>
 /// <param name="Id">The hub's id for it (not a recording id).</param>
 /// <param name="RecordingId">The recording it was saved from; the recording may since have been deleted.</param>
-/// <param name="RaceLength">The race length it counts for (see <see cref="RaceLengths"/>); 0 when not known.</param>
+/// <param name="RaceLength">
+/// The race length it counts for (see <see cref="RaceLengths"/>); 0 when not known, <see cref="RaceLengths.Any"/> when any
+/// length was picked. The views read <see cref="TrackSession.RaceLength"/>.
+/// </param>
 /// <param name="Laps">Timed laps in the session.</param>
 /// <param name="BestLapMs">Its fastest valid lap; 0 when there is none.</param>
 /// <param name="SetupRuns">Where it drove which setups, kept for the setup library.</param>
@@ -60,7 +63,7 @@ public sealed record HubSession(
     public RecordingInfo AsRecording() =>
         new(-Id, SessionUid, $"Saved in the hub {SavedAt.LocalDateTime:d MMM yyyy}", TrackId, TrackName, SessionType, Format, StartTime, StartTime)
         {
-            SessionLength = RaceLength,
+            SessionLength = RaceLength == RaceLengths.Any ? RaceLengths.Unknown : RaceLength,
             WeekendId = WeekendId,
         };
 }
@@ -73,7 +76,10 @@ public sealed record HubPlanLaps(LapProfile Race, int RaceLaps, string RaceBasis
 /// A session at a track for the strategy and energy views: a recording not saved to the hub, a recording and its hub
 /// copy, or a hub session whose recording was deleted.
 /// </summary>
-/// <param name="RaceLength">The race length it counts for: the hub copy's, else inferred (see <see cref="TrackHub.RaceLengthOf"/>).</param>
+/// <param name="RaceLength">
+/// The race length it counts for: the hub copy's or the one picked, else inferred (see <see cref="TrackHub.RaceLengthOf"/>);
+/// 0 for any length and when not known.
+/// </param>
 public sealed record TrackSession(RecordingInfo? Recording, HubSession? Saved, int RaceLength)
 {
     public bool IsSaved => Saved is not null;
@@ -126,12 +132,12 @@ public static class TrackHub
     {
         if (SessionTypes.IsRace(recording.SessionType))
         {
-            return RaceLengths.IsKnown(recording.SessionLength) ? recording.SessionLength : RaceLengths.Unknown;
+            return RaceLengths.IsKnown(recording.CountsForLength) ? recording.CountsForLength : RaceLengths.Unknown;
         }
 
         var races = atTrack
             .Where(r => r.Id != recording.Id && r.Format == recording.Format && r.TrackId == recording.TrackId
-                        && SessionTypes.IsRace(r.SessionType) && RaceLengths.IsKnown(r.SessionLength))
+                        && SessionTypes.IsRace(r.SessionType) && RaceLengths.IsKnown(r.CountsForLength))
             .Select(r => (Race: r, Gap: (r.StartTime - recording.StartTime).Duration()))
             .ToList();
         var sameWeekend = recording.WeekendId != 0
@@ -142,6 +148,6 @@ public static class TrackHub
             .OrderBy(r => r.Gap)
             .Select(r => r.Race)
             .FirstOrDefault();
-        return race?.SessionLength ?? RaceLengths.Unknown;
+        return race?.CountsForLength ?? RaceLengths.Unknown;
     }
 }

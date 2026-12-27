@@ -77,6 +77,9 @@ public interface ITelemetryStore : IAsyncDisposable
 
     Task<WheelValues> GetLatestWearAsync(long recordingId, CancellationToken cancellationToken = default);
 
+    /// <summary>Every recording's <see cref="LapSummary"/>, by recording id; recordings without a timed lap are left out.</summary>
+    Task<IReadOnlyDictionary<long, LapSummary>> GetLapSummariesAsync(CancellationToken cancellationToken = default);
+
     /// <summary>The setups driven in a recording, in the order they arrived.</summary>
     Task<IReadOnlyList<SetupChange>> GetSetupsAsync(long recordingId, CancellationToken cancellationToken = default);
 
@@ -121,6 +124,9 @@ public interface ITelemetryStore : IAsyncDisposable
 
     /// <summary>Takes sessions out of the track hub. Their recordings, where there still are any, are left alone.</summary>
     Task RemoveHubSessionsAsync(IReadOnlyList<long> hubIds, CancellationToken cancellationToken = default);
+
+    /// <summary>Keeps the race length picked for a recording (see <see cref="RecordingInfo.PickedRaceLength"/>).</summary>
+    Task SetPickedRaceLengthAsync(long recordingId, int raceLength, CancellationToken cancellationToken = default);
 
     /// <summary>Sets the race length a hub session counts for (see <see cref="Protocol.Lookups.RaceLengths"/>).</summary>
     Task SetHubRaceLengthAsync(long hubId, int raceLength, CancellationToken cancellationToken = default);

@@ -29,6 +29,10 @@ public static class SessionTypes
 public static class RaceLengths
 {
     public const int Unknown = 0;
+
+    /// <summary>Only ever stored: ANY LENGTH was picked for the session, which is not the same as nothing being known of it.</summary>
+    public const int Any = -1;
+
     public const int VeryShort = 2;
     public const int Short = 3;
     public const int Medium = 4;
