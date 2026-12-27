@@ -1,0 +1,54 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:F1Telemetry.App.ViewModels"
+             xmlns:views="using:F1Telemetry.App.Views"
+             x:Class="F1Telemetry.App.Views.KeyFactsStrip"
+             x:Name="Strip">
+  <UserControl.Styles>
+    <Style Selector="Button.fact">
+      <Setter Property="Background" Value="{StaticResource PanelBrush}" />
+      <Setter Property="Padding" Value="14,9,8,9" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="VerticalAlignment" Value="Stretch" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="FocusAdorner" Value="{x:Null}" />
+      <Setter Property="Template">
+        <ControlTemplate TargetType="Button">
+          <Border Name="PART_Root" Background="{TemplateBinding Background}" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,1,1,1" Padding="{TemplateBinding Padding}">
+            <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="Button.fact:pointerover, Button.fact:focus-visible">
+      <Setter Property="Background" Value="{StaticResource SelectedBrush}" />
+    </Style>
+    <!-- Less air in a low window, where the page needs the room -->
+    <Style Selector="views|KeyFactsStrip.low Button.fact">
+      <Setter Property="Padding" Value="14,4,8,4" />
+    </Style>
+  </UserControl.Styles>
+  <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="1,0,0,0">
+    <ItemsControl ItemsSource="{Binding #Strip.Facts}">
+      <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate>
+          <UniformGrid Rows="1" />
+        </ItemsPanelTemplate>
+      </ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="vm:KeyFact">
+          <Button Classes="fact" Command="{Binding $parent[views:KeyFactsStrip].Open}" CommandParameter="{Binding Opens}"
+                  ToolTip.Tip="{Binding Tip}">
+            <StackPanel Spacing="1">
+              <TextBlock Classes="label" Text="{Binding Label}" TextWrapping="Wrap" />
+              <WrapPanel ItemSpacing="10">
+                <TextBlock FontFamily="{StaticResource DisplayFont}" FontSize="25" FontWeight="SemiBold" Text="{Binding Value}" Margin="0,-5" />
+                <TextBlock Classes="mono" FontSize="12.5" Foreground="{StaticResource TextMidBrush}" Text="{Binding Note}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,4,0,0" />
+              </WrapPanel>
+            </StackPanel>
+          </Button>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </Border>
+</UserControl>

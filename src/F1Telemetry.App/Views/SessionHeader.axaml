@@ -3,9 +3,10 @@
              xmlns:vm="using:F1Telemetry.App.ViewModels"
              xmlns:analytics="using:F1Telemetry.Core.Analytics"
              xmlns:controls="using:F1Telemetry.App.Controls"
+             xmlns:views="using:F1Telemetry.App.Views"
              x:Class="F1Telemetry.App.Views.SessionHeader"
              x:DataType="vm:MainWindowViewModel">
-  <!-- The open session, over its tabs: its type, laps and track, and what the hub has of it with the ways there -->
+  <!-- The open session, over its tabs: its type, laps and track, what the hub has of it with the ways there, and four figures, each opening the tab it is from -->
   <UserControl.Styles>
     <Style Selector="Panel.head TextBlock.h1">
       <Setter Property="FontSize" Value="48" />
@@ -35,8 +36,30 @@
     <Style Selector="Grid.narrow > WrapPanel.measured">
       <Setter Property="Grid.Row" Value="1" />
       <Setter Property="Grid.Column" Value="0" />
-      <Setter Property="Grid.ColumnSpan" Value="4" />
+      <Setter Property="Grid.ColumnSpan" Value="3" />
       <Setter Property="Margin" Value="0,6,0,0" />
+    </Style>
+    <!-- Low as well: only how many there are, beside the chip, with their names in the tooltip -->
+    <Style Selector="TextBlock.count">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="Grid.narrow.low > WrapPanel.measured">
+      <Setter Property="Grid.Row" Value="0" />
+      <Setter Property="Grid.Column" Value="1" />
+      <Setter Property="Grid.ColumnSpan" Value="1" />
+      <Setter Property="Margin" Value="0" />
+    </Style>
+    <Style Selector="Grid.narrow.low TextBlock.count">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="Grid.narrow.low WrapPanel.names">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="StackPanel.header">
+      <Setter Property="Spacing" Value="8" />
+    </Style>
+    <Style Selector="StackPanel.header.low">
+      <Setter Property="Spacing" Value="5" />
     </Style>
     <Style Selector="WrapPanel.measured TextBlock">
       <Setter Property="VerticalAlignment" Value="Center" />
@@ -47,7 +70,7 @@
       <Setter Property="Padding" Value="12,0" />
     </Style>
   </UserControl.Styles>
-  <StackPanel Spacing="8">
+  <StackPanel Classes="header" controls:Narrow.LowUnder="760">
     <Panel Classes="head" ClipToBounds="True" controls:Narrow.LowUnder="760">
       <controls:Hatch />
       <StackPanel Classes="titles">
@@ -58,7 +81,7 @@
         <TextBlock Classes="h1 lean" Margin="8,-10,16,-10" Text="{Binding Session.Header}" VerticalAlignment="Center" />
       </StackPanel>
     </Panel>
-    <Grid ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="10" controls:Narrow.Below="800" IsVisible="{Binding Strip.HasSession}">
+    <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="10" controls:Narrow.Below="800" controls:Narrow.LowUnder="760" IsVisible="{Binding Strip.HasSession}">
       <ContentControl Content="{Binding Strip.Status}" VerticalAlignment="Center" Background="Transparent" ToolTip.Tip="{Binding Strip.StatusTip}" />
       <WrapPanel Classes="measured" ItemSpacing="8" VerticalAlignment="Center" Background="Transparent" IsVisible="{Binding Strip.HasMeasured}">
         <ToolTip.Tip>
@@ -77,15 +100,21 @@
           </StackPanel>
         </ToolTip.Tip>
         <TextBlock Classes="label" Text="MEASURED HERE" />
-        <TextBlock Classes="body" Text="{Binding Strip.FirstMeasured}" />
-        <TextBlock Classes="body" Text="·" IsVisible="{Binding Strip.HasSecondMeasured}" />
-        <TextBlock Classes="body" Text="{Binding Strip.SecondMeasured}" IsVisible="{Binding Strip.HasSecondMeasured}" />
-        <TextBlock Classes="mono" FontSize="13" Text="{Binding Strip.MoreMeasured}" IsVisible="{Binding Strip.HasMoreMeasured}" />
+        <TextBlock Classes="mono count" FontSize="13" Text="{Binding Strip.Measured.Count}" />
+        <WrapPanel Classes="names" ItemSpacing="8">
+          <TextBlock Classes="body" Text="{Binding Strip.FirstMeasured}" />
+          <TextBlock Classes="body" Text="·" IsVisible="{Binding Strip.HasSecondMeasured}" />
+          <TextBlock Classes="body" Text="{Binding Strip.SecondMeasured}" IsVisible="{Binding Strip.HasSecondMeasured}" />
+          <TextBlock Classes="mono" FontSize="13" Text="{Binding Strip.MoreMeasured}" IsVisible="{Binding Strip.HasMoreMeasured}" />
+        </WrapPanel>
       </WrapPanel>
-      <Button Grid.Column="2" Classes="link" Theme="{StaticResource SecondaryButton}" Content="{Binding Strip.HubText}" Command="{Binding OpenInHubCommand}"
-              IsVisible="{Binding Strip.HasHub}" ToolTip.Tip="What to do next at this track: its race plans, ERS plan and what is left to measure" />
-      <Button Grid.Column="3" Classes="link" Theme="{StaticResource SecondaryButton}" Content="{Binding Strip.SaveText}" Command="{Binding SaveToHubCommand}"
-              IsVisible="{Binding Strip.CanSave}" ToolTip.Tip="Keep what this session taught the plans, also after its recording is deleted. You see what changes first." />
+      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10">
+        <Button Classes="link" Theme="{StaticResource SecondaryButton}" Content="{Binding Strip.HubText}" Command="{Binding OpenInHubCommand}"
+                IsVisible="{Binding Strip.HasHub}" ToolTip.Tip="What to do next at this track: its race plans, ERS plan and what is left to measure" />
+        <Button Classes="link" Theme="{StaticResource SecondaryButton}" Content="{Binding Strip.SaveText}" Command="{Binding SaveToHubCommand}"
+                IsVisible="{Binding Strip.CanSave}" ToolTip.Tip="Keep what this session taught the plans, also after its recording is deleted. You see what changes first." />
+      </StackPanel>
     </Grid>
+    <views:KeyFactsStrip Facts="{Binding Session.Facts.All}" Open="{Binding SetSessionTabCommand}" IsVisible="{Binding Strip.HasSession}" controls:Narrow.LowUnder="760" />
   </StackPanel>
 </UserControl>

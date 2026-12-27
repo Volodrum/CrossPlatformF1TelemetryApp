@@ -2,27 +2,11 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:F1Telemetry.App.ViewModels"
              xmlns:controls="using:F1Telemetry.App.Controls"
+             xmlns:views="using:F1Telemetry.App.Views"
              x:Class="F1Telemetry.App.Views.HubTrackHeader"
              x:DataType="vm:HubViewModel">
   <!-- The open track: its game, name and shape over faint stripes, and four figures, each opening the page it is from -->
   <UserControl.Styles>
-    <Style Selector="Button.fact">
-      <Setter Property="Background" Value="{StaticResource PanelBrush}" />
-      <Setter Property="HorizontalAlignment" Value="Stretch" />
-      <Setter Property="VerticalAlignment" Value="Stretch" />
-      <Setter Property="Cursor" Value="Hand" />
-      <Setter Property="FocusAdorner" Value="{x:Null}" />
-      <Setter Property="Template">
-        <ControlTemplate TargetType="Button">
-          <Border Name="PART_Root" Background="{TemplateBinding Background}" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,1,1,1" Padding="14,9,8,9">
-            <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
-          </Border>
-        </ControlTemplate>
-      </Setter>
-    </Style>
-    <Style Selector="Button.fact:pointerover, Button.fact:focus-visible">
-      <Setter Property="Background" Value="{StaticResource SelectedBrush}" />
-    </Style>
     <Style Selector="Panel.head">
       <Setter Property="Height" Value="104" />
     </Style>
@@ -61,28 +45,6 @@
                              Stroke="{StaticResource TextHiBrush}" Outline="{Binding Current.Outline, FallbackValue={x:Null}}" />
       </Grid>
     </Panel>
-    <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="1,0,0,0" IsVisible="{Binding HasOpenTrack}">
-      <ItemsControl ItemsSource="{Binding Facts.All}">
-        <ItemsControl.ItemsPanel>
-          <ItemsPanelTemplate>
-            <UniformGrid Rows="1" />
-          </ItemsPanelTemplate>
-        </ItemsControl.ItemsPanel>
-        <ItemsControl.ItemTemplate>
-          <DataTemplate x:DataType="vm:HubFact">
-            <Button Classes="fact" Command="{Binding $parent[UserControl].((vm:HubViewModel)DataContext).SetPageCommand}" CommandParameter="{Binding Page}"
-                    ToolTip.Tip="{Binding Tip}">
-              <StackPanel Spacing="1">
-                <TextBlock Classes="label" Text="{Binding Label}" TextWrapping="Wrap" />
-                <WrapPanel ItemSpacing="10">
-                  <TextBlock FontFamily="{StaticResource DisplayFont}" FontSize="25" FontWeight="SemiBold" Text="{Binding Value}" Margin="0,-5" />
-                  <TextBlock Classes="mono" FontSize="12.5" Foreground="{StaticResource TextMidBrush}" Text="{Binding Note}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,4,0,0" />
-                </WrapPanel>
-              </StackPanel>
-            </Button>
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
-    </Border>
+    <views:KeyFactsStrip Facts="{Binding Facts.All}" Open="{Binding SetPageCommand}" IsVisible="{Binding HasOpenTrack}" />
   </StackPanel>
 </UserControl>

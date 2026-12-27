@@ -1,31 +1,14 @@
 using System.ComponentModel;
-using CommunityToolkit.Mvvm.ComponentModel;
 using F1Telemetry.Core.Energy;
 
 namespace F1Telemetry.App.ViewModels;
 
-/// <summary>One figure of the strip over a track's pages. A click opens the page it is read from.</summary>
-public sealed partial class HubFact(string label, HubPage page) : ObservableObject
+/// <summary>One figure of the strip over a track's pages.</summary>
+public sealed class HubFact(string label, HubPage page) : KeyFact(label)
 {
-    public const string Loading = "…";
-    public const string None = "—";
-
-    [ObservableProperty] public partial string Label { get; internal set; } = label;
-
     public HubPage Page { get; } = page;
 
-    [ObservableProperty] public partial string Value { get; private set; } = Loading;
-
-    [ObservableProperty] public partial string Note { get; private set; } = "";
-
-    /// <summary>Why there is no figure; null when there is one.</summary>
-    [ObservableProperty] public partial string? Tip { get; private set; }
-
-    public void Show(string value, string note) => (Value, Note, Tip) = (value, note, null);
-
-    public void ShowNone(string reason) => (Value, Note, Tip) = (None, "", reason.Length > 0 ? reason : null);
-
-    public void ShowLoading() => (Value, Note, Tip) = (Loading, "", null);
+    public override object Opens => Page;
 }
 
 /// <summary>

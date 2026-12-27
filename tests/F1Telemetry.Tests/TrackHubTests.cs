@@ -395,4 +395,25 @@ public sealed class TrackHubTests : HubTestBase
             RaceLength = length,
         };
     }
+
+    [Fact]
+    public async Task A_hub_session_shows_the_laps_and_stops_its_recording_had()
+    {
+        var (store, recording, _) = await OpenWeekendAsync("shown.duckdb");
+        await using var _store = store;
+        var analysis = new SessionAnalysisService(store);
+        var hub = new TrackHubService(store, analysis);
+        var before = await analysis.LoadRaceAsync(recording, Ct);
+        await hub.SaveAsync([(await hub.SessionsAsync(Format, Monza)).Single(s => s.Recording!.Id == recording.Id)]);
+        await store.DeleteRecordingAsync(recording.Id, Ct);
+
+        var after = new SessionAnalysisService(store).Restore(Assert.Single(await store.GetHubSessionsAsync(Format, Monza, Ct)));
+
+        static string Text(object value) => System.Text.Json.JsonSerializer.Serialize(value);
+        Assert.Equal(before!.Laps.Select(Text), after!.Laps.Select(Text));
+        Assert.Contains(after.Laps, l => l.CarPosition is not null);
+        Assert.Equal(before.Analysis.Stints.Select(Text), after.Analysis.Stints.Select(Text));
+        Assert.Equal(Text(before.Analysis.PitStops), Text(after.Analysis.PitStops));
+        Assert.Single(after.Analysis.PitStops);
+    }
 }

@@ -58,6 +58,7 @@
   "IN THE HUB": "У ХАБІ",
   "{0} IN THE HUB": "{0} У ХАБІ",
   "MEASURED HERE": "ВИМІРЯНО ТУТ",
+  "The recording was deleted: the battery's trace went with it. The hub keeps what the ERS plan uses.": "Запис видалено, а з ним і графік заряду батареї. Хаб зберігає те, що потрібно для плану ERS.",
   "What the plans at this track know from this session": "Що плани на цій трасі знають із цієї сесії",
   "UPDATE IN THE HUB…": "ОНОВИТИ В ХАБІ…",
   "What to do next at this track: its race plans, ERS plan and what is left to measure": "Що робити далі на цій трасі: плани гонки, план ERS і що ще лишилося виміряти",

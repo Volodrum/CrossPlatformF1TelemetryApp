@@ -215,72 +215,8 @@
       </DockPanel>
     </Border>
 
-    <!-- Recordings sidebar (design: Sidebar.dc.html): only in the session section, the one part of the app it drives; an open lap takes its room -->
-    <Border DockPanel.Dock="Left" Width="300" Background="{StaticResource ChromeBrush}" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,1,0"
-            IsVisible="{Binding ShowRecordings}">
-      <DockPanel Margin="16,20">
-        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="0,0,0,12">
-          <TextBlock Classes="section" Text="Recordings" VerticalAlignment="Center" />
-          <Button Grid.Column="1" Theme="{StaticResource SecondaryButton}" Padding="0" Width="44" Command="{Binding RefreshRecordingsCommand}"
-                  ToolTip.Tip="Refresh recordings" AutomationProperties.Name="Refresh recordings">
-            <PathIcon Width="18" Height="18" Foreground="{StaticResource TextMidBrush}"
-                      Data="M17.65,6.35 A7.95,7.95 0 0 0 12,4 A8,8 0 1 0 19.73,14 L17.65,14 A6,6 0 1 1 12,6 A5.9,5.9 0 0 1 16.22,7.78 L13,11 L20,11 L20,4 Z" />
-          </Button>
-          <Button Grid.Column="2" Theme="{StaticResource SecondaryButton}" Padding="0" Width="44" Command="{Binding DeleteRecordingCommand}"
-                  CommandParameter="{Binding SelectedRecording}" ToolTip.Tip="Delete selected recording" AutomationProperties.Name="Delete selected recording">
-            <PathIcon Width="18" Height="18" Foreground="{StaticResource TextMidBrush}"
-                      Data="M9,3 L15,3 L15,5 L20,5 L20,7 L4,7 L4,5 L9,5 Z M6,8 L18,8 L17,21 L7,21 Z" />
-          </Button>
-        </Grid>
-
-        <!-- Delete confirmation: deleting also removes the recording's raw captures and can't be undone. -->
-        <Border Name="DeleteBox" DockPanel.Dock="Top" Background="{StaticResource WarningTintBrush}" BorderBrush="{StaticResource DangerBrush}" BorderThickness="1"
-                CornerRadius="{StaticResource ControlRadius}" Padding="12" Margin="0,0,0,12" IsVisible="{Binding PendingDelete, Converter={x:Static ObjectConverters.IsNotNull}}">
-          <StackPanel Spacing="10">
-            <StackPanel Spacing="2">
-              <TextBlock Classes="label strong" Text="DELETE THIS RECORDING?" Foreground="{StaticResource DangerBrush}" />
-              <TextBlock Classes="h2" Text="{Binding PendingDelete.Title, FallbackValue=''}" TextTrimming="CharacterEllipsis" />
-              <TextBlock Classes="mono" Text="{Binding PendingDelete.Subtitle, FallbackValue=''}" FontSize="13" Foreground="{StaticResource TextMidBrush}" TextTrimming="CharacterEllipsis" />
-            </StackPanel>
-            <StackPanel Spacing="4">
-              <TextBlock Classes="body" FontSize="13" TextWrapping="Wrap" Text="{Binding PendingDelete.DeleteWarning, FallbackValue=''}" />
-              <TextBlock Classes="body" FontSize="13" TextWrapping="Wrap" Text="This can't be undone." />
-            </StackPanel>
-            <Button Theme="{StaticResource SecondaryButton}" Content="SAVE FIRST…" HorizontalAlignment="Stretch"
-                    IsVisible="{Binding PendingDelete.CanSaveFirst, FallbackValue=False}"
-                    Command="{Binding SaveToHubCommand}" CommandParameter="{Binding PendingDelete}" />
-            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-              <Button Theme="{StaticResource PrimaryButton}" Content="DELETE" Command="{Binding ConfirmDeleteCommand}" HorizontalAlignment="Stretch" />
-              <Button Grid.Column="1" Theme="{StaticResource SecondaryButton}" Content="CANCEL" Command="{Binding CancelDeleteCommand}" HorizontalAlignment="Stretch" />
-            </Grid>
-          </StackPanel>
-        </Border>
-
-        <!-- Nothing recorded yet for this game: say how a recording gets here -->
-        <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="2,4,2,0" IsVisible="{Binding !Recordings.Count}">
-          <TextBlock Classes="h2" FontSize="15" Text="No recordings yet" />
-          <TextBlock Classes="body" FontSize="13"
-                     Text="Press START RECORDING, then drive: each session you record shows up here, with its laps, strategy and energy." />
-        </StackPanel>
-
-        <ListBox Classes="cards" ItemsSource="{Binding Recordings}" SelectedItem="{Binding SelectedRecording}">
-          <ListBox.ItemTemplate>
-            <DataTemplate x:DataType="vm:RecordingItemViewModel">
-              <StackPanel Spacing="6">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                  <TextBlock Classes="h2" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
-                  <Border Grid.Column="1" Classes="pill" Background="{StaticResource BrandBrush}" IsVisible="{Binding IsLive}" VerticalAlignment="Center">
-                    <TextBlock Text="LIVE" FontFamily="{StaticResource DataFont}" FontSize="11" FontWeight="Bold" LetterSpacing="0.6" Foreground="White" />
-                  </Border>
-                </Grid>
-                <TextBlock Classes="mono" Text="{Binding Subtitle}" FontSize="12" Foreground="{StaticResource TextMidBrush}" TextTrimming="CharacterEllipsis" />
-                <TextBlock Text="{Binding Description}" FontSize="13" Foreground="{StaticResource TextLoBrush}" TextTrimming="CharacterEllipsis" />
-              </StackPanel>
-            </DataTemplate>
-          </ListBox.ItemTemplate>
-        </ListBox>
-      </DockPanel>
-    </Border>
+    <!-- Sessions sidebar (design: Sidebar.dc.html): only in the session section, the one part of the app it drives; an open lap takes its room -->
+    <views:SessionListPanel DockPanel.Dock="Left" Width="300" IsVisible="{Binding ShowRecordings}" />
 
     <!-- Main area: the rail's section, or the settings page (opened from the toolbar) in its place -->
     <Panel>

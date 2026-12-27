@@ -1,6 +1,7 @@
 using F1Telemetry.Core.Hub;
 using F1Telemetry.Core.Models;
 using F1Telemetry.Core.Recording;
+using F1Telemetry.Protocol;
 using F1Telemetry.Storage;
 
 namespace F1Telemetry.Tests;
@@ -70,5 +71,46 @@ public sealed class SessionListTests : HubTestBase
         var entries = await ListAsync(store, live: practice.Id);
         Assert.Equal(HubStatus.Recording, entries.Single(e => e.Recording!.Id == practice.Id).Status);
         Assert.Equal(HubStatus.NotSaved, entries.Single(e => e.Recording!.Id == race.Id).Status);
+    }
+
+    private static SessionEntry At(int trackId, string track, int minutesAgo, GameFormat format = Format)
+    {
+        var start = new DateTimeOffset(2026, 12, 26, 20, 0, 0, TimeSpan.Zero).AddMinutes(-minutesAgo);
+        return new SessionEntry(new RecordingInfo(minutesAgo, $"{minutesAgo}", "", trackId, track, 15, format, start, start.AddMinutes(5)), null, 5, 80_000, false);
+    }
+
+    [Fact]
+    public void Tracks_come_by_their_newest_session_and_sessions_newest_first()
+    {
+        var groups = SessionList.GroupByTrack([At(10, "Spa", 20), At(11, "Monza", 30), At(10, "Spa", 40), At(11, "Monza", 10)]);
+
+        Assert.Equal(["Monza", "Spa"], groups.Select(g => g.TrackName));
+        Assert.Equal([10L, 30], groups[0].Entries.Select(e => e.Info.Id));
+        Assert.Equal([20L, 40], groups[1].Entries.Select(e => e.Info.Id));
+    }
+
+    [Fact]
+    public void A_track_in_two_game_formats_has_two_groups()
+    {
+        var groups = SessionList.GroupByTrack([At(11, "Monza", 10), At(11, "Monza", 20, GameFormat.F1_25), At(11, "Monza", 30)]);
+
+        Assert.Equal([(GameFormat.F1_26, 2), (GameFormat.F1_25, 1)], groups.Select(g => (g.Format, g.Entries.Count)));
+    }
+
+    [Fact]
+    public void Sessions_without_a_track_are_one_group()
+    {
+        var group = Assert.Single(SessionList.GroupByTrack([At(-1, "", 10), At(-1, "Unknown track", 20)]));
+
+        Assert.Equal((-1, "Unknown", 2), (group.TrackId, group.TrackName, group.Entries.Count));
+    }
+
+    [Fact]
+    public void An_entry_changed_in_place_has_the_changed_recording()
+    {
+        var entry = At(11, "Monza", 10);
+        var changed = entry with { Recording = entry.Recording! with { SessionType = 5 }, TimedLaps = 7 };
+
+        Assert.Equal((5, 7), (changed.Info.SessionType, changed.TimedLaps));
     }
 }

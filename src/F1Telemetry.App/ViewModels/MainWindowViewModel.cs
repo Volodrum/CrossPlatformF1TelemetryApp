@@ -107,7 +107,17 @@ public sealed partial class MainWindowViewModel : ObservableObject
         Energy = energy;
         Setups = setups;
         Hub = trackHub;
-        Strip = new SessionStripViewModel(runtime, log);
+        Strip = new SessionStripViewModel(runtime, log) { IsOnScreen = true }; // SESSION is what the app starts on
+        Sessions = new SessionListViewModel(runtime);
+        Sessions.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(SessionListViewModel.Selected))
+            {
+                OnPropertyChanged(nameof(SelectedRecording));
+                OnSelectedRecordingChanged(Sessions.Selected);
+            }
+        };
+        Sessions.Read += OnSessionsRead;
         runtime.SessionsChanged += (_, _) => Dispatcher.UIThread.Post(() => _ = FollowSessionsAsync());
         trackHub.SessionOpened += session => _ = OpenSessionAsync(session);
         Settings = settings;
@@ -172,13 +182,22 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public HubViewModel Hub { get; }
     public SettingsViewModel Settings { get; }
     public IReadOnlyList<SourceOption> Sources { get; }
-    public ObservableCollection<RecordingItemViewModel> Recordings { get; } = [];
+
+    /// <summary>The sidebar.</summary>
+    public SessionListViewModel Sessions { get; }
 
     /// <summary>Set by the view: opens a file picker and returns the chosen .f1rec path.</summary>
     public Func<Task<string?>>? PickReplayFile { get; set; }
 
     [ObservableProperty] public partial bool IsRecording { get; set; }
-    [ObservableProperty] public partial RecordingItemViewModel? SelectedRecording { get; set; }
+
+    /// <summary>The open session.</summary>
+    public RecordingItemViewModel? SelectedRecording
+    {
+        get => Sessions.Selected;
+        set => Sessions.Selected = value;
+    }
+
     [ObservableProperty] public partial MainTab SelectedTab { get; set; }
 
     /// <summary>Settings is a page of its own, opened from the toolbar, not one of the section tabs.</summary>
@@ -288,32 +307,48 @@ public sealed partial class MainWindowViewModel : ObservableObject
         set => _overlays.GloballyVisible = value;
     }
 
-    partial void OnSelectedRecordingChanged(RecordingItemViewModel? value)
+    // The open session as its pages were last told to show it.
+    private RecordingInfo? _shown;
+
+    private void OnSelectedRecordingChanged(RecordingItemViewModel? value)
     {
         PendingDelete = null;
-        Strip.Show(value?.Entry);
-        _ = Session.LoadAsync(value?.Info);
-
-        // An open lap belongs to the recording it came from; another recording starts on its lap list.
-        if (value?.Info.Id != _lapRecordingId)
-        {
-            _lapRecordingId = null;
-            if (_lastSessionTab == MainTab.LapDetail)
-            {
-                _lastSessionTab = MainTab.Laps;
-            }
-
-            if (SelectedTab == MainTab.LapDetail)
-            {
-                SelectedTab = MainTab.Laps;
-            }
-        }
-
+        _shown = value?.Info;
+        Strip.Show(value is { HasDetails: true } ? value.Entry : null);
+        OnPropertyChanged(nameof(CanDelete));
+        OnPropertyChanged(nameof(DeleteTip));
+        _ = Session.LoadAsync(value?.Entry);
+        CloseLapOfAnother(value?.Info.Id);
         if (SelectedTab == MainTab.Energy)
         {
             _ = ActivateEnergyAsync();
         }
     }
+
+    /// <summary>An open lap belongs to the recording it came from: another session, or this one without its recording, starts on its lap list.</summary>
+    private void CloseLapOfAnother(long? recordingId)
+    {
+        if (recordingId == _lapRecordingId)
+        {
+            return;
+        }
+
+        _lapRecordingId = null;
+        if (_lastSessionTab == MainTab.LapDetail)
+        {
+            _lastSessionTab = MainTab.Laps;
+        }
+
+        if (SelectedTab == MainTab.LapDetail)
+        {
+            SelectedTab = MainTab.Laps;
+        }
+    }
+
+    /// <summary>The open session has a recording to delete.</summary>
+    public bool CanDelete => SelectedRecording is not { IsHubOnly: true };
+
+    public string DeleteTip => CanDelete ? "Delete the open session's recording" : "Kept only in the hub. Remove it there, on SESSIONS.";
 
     public MainSection Section => SelectedTab switch
     {
@@ -419,24 +454,20 @@ public sealed partial class MainWindowViewModel : ObservableObject
     /// <summary>A session picked in the hub, on its laps.</summary>
     private async Task OpenSessionAsync(TrackSession session)
     {
-        if (session.Recording is not { } recording)
-        {
-            return;
-        }
-
+        var key = session.Recording is { } recording ? (recording.Id, recording.SessionUid) : (session.Saved!.RecordingId, session.Saved.SessionUid);
         try
         {
-            if (Recordings.All(r => r.Info.Id != recording.Id))
+            if (Sessions.Rows.All(r => r.Entry.Key != key))
             {
-                await RefreshRecordingsAsync(recording.Id);
+                await Sessions.RefreshAsync(key);
             }
 
-            SelectedRecording = Recordings.FirstOrDefault(r => r.Info.Id == recording.Id);
+            SelectedRecording = Sessions.Rows.FirstOrDefault(r => r.Entry.Key == key);
             BackToLaps();
         }
         catch (Exception ex)
         {
-            _log.LogError(ex, "Opening session {Id} failed", recording.Id);
+            _log.LogError(ex, "Opening session {Id} failed", session.Info.Id);
         }
     }
 
@@ -448,6 +479,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
         Session.SelectedLap = null; // so the same lap can be opened again
         SelectedTab = MainTab.Laps;
     }
+
+    [RelayCommand]
+    private void SetSessionTab(MainTab tab) => SelectedTab = tab;
 
     partial void OnSelectedTabChanged(MainTab value)
     {
@@ -512,7 +546,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         try
         {
-            await Energy.LoadAsync(SelectedRecording?.Info);
+            await Energy.LoadAsync(SelectedRecording?.Entry);
         }
         catch (Exception ex)
         {
@@ -526,83 +560,34 @@ public sealed partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     private void ToggleRecording() => _runtime.Recorder.Toggle();
 
-    private Task _reading = Task.CompletedTask;
-    private bool _readAgain;
-    private long? _select;
-
-    /// <summary>
-    /// Reads the recordings again, one read at a time: asked for while one runs, it reads once more after it. The
-    /// selection stays on its recording unless another one is asked for.
-    /// </summary>
     [RelayCommand]
-    private Task RefreshRecordingsAsync(long? select = null)
+    private Task RefreshRecordingsAsync() => Sessions.RefreshAsync();
+
+    /// <summary>The list was read again: the strip and the pages of the open session follow what changed in it.</summary>
+    private void OnSessionsRead()
     {
-        _select = select ?? _select;
-        _readAgain = true;
-        return _reading.IsCompleted ? _reading = ReadAsync() : _reading;
-
-        async Task ReadAsync()
-        {
-            while (_readAgain)
-            {
-                _readAgain = false;
-                var store = _runtime.Store;
-                ShowSessions(SessionList.Of(await store.GetRecordingsAsync(), await store.GetHubSessionsAsync(), await store.GetLapSummariesAsync(), _runtime.Recorder.ActiveRecordingId));
-            }
-        }
-    }
-
-    /// <summary>
-    /// Brings the list up to date row by row, so the selected row stays the same one: filling it afresh would drop the
-    /// selection for a moment, and with it the open lap.
-    /// </summary>
-    private void ShowSessions(IReadOnlyList<SessionEntry> sessions)
-    {
-        // The sidebar lists the current game's recordings: a session or a setup never mixes games.
-        var shown = sessions.Where(s => s.Recording is not null && GameCatalog.ForFormat(s.Info.Format).Id == Game.Id).ToList();
-        var ids = shown.Select(s => s.Info.Id).ToHashSet();
-        var before = SelectedRecording?.Info;
-        for (var i = Recordings.Count - 1; i >= 0; i--)
-        {
-            if (!ids.Contains(Recordings[i].Info.Id))
-            {
-                Recordings.RemoveAt(i);
-            }
-        }
-
-        for (var i = 0; i < shown.Count; i++)
-        {
-            if (Recordings.FirstOrDefault(r => r.Info.Id == shown[i].Info.Id) is { } row)
-            {
-                row.Update(shown[i]);
-            }
-            else
-            {
-                Recordings.Insert(Math.Min(i, Recordings.Count), new RecordingItemViewModel(shown[i]));
-            }
-        }
-
-        if (PendingDelete is { } pending && !ids.Contains(pending.Info.Id))
+        if (PendingDelete is { } pending && !Sessions.Rows.Contains(pending))
         {
             PendingDelete = null;
         }
 
-        var selectedId = _select ?? before?.Id;
-        _select = null;
-        SelectedRecording = Recordings.FirstOrDefault(r => r.Info.Id == selectedId);
         Strip.Show(SelectedRecording?.Entry);
-        if (SelectedRecording is { } selected && selected.Info.Id == before?.Id && selected.Info != before)
+        OnPropertyChanged(nameof(CanDelete));
+        OnPropertyChanged(nameof(DeleteTip));
+        if (SelectedRecording is { } open && open.Info != _shown)
         {
-            _ = ReloadSessionAsync(selected.Info);
+            _shown = open.Info;
+            CloseLapOfAnother(open.Info.Id);
+            _ = ReloadSessionAsync(open.Entry);
         }
     }
 
     /// <summary>The open session's recording changed (its type, its end): its pages are read again, an open lap stays.</summary>
-    private async Task ReloadSessionAsync(RecordingInfo recording)
+    private async Task ReloadSessionAsync(SessionEntry session)
     {
         try
         {
-            await Session.LoadAsync(recording);
+            await Session.LoadAsync(session);
             if (SelectedTab == MainTab.Energy)
             {
                 await ActivateEnergyAsync();
@@ -610,7 +595,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            _log.LogError(ex, "Reading session {Id} again failed", recording.Id);
+            _log.LogError(ex, "Reading session {Id} again failed", session.Info.Id);
         }
     }
 
@@ -632,7 +617,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private void DeleteRecording(RecordingItemViewModel? item)
     {
         item ??= SelectedRecording;
-        if (item is null)
+        if (item is null or { IsHubOnly: true })
         {
             return;
         }
@@ -664,10 +649,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
             return;
         }
 
-        var captures = await _runtime.DeleteRecordingAsync(item.Info);
+        var recording = item.Info; // a saved session's row becomes its hub copy's meanwhile
+        var captures = await _runtime.DeleteRecordingAsync(recording);
         await RefreshRecordingsAsync();
         var mb = (captures.Bytes / 1_000_000.0).ToString("0", System.Globalization.CultureInfo.InvariantCulture);
-        StatusMessage = $"Deleted recording #{item.Info.Id}"
+        StatusMessage = $"Deleted recording #{recording.Id}"
             + (captures.Deleted.Count switch { 0 => "", 1 => $" and its raw capture ({mb} MB)", var n => $" and its {n} raw captures ({mb} MB)" })
             + (captures.Failed.Count > 0 ? $". Could not delete {string.Join(", ", captures.Failed.Select(Path.GetFileName))}: the file is in use." : ".");
     }
@@ -715,7 +701,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
         try
         {
             await _runtime.Store.FlushAsync();
-            await RefreshRecordingsAsync(state.RecordingId);
+            var recording = state.RecordingId is { } id ? await _runtime.Store.GetRecordingAsync(id) : null;
+            await Sessions.RefreshAsync(recording is null ? null : (recording.Id, recording.SessionUid));
         }
         catch (Exception ex)
         {
@@ -787,7 +774,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
         {
             if (SelectedRecording is { } row && row.Info.Id == info.Id)
             {
-                row.Update(row.Entry with { Recording = info });
+                _shown = info;
+                row.Update(row.Entry with { Recording = info }, row.HasDetails);
             }
         }
 

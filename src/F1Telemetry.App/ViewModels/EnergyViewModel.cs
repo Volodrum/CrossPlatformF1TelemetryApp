@@ -7,6 +7,7 @@ using F1Telemetry.App.Controls;
 using F1Telemetry.App.Services;
 using F1Telemetry.Core.Energy;
 using F1Telemetry.Core.Formatting;
+using F1Telemetry.Core.Hub;
 using F1Telemetry.Core.Models;
 using F1Telemetry.Core.Tracks;
 using F1Telemetry.Protocol.Lookups;
@@ -315,9 +316,25 @@ public sealed partial class EnergyViewModel : ObservableObject
     [RelayCommand]
     private void SetUnit(EnergyUnit unit) => Unit = unit;
 
-    /// <summary>Shows <paramref name="recording"/>, unless it is already shown and finished (a live one is reloaded).</summary>
-    public async Task LoadAsync(RecordingInfo? recording)
+    private const string Deleted = "The recording was deleted: the battery's trace went with it. The hub keeps what the ERS plan uses.";
+
+    /// <summary>Shows a session, unless it is already shown and finished (a live one is reloaded). One without a recording has no battery trace.</summary>
+    public async Task LoadAsync(SessionEntry? session)
     {
+        if (session is { Recording: null })
+        {
+            _loadVersion++;
+            Recording = null;
+            Plan.Clear();
+            Sessions.Clear();
+            HasOtherSessions = false;
+            Clear(Deleted);
+            Guide.Clear(Deleted);
+            ShowModel(null, session.Info);
+            return;
+        }
+
+        var recording = session?.Recording;
         if (recording is not null && recording.Id == Recording?.Id && recording.EndTime is not null && Laps.Count > 0)
         {
             return;

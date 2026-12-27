@@ -1,4 +1,5 @@
 using F1Telemetry.Core.Models;
+using F1Telemetry.Protocol;
 
 namespace F1Telemetry.Core.Hub;
 
@@ -8,17 +9,28 @@ namespace F1Telemetry.Core.Hub;
 /// <param name="IsLive">Being recorded right now.</param>
 public sealed record SessionEntry(RecordingInfo? Recording, HubSession? Saved, int TimedLaps, uint BestLapMs, bool IsLive)
 {
-    public HubStatus Status { get; } = SessionStatus.Of(Recording is not null, Saved?.Laps, TimedLaps, IsLive);
+    public HubStatus Status => SessionStatus.Of(Recording is not null, Saved?.Laps, TimedLaps, IsLive);
 
     /// <summary>The recording, else the hub copy as one (with a negative id, see <see cref="HubSession.AsRecording"/>).</summary>
-    public RecordingInfo Info { get; } = Recording ?? Saved!.AsRecording();
+    public RecordingInfo Info => Recording ?? Saved!.AsRecording();
 
     /// <summary>What it is known by: the same before and after its recording is deleted.</summary>
     public (long RecordingId, string SessionUid) Key => Recording is { } r ? (r.Id, r.SessionUid) : (Saved!.RecordingId, Saved.SessionUid);
 }
 
+/// <summary>A track's sessions in one game format; those without a track are together.</summary>
+public sealed record SessionGroup(GameFormat Format, int TrackId, string TrackName, IReadOnlyList<SessionEntry> Entries);
+
 public static class SessionList
 {
+    /// <summary>The sessions under their tracks: the track driven last first, the newest session of each first.</summary>
+    public static IReadOnlyList<SessionGroup> GroupByTrack(IReadOnlyList<SessionEntry> entries) =>
+    [
+        .. entries.OrderByDescending(e => e.Info.StartTime)
+            .GroupBy(e => (e.Info.Format, TrackId: Math.Max(e.Info.TrackId, -1)))
+            .Select(g => new SessionGroup(g.Key.Format, g.Key.TrackId, g.Key.TrackId < 0 ? "Unknown" : g.First().Info.TrackName, [.. g])),
+    ];
+
     /// <summary>Every session once, the newest first.</summary>
     /// <param name="laps">See <see cref="Recording.ITelemetryStore.GetLapSummariesAsync"/>.</param>
     /// <param name="live">The recording running now.</param>

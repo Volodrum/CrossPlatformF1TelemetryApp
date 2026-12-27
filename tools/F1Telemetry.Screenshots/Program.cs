@@ -26,8 +26,8 @@ using Microsoft.Extensions.DependencyInjection;
 // --hub: only the hub's pages (14, 24–35), with their checks; --hub-pages and --hub-tune run half of it each.
 // --hub-looks, --hub-figures, --hub-tracks and --hub-speed: --hub-pages in four parts, how the pages look at both window
 // sizes, what their figures do, going from track to track, and how long opening a track takes.
-// --session: only the session's pages (01–23, 36–39), with their checks; --session-looks and --session-acts run half of it
-// each. The parts can run at the same time.
+// --session: only the session's pages (01–23, 36–39), with their checks; --session-looks, --session-acts, --session-links
+// and --session-list run a part of it each. The parts can run at the same time.
 // --hub-empty: only the hub without any recording (31), its library filled from a file.
 var overlaysOnly = args.Contains("--overlays");
 var lapOnly = args.Contains("--lap");
@@ -40,7 +40,11 @@ var hubTune = args.Contains("--hub-tune");
 var hubOnly = args.Contains("--hub") || hubPages || hubTune;
 var sessionLooks = args.Contains("--session-looks");
 var sessionActs = args.Contains("--session-acts");
-var sessionOnly = args.Contains("--session") || sessionLooks || sessionActs;
+var sessionLinks = args.Contains("--session-links");
+var sessionList = args.Contains("--session-list");
+var sessionOnly = args.Contains("--session") || sessionLooks || sessionActs || sessionLinks || sessionList;
+// The parts share the machine when they run at the same time: a time measured then may be this much longer.
+var slow = args.Contains("--alone") ? 1 : 4;
 var hubEmpty = args.Contains("--hub-empty");
 var output = Path.GetFullPath(args.FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal)) ?? "screenshots");
 Directory.CreateDirectory(output);
@@ -486,6 +490,7 @@ if (!hubOnly)
     // Not recording: the toolbar's quiet START button (solid red is kept for a recording in progress).
     runtime.Recorder.Stop();
     Pump(runtime.Store.FlushAsync(), 600);
+    PumpUntil(() => !sessionOnly || vm.StatusMessage.StartsWith("Recording #3 finished", StringComparison.Ordinal), 20);
     Check(vm.StatusMessage == "Recording #3 finished · 5 laps · not saved to the hub" || !sessionOnly, $"what a finished recording has is said ({vm.StatusMessage})");
     Capture(window, "01-idle");
 }
@@ -500,13 +505,13 @@ CaptureTune(window);
 
 void CaptureSessionPages(Window window)
 {
-if (sessionActs)
+if (sessionActs || sessionLinks || sessionList)
 {
     CheckSessionActs(window);
     return;
 }
 
-vm.SelectedRecording = vm.Recordings.FirstOrDefault();
+vm.SelectedRecording = vm.Sessions.Rows.FirstOrDefault();
 Pump(vm.Session.RefreshAsync(), 300);
 vm.SelectedTab = MainTab.Laps;
 Capture(window, "02-laps");
@@ -551,7 +556,7 @@ if (window.GetVisualDescendants().OfType<OverlaysView>().FirstOrDefault()?.GetVi
     overlaysScroll.Offset = default;
 }
 
-vm.SelectedRecording = vm.Recordings.First(r => r.Description == "Two stops");
+vm.SelectedRecording = vm.Sessions.Rows.First(r => r.Description == "Two stops");
 Pump(vm.Session.RefreshAsync(), 300);
 vm.SelectedTab = MainTab.Strategy;
 Capture(window, "11-strategy-two-stops");
@@ -600,8 +605,8 @@ if (window.FindControl<Button>("GameButton") is { Flyout: { } games } gameButton
 }
 
 // Energy: the one-stop race's battery map, lap summary and trace, with the two-stop race's typical laps added.
-vm.SelectedRecording = vm.Recordings.First(r => r.Description == "One stop");
-settings.Current.SetEnergyPool(GameFormat.F1_26, 11, vm.Recordings.Where(r => r.Description is "One stop" or "Two stops").Select(r => r.Info.Id));
+vm.SelectedRecording = vm.Sessions.Rows.First(r => r.Description == "One stop");
+settings.Current.SetEnergyPool(GameFormat.F1_26, 11, vm.Sessions.Rows.Where(r => r.Description is "One stop" or "Two stops").Select(r => r.Info.Id));
 vm.SelectedTab = MainTab.Energy;
 Pump(vm.ActivateEnergyAsync(), 1500);
 Capture(window, "13-energy");
@@ -619,9 +624,171 @@ if (!sessionLooks)
 
 void CheckSessionActs(Window window)
 {
-    CheckSessionFollows();
-    CheckDeleteBox(window);
-    CheckSessionLinks(window);
+    if (!sessionLinks && !sessionList)
+    {
+        CheckSessionFacts(window);
+        CheckSessionFollows();
+        CheckDeleteBox(window);
+    }
+
+    if (!sessionActs && !sessionList)
+    {
+        CheckSessionLinks(window);
+    }
+
+    if (!sessionActs && !sessionLinks)
+    {
+        CheckSessionList(window);
+    }
+}
+
+// The sidebar: sessions under their tracks, which fold, and which keys and clicks move through; how fast a long list is there.
+void CheckSessionList(Window window)
+{
+    var list = vm.Sessions;
+    SeedOtherTrack();
+    Pump(runtime.Store.FlushAsync());
+    Pump(list.RefreshAsync(), 300);
+    vm.SelectedTab = MainTab.Laps;
+    Check(list.Groups.Select(g => g.Title).SequenceEqual(["MONZA · F1 26", "SPA · F1 26"]) && list.Groups.Select(g => g.Count).SequenceEqual([3, 1]),
+        $"the sessions stand under their tracks, the newest first ({string.Join(", ", list.Groups.Select(g => $"{g.Title} {g.Count}"))})");
+    Check(list.Groups.Select(g => g.IsOpen).SequenceEqual([true, false]), "at first only the newest track is open");
+
+    var panel = window.GetVisualDescendants().OfType<SessionListPanel>().Single();
+    List<string?> Texts(Control view) => [.. view.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text)];
+    ListBoxItem Item(object item) => panel.GetVisualDescendants().OfType<ListBoxItem>().Single(i => i.DataContext == item && i.IsEffectivelyVisible);
+    void Click(Control view)
+    {
+        var at = view.TranslatePoint(new Point(view.Bounds.Width / 2, view.Bounds.Height / 2), window)!.Value;
+        window.MouseDown(at, Avalonia.Input.MouseButton.Left);
+        window.MouseUp(at, Avalonia.Input.MouseButton.Left);
+        Pump(minMs: 200);
+    }
+
+    var one = list.Rows.First(r => r.Description == "One stop");
+    var live = list.Rows.First(r => r.IsLive);
+    var spa = list.Groups[1];
+    var texts = Texts(Item(one));
+    var best = F1Telemetry.Core.Formatting.TimeFormat.Lap(one.Entry.BestLapMs);
+    Check(texts.Contains(Loc.T("Race"), StringComparer.CurrentCultureIgnoreCase) && texts.Contains(Loc.T("NOT SAVED")) && texts.Contains(Loc.T("12 laps")) && texts.Contains(best) && one.When == one.Info.StartTime.LocalDateTime.ToString("d MMM HH:mm", System.Globalization.CultureInfo.InvariantCulture),
+        $"a row has the session, what the hub has of it, its laps and best lap ({string.Join(" | ", texts)})");
+    Check(one.Tip.Contains("#1", StringComparison.Ordinal), $"its number is in the tooltip ({one.Tip.ReplaceLineEndings(" / ")})");
+    var lastYear = new RecordingItemViewModel(one.Entry with { Recording = one.Info with { StartTime = new DateTimeOffset(DateTime.Now.Year - 1, 12, 26, 20, 29, 0, TimeSpan.Zero) } });
+    Check(lastYear.When == $"26 Dec {DateTime.Now.Year - 1}", $"one of another year has the year in place of the time ({lastYear.When})");
+    Check(Texts(Item(live)).Contains(Loc.T("LIVE")) && !Texts(Item(live)).Contains(Loc.T("RECORDING")), "the session being recorded has its LIVE plate");
+    foreach (var (width, height) in new[] { (1440, 900), (1100, 700) })
+    {
+        (window.Width, window.Height) = (width, height);
+        Pump(minMs: 200);
+        CheckNothingCut(panel, $"the sessions list at {width} px");
+    }
+
+    Capture(window, "38s-session-list-small");
+    (window.Width, window.Height) = (1440, 900);
+    vm.SelectedRecording = list.Rows.First(r => r.Description == "Two stops");
+    Pump(minMs: 300);
+    Capture(window, "38-session-list");
+
+    // Folding, by click; what is folded stays so, and the open session stays open.
+    Click(Item(spa));
+    Check(spa.IsOpen && vm.SelectedRecording?.Description == "Two stops", "a click on a track opens it and leaves the session");
+    Click(Item(spa));
+    Check(!spa.IsOpen, "another click folds it");
+    var monza = list.Groups[0];
+    Click(Item(monza));
+    Pump(list.RefreshAsync(), 200);
+    Check(!monza.IsOpen && !spa.IsOpen && list.Groups[0] == monza && vm.SelectedRecording?.Description == "Two stops" && vm.Session.Recording?.Id == vm.SelectedRecording.Info.Id,
+        "what is folded stays so when the list is read again, with the session in it still open");
+    Click(Item(monza));
+    Check(Item(vm.SelectedRecording!).IsSelected, "unfolded, the open session is marked again");
+    vm.SelectedRecording = spa.Rows[0];
+    Pump(minMs: 200);
+    Check(spa.IsOpen && Item(spa.Rows[0]).IsSelected, "a session's track opens with it");
+
+    // Up and Down go from session to session, over the tracks' titles.
+    var order = list.Groups.SelectMany(g => g.Rows).ToList();
+    Click(Item(order[^2]));
+    Check(vm.SelectedRecording == order[^2], "a click opens a session");
+    window.KeyPress(Avalonia.Input.Key.Down, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.ArrowDown, null);
+    Pump(minMs: 200);
+    Check(vm.SelectedRecording == order[^1], $"Down goes to the next track's session ({vm.SelectedRecording?.Tip.ReplaceLineEndings(" / ")})");
+    window.KeyPress(Avalonia.Input.Key.Up, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.ArrowUp, null);
+    Pump(minMs: 200);
+    Check(vm.SelectedRecording == order[^2], "and Up back");
+
+    // A saved session's recording is deleted while it is open.
+    var read = runtime.Hub.SessionsAsync(GameFormat.F1_26, 11);
+    Pump(read);
+    Pump(runtime.Hub.SaveAsync([read.Result.Single(s => s.Recording?.Id == one.Info.Id)]));
+    vm.SelectedRecording = one;
+    PumpUntil(() => one.Entry.Saved is not null && vm.Session.Recording?.Id == one.Info.Id && vm.Session.Stints.Count == 2, 20);
+    List<string> Shown() =>
+    [
+        vm.Session.Header, vm.Session.HeaderPlate, vm.Session.HeaderDetail,
+        .. vm.Session.Laps.Select(l => $"{l.Label} {l.LapTime.Text} {l.S1.Text} {l.S2.Text} {l.S3.Text} {l.Delta} {l.TyreText} {l.Position}"),
+        .. vm.Session.Stints.Select(s => $"{s.Stint.Compound} {s.Stint.StartLap}-{s.Stint.EndLap} {s.Stint.AverageWearCombined:0.000} {s.Stint.AverageFuelPerLap:0.000}"),
+        .. vm.Session.PitStops.Select(s => $"{s.Laps} {s.Loss} {s.Detail}"),
+    ];
+    var shown = Shown();
+    vm.DeleteRecordingCommand.Execute(one);
+    Pump(vm.ConfirmDeleteCommand.ExecuteAsync(null), 100);
+    var deleted = vm.StatusMessage;
+    PumpUntil(() => vm.Session.IsHubOnly, 20);
+    Check(vm.SelectedRecording == one && one.Entry.Status == F1Telemetry.Core.Hub.HubStatus.HubOnly && Texts(Item(one)).Contains(Loc.T("HUB ONLY")) && deleted.StartsWith("Deleted recording #1", StringComparison.Ordinal),
+        $"a saved session stays open when its recording is deleted, as HUB ONLY ({deleted}, {vm.SelectedRecording?.Status.Text})");
+    Check(shown.Count > 15 && Shown().SequenceEqual(shown), $"with the laps, stints and pit stops it had ({shown.Count} lines, not {string.Join(" / ", Shown().Except(shown))})");
+    Check(vm.Session.PositionChart is { XIsTime: false, Series: [var positions] } && positions.X.SequenceEqual(vm.Session.ClassifiedLaps.Where(l => l.CarPosition is not null).Select(l => (double)l.LapNumber)), "its positions have one point a lap");
+    Check(vm.Strip is { CanSave: false, HasHub: true } && vm.Strip.Status.Text == "HUB ONLY", "its strip says so and has nothing to save");
+    const string lapsOnly = "The recording was deleted: only its lap times are kept.";
+    var lapRow = window.GetVisualDescendants().OfType<LapsView>().Single().GetVisualDescendants().OfType<ListBoxItem>().First();
+    Click(lapRow);
+    Check(!vm.IsLapOpen && vm.Session.SelectedLap is null && ToolTip.GetTip(lapRow) as string == lapsOnly, "a lap of it can't be opened, and its row says why");
+    var delete = panel.GetVisualDescendants().OfType<Button>().Single(b => ReferenceEquals(b.Command, vm.DeleteRecordingCommand));
+    Check(!delete.IsEffectivelyEnabled && ToolTip.GetTip(delete) as string == "Kept only in the hub. Remove it there, on SESSIONS." && ToolTip.GetShowOnDisabled(delete), "it can't be deleted here, and the button says where");
+    Capture(window, "39-session-hub-only");
+    vm.SelectedTab = MainTab.Energy;
+    Pump(minMs: 300);
+    CheckNothingCut(window.GetVisualDescendants().OfType<EnergyView>().Single(), "ENERGY of a hub-only session");
+    Check(vm.Energy is { HasData: false } && Texts(window.GetVisualDescendants().OfType<EnergyView>().Single()).Contains(Loc.T("The recording was deleted: the battery's trace went with it. The hub keeps what the ERS plan uses.")), $"ENERGY says what is left ({vm.Energy.EmptyText})");
+    vm.SelectedTab = MainTab.Strategy;
+    Pump(minMs: 300);
+    Capture(window, "39b-session-hub-only-strategy");
+
+    // From the hub's row, with another session open.
+    vm.SelectedRecording = list.Rows.First(r => r.Description == "Two stops");
+    Check(delete.IsEffectivelyEnabled, "another session can be deleted");
+    Pump(vm.Hub.ShowTrackAsync(GameFormat.F1_26, 11));
+    var hubRow = vm.Hub.Sessions.Single(s => !s.Session.HasRecording);
+    vm.Hub.OpenSessionCommand.Execute(hubRow);
+    PumpUntil(() => vm.Session.IsHubOnly, 20);
+    Check(vm.SelectedRecording == one && vm.SelectedTab == MainTab.Laps && Shown().SequenceEqual(shown), "OPEN on its row in the hub shows it");
+
+    // A long list: the rows at once, what the hub has and the laps after.
+    var start = DateTimeOffset.UtcNow.AddDays(-30);
+    for (var i = 0; i < 300; i++)
+    {
+        var id = runtime.Store.BeginRecording(new NewRecording($"many{i}", "Many", i % 20, $"Track {i % 20}", 15, GameFormat.F1_26));
+        runtime.Store.UpdateRecording(id, startTime: start.AddHours(-i), endTime: start.AddHours(-i).AddMinutes(20));
+        for (var lap = 1; lap <= 10; lap++)
+        {
+            runtime.Store.UpsertLap(id, new LapRecord { LapNumber = lap, LapTimeMs = (uint)(90_000 + lap * 60 + i), Sector1Ms = 30_000, Sector2Ms = 30_000, Sector3Ms = 30_000, Compound = "Medium", ActualCompound = "C3" });
+        }
+    }
+
+    Pump(runtime.Store.FlushAsync());
+    var many = 0;
+    var clock = System.Diagnostics.Stopwatch.StartNew();
+    var reading = list.RefreshAsync();
+    while ((many = list.Rows.Count(r => r.Description == "Many")) < 300 && clock.ElapsedMilliseconds < 10_000)
+    {
+        Dispatcher.UIThread.RunJobs();
+        Thread.Sleep(1);
+    }
+
+    var rows = clock.ElapsedMilliseconds;
+    Pump(reading);
+    var details = clock.ElapsedMilliseconds;
+    Check(many == 300 && rows < 300 * slow && details < 2000 * slow && list.Rows.All(r => r.HasDetails), $"300 more recordings are listed after {rows} ms, their laps after {details} ms");
 }
 
 // From a session to its track in the hub and back: the strip under its title, SAVE FIRST…, and OPEN on the hub's rows.
@@ -631,8 +798,8 @@ void CheckSessionLinks(Window window)
     var spa = SeedOtherTrack();
     Pump(runtime.Store.FlushAsync());
     Pump(vm.RefreshRecordingsCommand.ExecuteAsync(null), 300);
-    var two = vm.Recordings.First(r => r.Description == "Two stops");
-    var one = vm.Recordings.First(r => r.Description == "One stop");
+    var two = vm.Sessions.Rows.First(r => r.Description == "Two stops");
+    var one = vm.Sessions.Rows.First(r => r.Description == "One stop");
     vm.SelectedRecording = two;
     vm.SelectedTab = MainTab.Laps;
     Pump(vm.Session.RefreshAsync(), 300);
@@ -643,9 +810,14 @@ void CheckSessionLinks(Window window)
     Check(!vm.Strip.HasMeasured, "a session that added nothing to the data guide names nothing");
     vm.SelectedRecording = one;
     PumpUntil(() => vm.Strip.HasMeasured, 20);
+    var (chip, measured) = (header.GetVisualDescendants().OfType<ContentControl>().First(c => c.Content == vm.Strip.Status), header.GetVisualDescendants().OfType<WrapPanel>().Single(w => w.Classes.Contains("measured")));
     Check(vm.Strip.Measured.Any(m => m.Title == "Hard long run") && vm.Strip.FirstMeasured.Length > 0,
         $"the strip names what was measured in the session ({string.Join(" · ", vm.Strip.Measured.Select(m => m.Title))})");
-    foreach (var (width, height) in new[] { (1440, 900), (1100, 700) })
+    (window.Width, window.Height) = (1100, 900);
+    Pump(minMs: 300);
+    CheckNothingCut(header, "the session's title in a narrow, high window");
+    Check(measured.Bounds.Y >= chip.Bounds.Bottom, "what was measured has its own line in a narrow window with the height for it");
+    foreach (var (width, height) in new[] { (1100, 700), (1440, 900) })
     {
         (window.Width, window.Height) = (width, height);
         foreach (var tab in new[] { MainTab.Laps, MainTab.Strategy, MainTab.Energy })
@@ -659,6 +831,8 @@ void CheckSessionLinks(Window window)
         vm.SelectedTab = MainTab.Laps;
         Pump(minMs: 300);
         CheckNothingCut(window.GetVisualDescendants().OfType<LapsView>().Single(), $"the lap list at {width} px");
+        var names = measured.GetVisualDescendants().OfType<WrapPanel>().Single();
+        Check(measured.Bounds.Y < chip.Bounds.Bottom && chip.Bounds.Width < 150 && names.IsEffectivelyVisible == width > 1200, $"what was measured stands beside the chip at {width} px, {(width > 1200 ? "by name" : "only how much")}");
         Capture(window, width == 1440 ? "37-session-strip" : "37s-session-strip-small");
     }
 
@@ -676,15 +850,15 @@ void CheckSessionLinks(Window window)
     runtime.Store.EndRecording(untimed);
     Pump(runtime.Store.FlushAsync());
     Pump(vm.RefreshRecordingsCommand.ExecuteAsync(null), 300);
-    vm.SelectedRecording = vm.Recordings.First(r => r.Info.Id == untimed);
+    vm.SelectedRecording = vm.Sessions.Rows.First(r => r.Info.Id == untimed);
     Check(!vm.Strip.HasMeasured, "what the session before measured goes with it");
     PumpUntil(() => !vm.Strip.IsMeasuring);
     Check(!vm.Strip.IsMeasuring && !vm.Strip.HasMeasured && !vm.Strip.CanSave, "a session of one untimed lap measured nothing");
-    vm.SelectedRecording = vm.Recordings.First(r => r.IsLive);
+    vm.SelectedRecording = vm.Sessions.Rows.First(r => r.IsLive);
     Pump(minMs: 200);
     Check(!vm.Strip.IsMeasuring && !vm.Strip.HasMeasured, "nothing is worked out while a session is being recorded");
-    Pump(runtime.DeleteRecordingAsync(vm.Recordings.First(r => r.Info.Id == untimed).Info), 300);
-    two = vm.Recordings.First(r => r.Info.Id == two.Info.Id);
+    Pump(runtime.DeleteRecordingAsync(vm.Sessions.Rows.First(r => r.Info.Id == untimed).Info), 300);
+    two = vm.Sessions.Rows.First(r => r.Info.Id == two.Info.Id);
     vm.SelectedRecording = two;
 
     // What the strip offers follows from the session.
@@ -766,13 +940,13 @@ void CheckSessionLinks(Window window)
     Pump(minMs: 200);
     var row = hub.Sessions.First(s => s.Session.Recording?.Id == one.Info.Id);
     var open = window.GetVisualDescendants().OfType<Button>().Where(b => ReferenceEquals(b.Command, hub.OpenSessionCommand) && b.IsEffectivelyVisible).ToList();
-    Check(open.Count == hub.Sessions.Count(s => s.Session.HasRecording), $"every session with a recording has an OPEN button ({open.Count})");
+    Check(open.Count == hub.Sessions.Count, $"every session has an OPEN button ({open.Count})");
     hub.OpenSessionCommand.Execute(row);
     Pump(minMs: 500);
     Check(vm.IsSessionActive && vm.SelectedTab == MainTab.Laps && vm.SelectedRecording?.Info.Id == one.Info.Id && vm.Session.Recording?.Id == one.Info.Id, "OPEN shows that session's laps");
 
     Pump(runtime.Hub.RemoveAsync([two.Entry.Saved!]));
-    Pump(runtime.DeleteRecordingAsync(vm.Recordings.First(r => r.Info.Id == spa).Info), 800);
+    Pump(runtime.DeleteRecordingAsync(vm.Sessions.Rows.First(r => r.Info.Id == spa).Info), 800);
 }
 
 // What a delete loses, by what the hub has of the session.
@@ -780,7 +954,7 @@ void CheckDeleteBox(Window window)
 {
     vm.SelectedTab = MainTab.Laps;
     (window.Width, window.Height) = (1100, 700);
-    var row = vm.Recordings.First(r => r.Description == "One stop");
+    var row = vm.Sessions.Rows.First(r => r.Description == "One stop");
     vm.SelectedRecording = row;
     var read = runtime.Hub.SessionsAsync(GameFormat.F1_26, 11);
     Pump(read);
@@ -802,7 +976,7 @@ void CheckDeleteBox(Window window)
         var texts = window.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text).ToList();
         Check(row.DeleteWarning == text && texts.Contains(Loc.T(text)) && texts.Contains(Loc.T("This can't be undone.")), $"deleting a {status} session: {row.DeleteWarning}");
         Check(texts.Contains(Loc.T("SAVE FIRST…")) == first, $"and it {(first ? "can" : "need not")} be saved first");
-        CheckNothingCut(window.FindControl<Border>("DeleteBox")!, $"the question before deleting a {status} session");
+        CheckNothingCut(window.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "DeleteBox"), $"the question before deleting a {status} session");
         Capture(window, $"36-delete-{status}");
         vm.CancelDeleteCommand.Execute(null);
     }
@@ -812,6 +986,83 @@ void CheckDeleteBox(Window window)
 }
 
 // What is saved, relabelled or left by a crash elsewhere shows in the sessions at once, and an open lap stays open.
+// The four figures over the tabs: a race's and another session's, what they open, and the room they leave in a small window.
+void CheckSessionFacts(Window window)
+{
+    List<string> Facts() => [.. vm.Session.Facts.All.Select(f => $"{f.Label} {f.Value} {f.Note}".TrimEnd())];
+    void Relabel(long id, int type, string name)
+    {
+        var read = runtime.Hub.SessionsAsync(GameFormat.F1_26, 11);
+        Pump(read);
+        Pump(runtime.Hub.SetSessionTypeAsync(read.Result.Single(s => s.Recording?.Id == id), type));
+        PumpUntil(() => vm.Session.HeaderPlate == name, 10);
+    }
+
+    var race = vm.Sessions.Rows.First(r => r.Description == "One stop");
+    vm.SelectedRecording = race;
+    vm.SelectedTab = MainTab.Laps;
+    PumpUntil(() => vm.Session.HeaderDetail == "12 laps" && vm.Session.Facts.All[0].Note == "L8 · H", 20);
+    var lost = vm.Session.PitStops[0].Loss;
+    Check(Facts() is ["BEST LAP 1:24.133 L8 · H", _, "FINISHED P3 P4 after lap 1", var stops] && Facts()[1].EndsWith("10 laps", StringComparison.Ordinal) && stops == $"PIT STOPS 1 {lost} s lost", $"a race's facts ({string.Join(" | ", Facts())})");
+
+    var header = window.GetVisualDescendants().OfType<SessionHeader>().Single();
+    foreach (var (width, height) in new[] { (1440, 900), (1100, 700) })
+    {
+        (window.Width, window.Height) = (width, height);
+        PumpUntil(() => !vm.Strip.IsMeasuring && vm.Strip.HasMeasured, 20);
+        Pump(minMs: 200);
+        CheckNothingCut(header, $"the title, strip and facts at {width} px");
+        Capture(window, $"40-session-facts-{width}");
+        if (height == 700)
+        {
+            var laps = window.GetVisualDescendants().OfType<LapsView>().Single().GetVisualDescendants().OfType<ListBox>().Single();
+            var whole = laps.GetVisualDescendants().OfType<ListBoxItem>().Count(i => i.TranslatePoint(new Point(0, i.Bounds.Height), laps) is { } end && end.Y <= laps.Bounds.Height);
+            Check(header.Bounds.Height <= 150, $"title, strip and facts are at most 150 px high in a small window ({header.Bounds.Height:0})");
+            Check(whole >= 6, $"at least 6 laps are on screen in a small window ({whole})");
+        }
+    }
+
+    (window.Width, window.Height) = (1440, 900);
+    Pump(minMs: 200);
+    foreach (var (index, tab) in new[] { (1, MainTab.Strategy), (0, MainTab.Laps), (3, MainTab.Strategy) })
+    {
+        var fact = header.GetVisualDescendants().OfType<Button>().Single(b => b.DataContext == vm.Session.Facts.All[index]);
+        fact.Command!.Execute(fact.CommandParameter);
+        Pump(minMs: 100);
+        Check(vm.SelectedTab == tab, $"{vm.Session.Facts.All[index].Label} opens {tab}");
+    }
+
+    vm.SelectedTab = MainTab.Laps;
+    Relabel(race.Info.Id, 1, "Practice 1");
+    Check(Facts() is ["BEST LAP 1:24.133 L8 · H", _, "LONGEST RUN 6 laps M", var wear] && wear.StartsWith("TYRE WEAR ", StringComparison.Ordinal) && wear.EndsWith(" % per lap front right", StringComparison.Ordinal), $"another session's facts ({string.Join(" | ", Facts())})");
+    CheckNothingCut(header, "a practice session's facts");
+    Capture(window, "40b-session-facts-practice");
+    Relabel(race.Info.Id, 15, "Race");
+
+    var live = vm.Sessions.Rows.First(r => r.IsLive);
+    vm.SelectedRecording = live;
+    PumpUntil(() => vm.Session.HeaderDetail == "5 laps", 20);
+    Check(vm.Session.Facts.All is [_, _, { Label: "POSITION" }, { Label: "PIT STOPS" }], $"a race being driven has a position ({string.Join(" | ", Facts())})");
+    var noStop = new SessionFactsViewModel();
+    noStop.Show(F1Telemetry.Core.Analytics.SessionFacts.Of([.. vm.Session.ClassifiedLaps.Take(2)], null), 15, isLive: false);
+    Check(noStop.All[3] is { Label: "PIT STOPS", Value: "0", Note: "", Tip: null }, "no stop has no note");
+    vm.Session.SelectedLap = vm.Session.Laps[1];
+    PumpUntil(() => vm.IsLapOpen, 10);
+    Pump(minMs: 100);
+    Check(!header.IsEffectivelyVisible, "the facts are hidden while a lap is open");
+    vm.SelectedTab = MainTab.Laps;
+
+    var empty = runtime.Store.BeginRecording(new NewRecording("empty", "Empty", 11, "Monza", 1, GameFormat.F1_26));
+    Pump(runtime.Store.FlushAsync());
+    Pump(vm.RefreshRecordingsCommand.ExecuteAsync(null), 300);
+    vm.SelectedRecording = vm.Sessions.Rows.First(r => r.Info.Id == empty);
+    PumpUntil(() => vm.Session.Recording?.Id == empty && vm.Session.Facts.All[0].Value == "—", 20);
+    Check(vm.Session.Facts.All.All(f => f is { Value: "—", Note: "", Tip.Length: > 0 }), $"a figure there isn't has its reason ({string.Join(" | ", vm.Session.Facts.All.Select(f => $"{f.Value} {f.Tip}"))})");
+    vm.SelectedRecording = race;
+    Pump(runtime.DeleteRecordingAsync(vm.Sessions.Rows.First(r => r.Info.Id == empty).Info));
+    Pump(vm.RefreshRecordingsCommand.ExecuteAsync(null), 300);
+}
+
 void CheckSessionFollows()
 {
     F1Telemetry.Core.Hub.TrackSession Of(long id)
@@ -821,7 +1072,7 @@ void CheckSessionFollows()
         return read.Result.Single(s => s.Recording?.Id == id);
     }
 
-    var race = vm.Recordings.First(r => r.Description == "One stop");
+    var race = vm.Sessions.Rows.First(r => r.Description == "One stop");
     vm.SelectedRecording = race;
     vm.SelectedTab = MainTab.Laps;
     Pump(vm.Session.RefreshAsync(), 200);
@@ -841,14 +1092,14 @@ void CheckSessionFollows()
     var crashed = runtime.Store.BeginRecording(new NewRecording("crash", "Crashed", 11, "Monza", 1, GameFormat.F1_26));
     Pump(runtime.Store.FlushAsync());
     Pump(vm.RefreshRecordingsCommand.ExecuteAsync(null), 300);
-    var live = vm.Recordings.Where(r => r.IsLive).Select(r => r.Description).ToList();
-    Check(vm.Recordings.Any(r => r.Info.Id == crashed && r.Info.EndTime is null) && live is ["Screenshot seed"], $"only the recording running now is LIVE ({string.Join(", ", live)})");
-    vm.DeleteRecordingCommand.Execute(vm.Recordings.First(r => r.Info.Id == crashed));
+    var live = vm.Sessions.Rows.Where(r => r.IsLive).Select(r => r.Description).ToList();
+    Check(vm.Sessions.Rows.Any(r => r.Info.Id == crashed && r.Info.EndTime is null) && live is ["Screenshot seed"], $"only the recording running now is LIVE ({string.Join(", ", live)})");
+    vm.DeleteRecordingCommand.Execute(vm.Sessions.Rows.First(r => r.Info.Id == crashed));
     Pump(vm.ConfirmDeleteCommand.ExecuteAsync(null), 500);
-    Check(vm.Recordings.All(r => r.Info.Id != crashed) && vm.SelectedRecording == race && vm.IsLapOpen, "it can be deleted, and the open lap stays open");
+    Check(vm.Sessions.Rows.All(r => r.Info.Id != crashed) && vm.SelectedRecording == race && vm.IsLapOpen, "it can be deleted, and the open lap stays open");
 
     // Stopped on lap 6: five laps have a time, in the title as in the hub, and the lap list shows all six.
-    vm.SelectedRecording = vm.Recordings.First(r => r.Description == "Screenshot seed");
+    vm.SelectedRecording = vm.Sessions.Rows.First(r => r.Description == "Screenshot seed");
     Pump(vm.Session.RefreshAsync(), 300);
     Pump(vm.Hub.LoadAsync(), 300);
     var detail = vm.Hub.Sessions.First(s => s.Session.Recording?.Id == vm.SelectedRecording!.Info.Id).Detail;

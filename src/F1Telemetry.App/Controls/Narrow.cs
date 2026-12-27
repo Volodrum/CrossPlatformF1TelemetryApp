@@ -92,7 +92,7 @@ public static class Narrow
         if (narrow)
         {
             grid.SetValue(UsualProperty, new Usual(grid.ColumnDefinitions.ToString(), grid.RowDefinitions.ToString(), grid.RowSpacing,
-                [.. grid.Children.Select(c => (Grid.GetRow(c), Grid.GetColumn(c)))]));
+                GetStacks(grid) ? [.. grid.Children.Select(c => (Grid.GetRow(c), Grid.GetColumn(c)))] : []));
             if (GetColumns(grid) is { } columns)
             {
                 grid.ColumnDefinitions = ColumnDefinitions.Parse(columns);
@@ -115,7 +115,7 @@ public static class Narrow
             grid.ColumnDefinitions = ColumnDefinitions.Parse(usual.Columns);
             grid.RowDefinitions = RowDefinitions.Parse(usual.Rows);
             grid.RowSpacing = usual.RowSpacing;
-            for (var i = 0; i < grid.Children.Count; i++)
+            for (var i = 0; i < usual.Places.Count; i++)
             {
                 Grid.SetRow(grid.Children[i], usual.Places[i].Row);
                 Grid.SetColumn(grid.Children[i], usual.Places[i].Column);
@@ -123,5 +123,6 @@ public static class Narrow
         }
     }
 
+    /// <param name="Places">Where its children were, when they are put under each other; the others' places are their styles' to change.</param>
     private sealed record Usual(string Columns, string Rows, double RowSpacing, IReadOnlyList<(int Row, int Column)> Places);
 }

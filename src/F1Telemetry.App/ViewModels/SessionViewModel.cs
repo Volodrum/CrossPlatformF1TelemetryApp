@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using Avalonia.Media;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using F1Telemetry.App.Services;
@@ -10,38 +11,6 @@ using F1Telemetry.Core.Models;
 using F1Telemetry.Protocol.Lookups;
 
 namespace F1Telemetry.App.ViewModels;
-
-public sealed partial class RecordingItemViewModel(SessionEntry entry) : ObservableObject
-{
-    /// <summary>The recording with what the hub has of it.</summary>
-    public SessionEntry Entry { get; private set; } = entry;
-
-    public RecordingInfo Info => Entry.Info;
-
-    public string Title => $"{Info.TrackName} · {SessionTypes.Name(Info.SessionType)}";
-    public string Subtitle => $"#{Info.Id} · {Core.Games.GameCatalog.FormatName(Info.Format)} · {Info.StartTime.LocalDateTime:g}";
-
-    /// <summary>Being recorded right now. A missing end time doesn't tell: a recording cut off by a crash has none either.</summary>
-    public bool IsLive => Entry.IsLive;
-
-    public string Description => Info.Description;
-
-    public string DeleteWarning => SessionStatus.DeleteWarning(Entry.Status, Entry.TimedLaps, Entry.Saved?.Laps ?? 0);
-
-    /// <summary>Deleting it would lose laps the hub has never had.</summary>
-    public bool CanSaveFirst => Entry is { Status: HubStatus.NotSaved, TimedLaps: > 0 };
-
-    public void Update(SessionEntry entry)
-    {
-        if (entry == Entry)
-        {
-            return;
-        }
-
-        Entry = entry;
-        OnPropertyChanged(string.Empty);
-    }
-}
 
 public sealed record LapRowViewModel(
     LapRecord Lap,
@@ -144,13 +113,25 @@ public sealed partial class SessionViewModel(TelemetryRuntime runtime, SettingsS
     [RelayCommand]
     private void SetStrategyPage(StrategyPage page) => StrategyPage = page;
 
+    /// <summary>The open session's recording; for one kept only in the hub, its hub copy as one (see <see cref="HubSession.AsRecording"/>).</summary>
     [ObservableProperty] public partial RecordingInfo? Recording { get; set; }
+
+    /// <summary>Its recording was deleted: the laps, stints, pit stops and positions are the hub's, and there is no telemetry to open.</summary>
+    [ObservableProperty] public partial bool IsHubOnly { get; private set; }
+
+    // The hub copy it is read from when it has no recording.
+    private HubSession? _saved;
+
     [ObservableProperty] public partial string Header { get; set; } = "Select a recording";
 
     /// <summary>The session's type, on the plate over the title, and its laps beside it (empty with no recording).</summary>
     [ObservableProperty] public partial string HeaderPlate { get; set; } = "";
 
     [ObservableProperty] public partial string HeaderDetail { get; set; } = "";
+
+    /// <summary>The four figures over the tabs.</summary>
+    public SessionFactsViewModel Facts { get; } = new();
+
     [ObservableProperty] public partial LapRowViewModel? SelectedLap { get; set; }
     [ObservableProperty] public partial StintViewModel? SelectedStint { get; set; }
     [ObservableProperty] public partial ChartModel? PositionChart { get; set; }
@@ -173,10 +154,18 @@ public sealed partial class SessionViewModel(TelemetryRuntime runtime, SettingsS
 
     partial void OnSelectedLapChanged(LapRowViewModel? value)
     {
-        if (value is not null && Recording is { } recording)
+        if (value is null || Recording is not { } recording)
         {
-            LapOpened?.Invoke(recording, value.Lap);
+            return;
         }
+
+        if (IsHubOnly)
+        {
+            Dispatcher.UIThread.Post(() => SelectedLap = null); // once the list has taken the click
+            return;
+        }
+
+        LapOpened?.Invoke(recording, value.Lap);
     }
 
     partial void OnSelectedStintChanged(StintViewModel? value) => UpdateFuelCalculator();
@@ -186,10 +175,13 @@ public sealed partial class SessionViewModel(TelemetryRuntime runtime, SettingsS
     private void UpdateFuelCalculator() =>
         FuelForTarget = SelectedStint is { HasData: true } s ? $"{s.Stint.FuelForLaps(TargetLaps):0.00}" : "—";
 
-    public async Task LoadAsync(RecordingInfo? recording)
+    public async Task LoadAsync(SessionEntry? session)
     {
-        Recording = recording;
-        if (recording is null)
+        _loadCts?.Cancel(); // a session still being read must not show over this one
+        _saved = session is { Recording: null } ? session.Saved : null;
+        IsHubOnly = _saved is not null;
+        Recording = session?.Info;
+        if (session is null)
         {
             Header = "Select a recording";
             HeaderPlate = HeaderDetail = "";
@@ -214,6 +206,12 @@ public sealed partial class SessionViewModel(TelemetryRuntime runtime, SettingsS
 
         _loadCts?.Cancel();
         var cts = _loadCts = new CancellationTokenSource();
+        if (_saved is { } saved)
+        {
+            await ShowSavedAsync(saved, recording);
+            return;
+        }
+
         try
         {
             var fresh = await runtime.Store.GetRecordingAsync(recording.Id, cts.Token) ?? recording;
@@ -226,21 +224,41 @@ public sealed partial class SessionViewModel(TelemetryRuntime runtime, SettingsS
             }
 
             Recording = fresh;
-            ClassifiedLaps = laps;
-            Header = fresh.TrackName;
-            HeaderPlate = SessionTypes.Name(fresh.SessionType);
-            HeaderDetail = SessionStatus.Laps(laps.Count(l => l.HasTime));
-            FillLaps(laps);
-            FillStints(analysis);
-            PositionChart = new ChartModel("Race position", [new ChartSeries("Position", "#C77DFF",
-                positions.Select(p => p.SessionTime).ToArray(), positions.Select(p => (double)p.Position).ToArray())],
-                XLabel: "Session time", InvertY: true, IntegerY: true, YPrefix: "P", XIsTime: true);
+            Show(fresh, laps, analysis);
+            PositionChart = Positions([.. positions.Select(p => p.SessionTime)], [.. positions.Select(p => (double)p.Position)], "Session time", isTime: true);
             await Plans.LoadAsync(fresh, laps.Count > 0 ? laps[^1].LapNumber : 0);
         }
         catch (OperationCanceledException)
         {
         }
     }
+
+    /// <summary>A session kept only in the hub: the laps it was saved with, analysed again as its recording was.</summary>
+    private async Task ShowSavedAsync(HubSession saved, RecordingInfo recording)
+    {
+        var race = runtime.Analysis.Restore(saved);
+        var laps = race?.Laps ?? [];
+        Show(recording, laps, race?.Analysis);
+
+        // The hub keeps no trace of the positions, only the one at the end of each lap.
+        var placed = laps.Where(l => l.CarPosition is not null).ToList();
+        PositionChart = Positions([.. placed.Select(l => (double)l.LapNumber)], [.. placed.Select(l => (double)l.CarPosition!.Value)], "Lap", isTime: false);
+        await Plans.LoadTrackAsync(recording.Format, recording.TrackId, recording.TrackName);
+    }
+
+    private void Show(RecordingInfo recording, IReadOnlyList<LapRecord> laps, SessionAnalysis? analysis)
+    {
+        ClassifiedLaps = laps;
+        Header = recording.TrackName;
+        HeaderPlate = SessionTypes.Name(recording.SessionType);
+        HeaderDetail = SessionStatus.Laps(laps.Count(l => l.HasTime));
+        Facts.Show(SessionFacts.Of(laps, analysis), recording.SessionType, recording.Id == runtime.Recorder.ActiveRecordingId);
+        FillLaps(laps);
+        FillStints(analysis);
+    }
+
+    private static ChartModel Positions(double[] x, double[] positions, string label, bool isTime) =>
+        new("Race position", [new ChartSeries("Position", "#C77DFF", x, positions)], XLabel: label, InvertY: true, IntegerY: true, YPrefix: "P", XIsTime: isTime);
 
     private void FillLaps(IReadOnlyList<LapRecord> laps)
     {

@@ -140,7 +140,7 @@
                                     HorizontalAlignment="Stretch" VerticalAlignment="Center"
                                     ToolTip.Tip="{Binding LengthTip}" />
                           <Button Grid.Column="5" Classes="open" Theme="{StaticResource SecondaryButton}" HorizontalAlignment="Stretch" VerticalAlignment="Center"
-                                  IsVisible="{Binding Session.HasRecording}" Command="{Binding $parent[UserControl].((vm:HubViewModel)DataContext).OpenSessionCommand}"
+                                  Command="{Binding $parent[UserControl].((vm:HubViewModel)DataContext).OpenSessionCommand}"
                                   CommandParameter="{Binding}" ToolTip.Tip="Show this session's laps, stints and energy in SESSION" AutomationProperties.Name="Open in SESSION">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                               <TextBlock Classes="open-word" Text="OPEN" VerticalAlignment="Center" />

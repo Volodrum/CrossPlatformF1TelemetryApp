@@ -101,9 +101,9 @@ public sealed record StartupOptions(GameFormat? Mode, SourceKind? Source, string
             runtime.Recorder.Start("Started from command line");
         }
 
-        if (SelectLatest && viewModel.Recordings.Count > 0)
+        if (SelectLatest && viewModel.Sessions.Rows.FirstOrDefault() is { } latest)
         {
-            viewModel.SelectedRecording = viewModel.Recordings[0];
+            viewModel.SelectedRecording = latest;
             await viewModel.Session.RefreshAsync();
             if (OpenLap is { } lapNumber && viewModel.Session.Laps.FirstOrDefault(l => l.Lap.LapNumber == lapNumber) is { } lap)
             {
