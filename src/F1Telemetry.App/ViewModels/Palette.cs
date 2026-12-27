@@ -62,6 +62,9 @@ public static class Palette
         return $"#{Mix(color.R, panel.R):X2}{Mix(color.G, panel.G):X2}{Mix(color.B, panel.B):X2}";
     }
 
+    /// <summary>The picked laps' colours, A to D. Purple isn't one of them: it means the best.</summary>
+    public static readonly IReadOnlyList<string> LapHex = [TextHiHex, "#3DA5F5", "#FF8A3D", "#FF7AC6"];
+
     public const string RaceAHex = "#3593DA";
     public const string RaceBHex = "#E06A1F";
     public static readonly IBrush RaceA = Brush(RaceAHex);

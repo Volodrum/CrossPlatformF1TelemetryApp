@@ -94,21 +94,6 @@ public class LapTraceTests
         Assert.Equal(expected, LapTrace.NearestIndex([0, 10, 20], at));
 
     [Fact]
-    public void The_delta_is_cut_where_it_crosses_zero()
-    {
-        var runs = LapTrace.DeltaRuns([0, 1, 2], [-1, 1, 1]);
-        Assert.Equal([false, true], runs.Select(r => r.Behind));
-        Assert.Equal([0, 0.5], runs[0].X);
-        Assert.Equal([-1, 0], runs[0].Y);
-        Assert.Equal([0.5, 1, 2], runs[1].X);
-        Assert.Equal([0, 1, 1], runs[1].Y);
-    }
-
-    [Fact]
-    public void Level_laps_are_one_run_that_is_not_behind() =>
-        Assert.False(Assert.Single(LapTrace.DeltaRuns([0, 1, 2], [0, 0, 0])).Behind);
-
-    [Fact]
     public void Values_are_looked_up_on_the_first_pass_after_a_jump_back()
     {
         var (x, y) = LapTrace.FirstPass([0, 10, 20, 5, 15, 25], [1, 2, 3, 4, 5, 6]);

@@ -100,10 +100,10 @@
       <Panel>
         <!-- One stack of rows on one x axis. The band, the rows and the axis share the same columns, so x lines up down the page. -->
         <DockPanel IsVisible="{Binding ShowCharts}">
-          <Grid DockPanel.Dock="Top" ColumnDefinitions="150,*,150" Margin="0,0,8,4">
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="142,*,102" Margin="0,0,8,4">
             <controls:LapBand Grid.Column="1" Sync="{Binding ChartSync}" Sectors="{Binding BandSectors}" Corners="{Binding BandCorners}" />
           </Grid>
-          <Grid DockPanel.Dock="Bottom" ColumnDefinitions="150,*,150" Margin="0,0,8,0">
+          <Grid DockPanel.Dock="Bottom" ColumnDefinitions="142,*,102" Margin="0,0,8,0">
             <controls:LapAxisStrip Grid.Column="1" Sync="{Binding ChartSync}" IsTime="{Binding IsTimeAxis}" />
             <TextBlock Grid.Column="2" Classes="muted" Text="{Binding XAxisLabel}" FontSize="12" Margin="10,2,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
           </Grid>
@@ -111,26 +111,32 @@
             <ItemsControl ItemsSource="{Binding SelectedTab.Rows, FallbackValue={x:Null}}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:TraceRow">
-                  <Border Background="{StaticResource PanelBrush}" CornerRadius="{StaticResource ControlRadius}" ClipToBounds="True" Height="{Binding Height}" Margin="0,0,8,4">
-                    <Grid ColumnDefinitions="150,*,150">
-                      <!-- On one line, always: a unit under its name reads as a letter that didn't fit. It keeps its own letters (km/h, MJ). -->
-                      <StackPanel Name="RowName" Orientation="Horizontal" Margin="10,0,0,0" Spacing="6" VerticalAlignment="Center">
-                        <TextBlock Classes="label strong" Text="{Binding Name}" LetterSpacing="0.5" />
-                        <TextBlock Classes="mono" Text="{Binding Unit}" FontSize="11.5" Foreground="{StaticResource TextLoBrush}" IsVisible="{Binding Unit, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                      </StackPanel>
+                  <!-- One line of a table: the name, the numbers pointing at their lines, the graph, a cell per lap. -->
+                  <Border Name="Row" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource DividerBrush}" BorderThickness="1,0,1,1" ClipToBounds="True"
+                          Height="{x:Static vm:TraceCatalog.RowHeight}" Margin="0,0,8,0">
+                    <Grid ColumnDefinitions="142,*,102" Margin="-1,0">
+                      <Grid ColumnDefinitions="*,52">
+                        <StackPanel Margin="9,0,2,0" Spacing="1" VerticalAlignment="Center">
+                          <TextBlock Classes="label strong" Text="{Binding Name}" FontSize="11" FontWeight="Bold" LetterSpacing="0" TextWrapping="Wrap" />
+                          <TextBlock Classes="mono" Text="{Binding Unit}" FontSize="11" Foreground="{StaticResource TextLoBrush}" IsVisible="{Binding Unit, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        </StackPanel>
+                        <controls:MarkCells Grid.Column="1" Marks="{Binding Marks}" />
+                      </Grid>
                       <controls:TelemetryPlot Grid.Column="1" Compact="True" Model="{Binding Chart}" />
-                      <ItemsControl Grid.Column="2" ItemsSource="{Binding Values}" Margin="10,0,4,0" VerticalAlignment="Center">
+                      <TextBlock Grid.Column="1" Classes="muted" Text="{Binding Hint}" IsVisible="{Binding Hint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                 HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
+                      <ItemsControl Grid.Column="2" ItemsSource="{Binding Values}">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                           <DataTemplate x:DataType="vm:TraceSlot">
-                            <!-- Left aligned, so a name takes its own width and is shortened only when the value needs the room. -->
-                            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="5" Height="19" HorizontalAlignment="Left">
-                              <Border Width="8" Height="3" CornerRadius="{StaticResource MarkRadius}" Background="{Binding Shown.Swatch}" VerticalAlignment="Center"
-                                      IsVisible="{Binding Shown.Swatch, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                              <TextBlock Grid.Column="1" Classes="muted" Text="{Binding Shown.Name}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                                         IsVisible="{Binding Shown.Name, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                              <TextBlock Grid.Column="2" Classes="mono" Text="{Binding Shown.Text}" FontSize="13" Foreground="{Binding Shown.Brush}" VerticalAlignment="Center" />
-                              <TextBlock Grid.Column="3" Classes="mono" Text="{Binding Shown.Extra}" FontSize="12" Foreground="{StaticResource TextLoBrush}" VerticalAlignment="Center" />
-                            </Grid>
+                            <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1" Background="Transparent" ToolTip.Tip="{Binding Shown.Tip}"
+                                    ToolTip.ServiceEnabled="{Binding Shown.Tip, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                              <Grid ColumnDefinitions="4,*,Auto">
+                                <Border Background="{Binding Shown.Swatch}" />
+                                <TextBlock Grid.Column="1" Classes="mono" Text="{Binding Shown.Name}" FontSize="11" Foreground="{StaticResource TextLoBrush}" Margin="6,0,4,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Column="2" Classes="mono" Text="{Binding Shown.Text}" FontSize="12" FontWeight="Bold" Foreground="{StaticResource TextHiBrush}" Margin="0,0,7,0" VerticalAlignment="Center" />
+                              </Grid>
+                            </Border>
                           </DataTemplate>
                         </ItemsControl.ItemTemplate>
                       </ItemsControl>

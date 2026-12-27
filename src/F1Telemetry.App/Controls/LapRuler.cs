@@ -83,11 +83,14 @@ public abstract class LapRuler : Control
 
     /// <summary>What is in view, in x values; null before a lap is shown or without room to draw.</summary>
     protected (double Left, double Right)? InView =>
-        Bounds.Width > TelemetryPlot.CompactAxisWidth && Sync?.View is { } view && view.Right > view.Left ? view : null;
+        Bounds.Width > 0 && Sync?.View is { } view && view.Right > view.Left ? view : null;
 
     /// <summary>The pixel of an x value, the same as in the plots.</summary>
     protected double Pixel(double x, (double Left, double Right) view) =>
-        TelemetryPlot.CompactAxisWidth + (x - view.Left) / (view.Right - view.Left) * (Bounds.Width - TelemetryPlot.CompactAxisWidth);
+        (x - view.Left) / (view.Right - view.Left) * Bounds.Width;
+
+    /// <summary>The pixel of an x value now; null when nothing is shown.</summary>
+    internal double? PixelAt(double x) => InView is { } view ? Pixel(x, view) : null;
 
     protected static FormattedText Text(string text, Typeface face, double size, IBrush brush) =>
         new(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, size, brush);
@@ -141,7 +144,7 @@ public sealed class LapBand : LapRuler
 
         foreach (var sector in Sectors ?? [])
         {
-            var left = Math.Max(Pixel(sector.X0, view), TelemetryPlot.CompactAxisWidth);
+            var left = Math.Max(Pixel(sector.X0, view), 0);
             var right = Math.Min(Pixel(sector.X1, view), Bounds.Width);
             if (right - left > 4)
             {
@@ -185,12 +188,12 @@ public sealed class LapBand : LapRuler
         foreach (var corner in Corners ?? [])
         {
             var (x0, x1) = (Pixel(corner.X0, view), Pixel(corner.X1, view));
-            if (x1 < TelemetryPlot.CompactAxisWidth || x0 > Bounds.Width)
+            if (x1 < 0 || x0 > Bounds.Width)
             {
                 continue;
             }
 
-            var next = (First: corner.Number, Last: corner.Number, X0: Math.Max(x0, TelemetryPlot.CompactAxisWidth), X1: Math.Min(x1, Bounds.Width));
+            var next = (First: corner.Number, Last: corner.Number, X0: Math.Max(x0, 0), X1: Math.Min(x1, Bounds.Width));
             while (groups.Count > 0 && Span(groups[^1]).Right + 6 > Span(next).Left)
             {
                 next = (groups[^1].First, next.Last, groups[^1].X0, next.X1);
@@ -246,7 +249,7 @@ public sealed class LapAxisStrip : LapRuler
         }
 
         var middle = Bounds.Height / 2 + 1;
-        var step = Step((view.Right - view.Left) * MinTickGap / (Bounds.Width - TelemetryPlot.CompactAxisWidth));
+        var step = Step((view.Right - view.Left) * MinTickGap / Bounds.Width);
         var tick = new Pen(Palette.LineStrong);
 
         // The cursor's place, drawn last; a tick label it would half cover is left out.

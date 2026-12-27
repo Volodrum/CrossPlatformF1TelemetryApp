@@ -25,8 +25,6 @@ internal sealed class ThinLine(ChartSeries series) : IPlottable
 
     public float Width { get; init; } = 2;
 
-    public bool Dashed { get; init; }
-
     /// <summary>How many points the last drawing took.</summary>
     internal int Drawn => _points.Count;
 
@@ -52,14 +50,12 @@ internal sealed class ThinLine(ChartSeries series) : IPlottable
         }
 
         using var line = new SKPath();
-        using var fill = new SKPath();
-        var zero = Axes.GetPixelY(0);
         Pixel? before = null;
         foreach (var i in _points)
         {
             if (!double.IsFinite(series.Y[i]))
             {
-                EndFill();
+                before = null;
                 continue;
             }
 
@@ -67,45 +63,20 @@ internal sealed class ThinLine(ChartSeries series) : IPlottable
             if (before is not { } last)
             {
                 line.MoveTo(at.X, at.Y);
-                fill.MoveTo(at.X, zero);
             }
             else if (series.Step)
             {
                 line.LineTo(at.X, last.Y);
-                fill.LineTo(at.X, last.Y);
             }
 
             line.LineTo(at.X, at.Y);
-            fill.LineTo(at.X, at.Y);
             before = at;
         }
 
-        EndFill();
-        using var paint = new SKPaint { IsAntialias = true };
-        if (series.FillToZero)
+        using var paint = new SKPaint
         {
-            paint.Style = SKPaintStyle.Fill;
-            paint.Color = Color.WithAlpha(0.25).ToSKColor();
-            rp.Canvas.DrawPath(fill, paint);
-        }
-
-        using var dashes = Dashed ? LinePattern.Dashed.GetPathEffect() : null;
-        paint.Style = SKPaintStyle.Stroke;
-        paint.StrokeWidth = Width;
-        paint.StrokeJoin = SKStrokeJoin.Bevel;
-        paint.PathEffect = dashes;
-        paint.Color = Color.ToSKColor();
+            IsAntialias = true, Color = Color.ToSKColor(), Style = SKPaintStyle.Stroke, StrokeWidth = Width, StrokeJoin = SKStrokeJoin.Bevel,
+        };
         rp.Canvas.DrawPath(line, paint);
-
-        void EndFill()
-        {
-            if (before is { } last)
-            {
-                fill.LineTo(last.X, zero);
-                fill.Close();
-            }
-
-            before = null;
-        }
     }
 }

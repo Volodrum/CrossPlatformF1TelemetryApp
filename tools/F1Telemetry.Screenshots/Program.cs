@@ -2507,24 +2507,50 @@ void CheckLapPage(Window window)
         Pump(minMs: 200);
     }
 
-    bool HasDelta() => page.Tabs[0].Rows.Any(r => r.Name == "Delta");
+    bool HasDelta() => page.Tabs[0].Rows[0] is { Name: "Delta", Hint: "" } && page.Tabs[2].Rows.Single(r => r.Name == "Battery delta").Hint.Length == 0;
     int Lap() => page.SelectedLap!.Lap!.LapNumber;
     var rows = window.GetVisualDescendants().OfType<LapDetailView>().First().GetVisualDescendants().OfType<ScrollViewer>().First(s => s.Name == "Rows");
-    Expect(rows.Viewport.Height >= 502, $"six rows fit without scrolling ({rows.Viewport.Height:0} px)");
     Expect(page.BandSectors.Count == 3 && page.BandCorners.Count > 0, $"three sectors, {page.BandCorners.Count} corners");
     Expect(HasDelta(), "lap 2 is compared with the best lap");
 
-    // A row's name and unit share one line.
-    void CheckNames(string tab)
+    // Every graph of a tab: its height, its cells and the lines they point at.
+    var band = window.GetVisualDescendants().OfType<LapBand>().Single();
+    void CheckGraphs(string tab)
     {
         Pump(minMs: 100);
-        var names = rows.GetVisualDescendants().OfType<StackPanel>().Where(p => p.Name == "RowName").ToList();
-        var cut = names.Where(p => p.DesiredSize.Width > p.FindAncestorOfType<Grid>()!.ColumnDefinitions[0].ActualWidth || p.Bounds.Height > 20)
-            .Select(p => string.Join(" ", p.Children.OfType<TextBlock>().Select(t => t.Text))).ToList();
-        Expect(names.Count == page.SelectedTab!.Rows.Count && cut.Count == 0, $"{tab}: {names.Count} names on one line{(cut.Count > 0 ? ", but not " + string.Join(" | ", cut) : "")}");
+        var graphs = rows.GetVisualDescendants().OfType<Border>().Where(b => b.Name == "Row").ToList();
+        var wrong = new List<string>();
+        foreach (var graph in graphs)
+        {
+            var trace = (TraceRow)graph.DataContext!;
+            var (cells, plot, columns) = (graph.GetVisualDescendants().OfType<MarkCells>().Single(), graph.GetVisualDescendants().OfType<TelemetryPlot>().Single(), graph.GetVisualDescendants().OfType<Grid>().First());
+            var axes = plot.GetVisualDescendants().OfType<ScottPlot.Avalonia.AvaPlot>().Single().Plot.Axes;
+            var area = new ScottPlot.PixelRect(0, (float)plot.Bounds.Width, (float)plot.Bounds.Height, 0);
+            var up = cells.TranslatePoint(default, graph)!.Value.Y - plot.TranslatePoint(default, graph)!.Value.Y;
+            var numbers = trace.Marks.Where(m => m.Text.Length > 0).ToList();
+            var off = numbers.Zip(cells.Tags, (m, t) => Math.Abs(t.Center.Y + up - axes.Left.GetPixel(m.Value, area))).DefaultIfEmpty(9).Max();
+            if (graph.Bounds.Height != TraceCatalog.RowHeight || numbers.Count != cells.Tags.Count || off > 0.5 || trace.Values.Count < 3
+                || !columns.ColumnDefinitions.Select(c => c.ActualWidth).SequenceEqual([142, columns.Bounds.Width - 244, 102]))
+            {
+                wrong.Add($"{trace.Name} ({graph.Bounds.Height:0.0} px high, {off:0.00} px off, {trace.Values.Count} values, {string.Join("/", columns.ColumnDefinitions.Select(c => c.ActualWidth))})");
+            }
+
+            if (page.BandCorners.Count > 0 && Math.Abs(band.TranslatePoint(new Point(band.PixelAt(page.BandCorners[0].X0) ?? -99, 0), graph)!.Value.X
+                    - plot.TranslatePoint(new Point(axes.Bottom.GetPixel(page.BandCorners[0].X0, area), 0), graph)!.Value.X) > 0.5)
+            {
+                wrong.Add(trace.Name + " (its corners aren't under the band's)");
+            }
+        }
+
+        Expect(graphs.Count == page.SelectedTab!.Rows.Count && wrong.Count == 0, $"{tab}: {graphs.Count} graphs of one height, each number at its line{(wrong.Count > 0 ? ", but not " + string.Join(" | ", wrong) : "")}");
+        CheckNothingCut(rows, $"{tab}'s graphs");
     }
 
-    CheckNames("driving");
+    CheckGraphs("driving");
+    var driving = page.Tabs[0].Rows;
+    Expect(driving.Take(6).Select(r => r.Name).SequenceEqual(["Delta", "Speed", "Throttle", "Brake", "Gear", "Steering"]) && 6 * TraceCatalog.RowHeight <= rows.Viewport.Height, $"delta and the five inputs fit without scrolling (504 of {rows.Viewport.Height:0} px)");
+    Expect(driving.Single(r => r.Name == "Race position").Marks.All(m => m.Value >= 1 || m.Text.Length == 0), "there is no P0");
+    Expect(page.Tabs[2].Rows.Single(r => r.Name == "Deploy mode").Marks.Count == 4 && page.Tabs[2].Rows.Single(r => r.Name == "Overtake / aero").Marks.Count == 2, "a mode has a cell for each thing it can be");
 
     // The pointer on a chart: pointing redraws no trace, and Ctrl + wheel, a drag and a double-click move every row.
     var plots = rows.GetVisualDescendants().OfType<ScottPlot.Avalonia.AvaPlot>().ToList();
@@ -2566,10 +2592,18 @@ void CheckLapPage(Window window)
     Pump(minMs: 300);
     window.CaptureRenderedFrame();
     var (drawn, shown) = (Drawn(), values[0].Shown.Text);
+
+    // A dot on each lap's line, at the cursor.
+    var speedPlot = pointed.FindAncestorOfType<TelemetryPlot>()!;
+    var dots = speedPlot.DotsAt(page.ChartSync.CursorX!.Value);
+    var plotArea = new ScottPlot.PixelRect(0, (float)pointed.Bounds.Width, (float)pointed.Bounds.Height, 0);
+    Expect(dots.Count == 2 && dots.Zip(speedPlot.Model!.Series).All(p => Math.Abs(p.First.At.Y - pointed.Plot.Axes.Left.GetPixel(p.Second.Y[F1Telemetry.Core.Analytics.LapTrace.NearestIndex(p.Second.X, page.ChartSync.CursorX!.Value)], plotArea)) < 3
+        && Math.Abs(p.First.At.X - pointed.Bounds.Width * 0.4) < 1), $"each lap has its dot on its line ({string.Join(", ", dots.Select(d => $"{d.At.X:0};{d.At.Y:0}"))})");
     window.MouseMove(On(0.6), Avalonia.Input.RawInputModifiers.None);
     Pump(minMs: 100);
     window.CaptureRenderedFrame();
     Expect(Drawn() == drawn, $"pointing at a chart redraws no trace ({Drawn() - drawn} redrawn)");
+    Expect(speedPlot.DotsAt(page.ChartSync.CursorX!.Value) is [{ } moved, ..] && Math.Abs(moved.At.X - pointed.Bounds.Width * 0.6) < 1, "the dots go with the cursor");
     Expect(ReferenceEquals(page.Tabs[0].Rows[1].Values, values) && values[0].Shown.Text != shown, $"the values follow the cursor in place ({shown}, {values[0].Shown.Text})");
 
     var whole = InView(pointed);
@@ -2607,7 +2641,7 @@ void CheckLapPage(Window window)
     page.ChartSync.SetCursor(window, 700);
     Capture(window, "03b-lap-zoom");
     var speedRow = page.Tabs[0].Rows.ToList().FindIndex(r => r.Name == "Speed");
-    var speed = page.Tabs[0].Rows[speedRow].Chart.Series.First(s => !s.IsReference);
+    var speed = page.Tabs[0].Rows[speedRow].Chart.Series[^1];
     var line = plots[speedRow].Plot.GetPlottables().OfType<ThinLine>().LastOrDefault();
     Expect(line is { Drawn: > 2 } && line.Drawn < speed.X.Length / 3, $"zoomed in, the speed line is drawn from the points that show ({line?.Drawn} of {speed.X.Length})");
     var sample = speed.Y[F1Telemetry.Core.Analytics.LapTrace.NearestIndex(speed.X, 700)];
@@ -2638,9 +2672,13 @@ void CheckLapPage(Window window)
     Press(Avalonia.Input.Key.Right, best - 1);
     Settle();
     Expect(Lap() == best && !HasDelta(), $"the best lap ({best}) isn't compared with itself");
+    var alone = page.Tabs.Select(t => string.Join(",", t.Rows.Select(r => r.Name))).ToList();
+    CheckGraphs("one lap");
+    Expect(new[] { page.Tabs[0].Rows[0], page.Tabs[2].Rows.Single(r => r.Name == "Battery delta") }.All(r => r.Hint == "Pick a second lap to see the gap" && r.Marks.Any(m => m.Value == 0)), "the gaps say how to get one");
     Press(best == 1 ? Avalonia.Input.Key.Right : Avalonia.Input.Key.Left);
     Settle();
     Expect(HasDelta(), "the lap next to it is compared with it again");
+    Expect(page.Tabs.Select(t => string.Join(",", t.Rows.Select(r => r.Name))).SequenceEqual(alone), "and no graph has moved");
 
     page.ChartSync.ShowAll();
     page.ChartSync.SetCursor(window, 2200);
@@ -2656,13 +2694,13 @@ void CheckLapPage(Window window)
     Pump(minMs: 100);
     Expect(page.SelectedTab?.Name == "TYRES" && rows.Offset.Y == 0, "2 opens the tyres at their first row");
     Capture(window, "03d-lap-tyres");
-    CheckNames("tyres");
+    CheckGraphs("tyres");
     Press(Avalonia.Input.Key.D3);
     Capture(window, "03f-lap-energy");
-    CheckNames("energy");
+    CheckGraphs("energy");
     Press(Avalonia.Input.Key.D4);
     Capture(window, "03g-lap-health");
-    CheckNames("health");
+    CheckGraphs("health");
     Press(Avalonia.Input.Key.D5);
     Capture(window, "03h-lap-trajectory");
     Press(Avalonia.Input.Key.D1);

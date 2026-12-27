@@ -10,27 +10,23 @@ public enum ChartLine
     None,
 }
 
-/// <param name="IsReference">Drawn as the grey dashed reference lap, whatever <paramref name="Color"/> says.</param>
 /// <param name="MarkerSize">Dot per point, in pixels; 0 = none. Unset: dots only for one- and two-point series.</param>
 /// <param name="OpenMarkers">Rings instead of filled dots, so two series stay apart without colour.</param>
 /// <param name="InLegend">False keeps the series out of the legend (an unnamed companion of a series that has an entry).</param>
 /// <param name="EndLabel">Text at the last point (a trend line's slope, say), above it, or below when <paramref name="EndLabelBelow"/>.</param>
-/// <param name="FillToZero">A light fill between the line and y = 0.</param>
 public sealed record ChartSeries(
     string Name,
     string Color,
     double[] X,
     double[] Y,
     bool Step = false,
-    bool IsReference = false,
     ChartLine Line = ChartLine.Solid,
     float LineWidth = 2.25f,
     float? MarkerSize = null,
     bool OpenMarkers = false,
     bool InLegend = true,
     string EndLabel = "",
-    bool EndLabelBelow = false,
-    bool FillToZero = false);
+    bool EndLabelBelow = false);
 
 /// <summary>A dotted vertical line at <paramref name="X"/> (a pit stop, say); only markers with a label get a legend entry.</summary>
 public sealed record ChartMarker(double X, string Color, string Label = "");
@@ -56,9 +52,7 @@ public sealed record ChartTimelineSegment(double X0, double X1, string Badge, st
 /// <param name="TimelineRow">Height of a timeline row, as a share of the value axis's span.</param>
 /// <param name="XRange">The whole x range, fixed (rows of one lap share it); null fits it to the data.</param>
 /// <param name="Bands">Stretches of x marked with a faint background (a lap's corners).</param>
-/// <param name="YTicks">The value axis's ticks; null picks them.</param>
-/// <param name="TopNote">Small text inside the plot at the top left: what values up there mean.</param>
-/// <param name="BottomNote">The same at the bottom left.</param>
+/// <param name="GridLines">Values with a line behind the data; the numbers stand beside the plot (compact charts only).</param>
 public sealed record ChartModel(
     string Title,
     IReadOnlyList<ChartSeries> Series,
@@ -76,9 +70,7 @@ public sealed record ChartModel(
     double TimelineRow = 0.17,
     (double Left, double Right)? XRange = null,
     IReadOnlyList<(double X0, double X1)>? Bands = null,
-    IReadOnlyList<(double Y, string Label)>? YTicks = null,
-    string TopNote = "",
-    string BottomNote = "");
+    IReadOnlyList<double>? GridLines = null);
 
 public enum XAxisMode
 {
@@ -181,32 +173,25 @@ public static class ChartCatalog
     /// Running time gap to the reference lap: at each point of the lap, elapsed time minus the reference's elapsed
     /// time at the same lap distance (negative = ahead). Null when the laps don't overlap.
     /// </summary>
-    public static (double[] X, double[] Y)? TimeDelta(IReadOnlyList<TelemetrySample> lap, IReadOnlyList<TelemetrySample>? reference, XAxisMode mode)
+    public static (double[] X, double[] Y)? TimeDelta(IReadOnlyList<TelemetrySample> lap, IReadOnlyList<TelemetrySample> reference)
     {
-        if (lap.Count < 2 || reference is not { Count: > 1 })
-        {
-            return null;
-        }
-
         var lapTimes = LapAxis.LapTimes(lap);
-        return Delta(lap, reference, LapAxis.LapTimes(reference), i => lapTimes[i], mode);
+        return Delta(lap, reference, LapAxis.LapTimes(reference), i => lapTimes[i]);
     }
 
     /// <summary>
     /// Battery level minus the reference lap's at the same lap distance, in MJ (above 0 = more charge than the
     /// reference there). Null when the laps don't overlap.
     /// </summary>
-    public static (double[] X, double[] Y)? BatteryDelta(IReadOnlyList<TelemetrySample> lap, IReadOnlyList<TelemetrySample>? reference, XAxisMode mode) =>
-        lap.Count < 2 || reference is not { Count: > 1 }
-            ? null
-            : Delta(lap, reference, [.. reference.Select(s => s.ErsStoreEnergy / 1_000_000)], i => lap[i].ErsStoreEnergy / 1_000_000, mode);
+    public static (double[] X, double[] Y)? BatteryDelta(IReadOnlyList<TelemetrySample> lap, IReadOnlyList<TelemetrySample> reference) =>
+        Delta(lap, reference, [.. reference.Select(s => s.ErsStoreEnergy / 1_000_000)], i => lap[i].ErsStoreEnergy / 1_000_000);
 
     /// <summary>
     /// <paramref name="value"/> of each lap sample minus <paramref name="referenceValues"/> interpolated at the same lap
-    /// distance, against the chosen x axis. Null when fewer than two points overlap.
+    /// distance, along it. Null when fewer than two points overlap.
     /// </summary>
     private static (double[] X, double[] Y)? Delta(IReadOnlyList<TelemetrySample> lap, IReadOnlyList<TelemetrySample> reference,
-        IReadOnlyList<double> referenceValues, Func<int, double> value, XAxisMode mode)
+        IReadOnlyList<double> referenceValues, Func<int, double> value)
     {
         // Reference value as a function of distance; drop points that don't advance (standstill, resets).
         var refDistance = new List<double>(reference.Count);
@@ -226,7 +211,6 @@ public static class ChartCatalog
             return null;
         }
 
-        var lapTimes = mode == XAxisMode.LapTime ? LapAxis.LapTimes(lap) : null;
         var xs = new List<double>(lap.Count);
         var ys = new List<double>(lap.Count);
         for (var i = 0; i < lap.Count; i++)
@@ -251,7 +235,7 @@ public static class ChartCatalog
                 atReference = refValue[lo] + f * (refValue[hi] - refValue[lo]);
             }
 
-            xs.Add(lapTimes?[i] ?? d);
+            xs.Add(d);
             ys.Add(value(i) - atReference);
         }
 

@@ -5,9 +5,6 @@ namespace F1Telemetry.Core.Analytics;
 /// <summary>A finished sector of a lap, in metres from the line.</summary>
 public sealed record LapSector(int Number, double Start, double End);
 
-/// <summary>A stretch of a time delta on one side of zero, its ends on zero where the delta crosses it.</summary>
-public sealed record DeltaRun(bool Behind, double[] X, double[] Y);
-
 /// <summary>
 /// Where the car was when: a lap's elapsed time and distance, one from the other. Where the distance jumps back (a
 /// flashback), each place keeps the time it was first reached.
@@ -148,34 +145,6 @@ public sealed class LapTrace
 
         i = ~i;
         return at - x[i - 1] < x[i] - at ? i - 1 : i;
-    }
-
-    /// <summary>A time delta cut where it crosses zero; exactly level counts as not behind.</summary>
-    public static IReadOnlyList<DeltaRun> DeltaRuns(double[] x, double[] y)
-    {
-        var runs = new List<DeltaRun>();
-        var (xs, ys) = (new List<double>(), new List<double>());
-        for (var i = 0; i < x.Length; i++)
-        {
-            if (i > 0 && y[i] > 0 != y[i - 1] > 0)
-            {
-                var crossing = x[i - 1] + (x[i] - x[i - 1]) * y[i - 1] / (y[i - 1] - y[i]);
-                xs.Add(crossing);
-                ys.Add(0);
-                runs.Add(new DeltaRun(y[i - 1] > 0, [.. xs], [.. ys]));
-                (xs, ys) = ([crossing], [0]);
-            }
-
-            xs.Add(x[i]);
-            ys.Add(y[i]);
-        }
-
-        if (xs.Count > 0)
-        {
-            runs.Add(new DeltaRun(y[^1] > 0, [.. xs], [.. ys]));
-        }
-
-        return runs;
     }
 
     private static double Interpolate(double[] from, double[] to, double at)

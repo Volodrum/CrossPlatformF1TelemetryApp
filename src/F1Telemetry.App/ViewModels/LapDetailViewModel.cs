@@ -460,7 +460,13 @@ public sealed partial class LapDetailViewModel : ObservableObject
         BandCorners = [.. marks.Corners.Where(c => c.Start < trace.Length).Select(c => new BandCorner(At(c.Start), At(c.End), c.Number))];
         BandSectors = [.. marks.Sectors.Select(s => SectorOf(s, At(s.Start), At(s.End), lap, _reference?.Lap))];
 
-        var rows = TraceCatalog.Build(samples, reference, $"L{lap.LapNumber}", _reference is null ? "" : ReferenceLabel(_reference), mode, marks);
+        List<TraceLap> laps = [new($"L{lap.LapNumber}", Palette.LapHex[0], samples)];
+        if (_reference is not null && reference is { Count: > 0 })
+        {
+            laps.Add(new TraceLap(ReferenceLabel(_reference), Palette.LapHex[1], reference));
+        }
+
+        var rows = TraceCatalog.Build(laps, mode, marks);
         for (var i = 0; i < rows.Count; i++)
         {
             Tabs[i].Rows = rows[i].Rows;
