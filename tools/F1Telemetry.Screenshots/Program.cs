@@ -582,14 +582,15 @@ if (lapOnly)
     return;
 }
 
-vm.SelectedTab = MainTab.Strategy;
-Capture(window, "04-strategy");
-if (window.GetVisualDescendants().OfType<StrategyView>().FirstOrDefault()?.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault() is { } strategyScroll)
+vm.SelectedTab = MainTab.Stints;
+PumpUntil(() => vm.Session.Stints.Rows.Count > 0, 20);
+Capture(window, "04-stints");
+if (window.GetVisualDescendants().OfType<StintsView>().FirstOrDefault()?.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault() is { } stintsScroll)
 {
-    // The position chart sits at the bottom of the strategy tab.
-    strategyScroll.Offset = strategyScroll.Offset.WithY(10_000);
+    // The position chart sits at the bottom of STINTS.
+    stintsScroll.Offset = stintsScroll.Offset.WithY(10_000);
     Capture(window, "05-position");
-    strategyScroll.Offset = default;
+    stintsScroll.Offset = default;
 }
 
 // Settings is a page opened from the toolbar; the controls table is at its top.
@@ -610,8 +611,9 @@ if (window.GetVisualDescendants().OfType<OverlaysView>().FirstOrDefault()?.GetVi
 
 vm.SelectedRecording = vm.Sessions.Rows.First(r => r.Description == "Two stops");
 Pump(vm.Session.RefreshAsync(), 300);
-vm.SelectedTab = MainTab.Strategy;
-Capture(window, "11-strategy-two-stops");
+vm.SelectedTab = MainTab.Stints;
+PumpUntil(() => vm.Session.Stints.Rows.Count == 3, 20);
+Capture(window, "11-stints-two-stops");
 
 // The game picker at the top of the rail.
 if (window.FindControl<Button>("GameButton") is { Flyout: { } games } gameButton)
@@ -646,15 +648,15 @@ void CheckSessionOnly(Window window)
         return window.GetVisualDescendants().OfType<T>().Single();
     }
 
-    foreach (var open in new Func<UserControl>[] { () => Tab<StrategyView>(MainTab.Strategy), () => Tab<EnergyView>(MainTab.Energy) })
+    foreach (var open in new Func<UserControl>[] { () => Tab<StintsView>(MainTab.Stints), () => Tab<EnergyView>(MainTab.Energy) })
     {
         var tab = open();
         var moved = tab.GetVisualDescendants().Where(v => v is RacePlansPanel or CarModelPanel or NextRunCard or ErsSessionsButton).Select(v => v.GetType().Name).Distinct().ToList();
         Check(moved.Count == 0, $"{tab.GetType().Name} has no plan, guide or car model{(moved.Count == 0 ? "" : $": found {string.Join(", ", moved)}")}");
         List<string> switches = [.. tab.GetVisualDescendants().OfType<Button>().Select(b => b.Content).OfType<string>()];
-        string[] expected = tab is EnergyView ? ["% BATTERY", "BATTERY", "MJ", "MODE"] : [];
+        string[] expected = tab is EnergyView ? ["% BATTERY", "BATTERY", "MJ", "MODE"] : ["THE TRACK'S PLANS"];
         Check(switches.Order(StringComparer.Ordinal).SequenceEqual(expected.Order(StringComparer.Ordinal)) || Loc.Language != "en" && switches.Count == expected.Length,
-            $"{tab.GetType().Name} has no pages of its own ({(switches.Count == 0 ? "no buttons" : string.Join(", ", switches))})");
+            $"{tab.GetType().Name} has no pages of its own, only what is expected ({(switches.Count == 0 ? "no buttons" : string.Join(", ", switches))})");
     }
 
     var energyTab = window.GetVisualDescendants().OfType<EnergyView>().Single();
@@ -695,6 +697,7 @@ void CheckSessionActs(Window window)
 {
     if (!sessionLinks && !sessionList)
     {
+        CheckStints(window);
         CheckSessionFacts(window);
         CheckSessionFollows();
         CheckDeleteBox(window);
@@ -813,13 +816,15 @@ void CheckSessionList(Window window)
     Pump(read);
     Pump(runtime.Hub.SaveAsync([read.Result.Single(s => s.Recording?.Id == one.Info.Id)]));
     vm.SelectedRecording = one;
-    PumpUntil(() => one.Entry.Saved is not null && vm.Session.Recording?.Id == one.Info.Id && vm.Session.Stints.Count == 2, 20);
+    PumpUntil(() => one.Entry.Saved is not null && vm.Session.Recording?.Id == one.Info.Id && vm.Session.Stints.Rows.Count == 2, 20);
     List<string> Shown() =>
     [
         vm.Session.Header, vm.Session.HeaderPlate, vm.Session.HeaderDetail,
         .. vm.Session.Laps.Select(l => $"{l.Label} {l.LapTime.Text} {l.S1.Text} {l.S2.Text} {l.S3.Text} {l.Delta} {l.TyreText} {l.Position}"),
-        .. vm.Session.Stints.Select(s => $"{s.Stint.Compound} {s.Stint.StartLap}-{s.Stint.EndLap} {s.Stint.AverageWearCombined:0.000} {s.Stint.AverageFuelPerLap:0.000}"),
-        .. vm.Session.PitStops.Select(s => $"{s.Laps} {s.Loss} {s.Detail}"),
+        vm.Session.Stints.Title,
+        .. vm.Session.Stints.Rows.Select(s => $"{s.Name} {s.Laps} {string.Join(" ", s.Figures)}"),
+        .. vm.Session.Stints.Stops.Select(s => $"{s.Laps} {s.Loss}"),
+        $"{vm.Session.Stints.Fuel}",
     ];
     var shown = Shown();
     vm.DeleteRecordingCommand.Execute(one);
@@ -829,6 +834,7 @@ void CheckSessionList(Window window)
     Check(vm.SelectedRecording == one && one.Entry.Status == F1Telemetry.Core.Hub.HubStatus.HubOnly && Texts(Item(one)).Contains(Loc.T("HUB ONLY")) && deleted.StartsWith("Deleted recording #1", StringComparison.Ordinal),
         $"a saved session stays open when its recording is deleted, as HUB ONLY ({deleted}, {vm.SelectedRecording?.Status.Text})");
     Check(one is { HasPosition: true, HasTyres: true } && one.TyresTip == string.Join(" · ", runs.Select(r => $"{r.Compound} {r.Laps}")), "with the position and the tyres the hub kept");
+    PumpUntil(() => Shown().SequenceEqual(shown), 10);
     Check(shown.Count > 15 && Shown().SequenceEqual(shown), $"with the laps, stints and pit stops it had ({shown.Count} lines, not {string.Join(" / ", Shown().Except(shown))})");
     Check(vm.Session.PositionChart is { XIsTime: false, Series: [var positions] } && positions.X.SequenceEqual(vm.Session.ClassifiedLaps.Where(l => l.CarPosition is not null).Select(l => (double)l.LapNumber)), "its positions have one point a lap");
     Check(vm.Strip is { CanSave: false, HasHub: true } && vm.Strip.Status.Text == "HUB ONLY", "its strip says so and has nothing to save");
@@ -843,9 +849,12 @@ void CheckSessionList(Window window)
     Pump(minMs: 300);
     CheckNothingCut(window.GetVisualDescendants().OfType<EnergyView>().Single(), "ENERGY of a hub-only session");
     Check(vm.Energy is { HasData: false } && Texts(window.GetVisualDescendants().OfType<EnergyView>().Single()).Contains(Loc.T("The recording was deleted: the battery's trace went with it. The hub keeps what the ERS plan uses.")), $"ENERGY says what is left ({vm.Energy.EmptyText})");
-    vm.SelectedTab = MainTab.Strategy;
+    vm.SelectedTab = MainTab.Stints;
     Pump(minMs: 300);
-    Capture(window, "39b-session-hub-only-strategy");
+    var keptStints = window.GetVisualDescendants().OfType<StintsView>().Single();
+    CheckNothingCut(keptStints, "STINTS of a hub-only session");
+    Check(vm.Session.Stints is { Rows: [{ Figures: [{ HasOthers: true }, ..] }, _], Stops.Count: 1, Fuel.HasOthers: true } && vm.Session.PositionChart is not null, "STINTS of a hub-only session has its stints, stop and fuel beside the others' and its positions");
+    Capture(window, "39b-session-hub-only-stints");
 
     // From the hub's row, with another session open.
     vm.SelectedRecording = list.Rows.First(r => r.Description == "Two stops");
@@ -854,7 +863,13 @@ void CheckSessionList(Window window)
     var hubRow = vm.Hub.Sessions.Single(s => !s.Session.HasRecording);
     vm.Hub.OpenSessionCommand.Execute(hubRow);
     PumpUntil(() => vm.Session.IsHubOnly, 20);
-    Check(vm.SelectedRecording == one && vm.SelectedTab == MainTab.Laps && Shown().SequenceEqual(shown), "OPEN on its row in the hub shows it");
+    Check(vm.SelectedRecording == one && vm.SelectedTab == MainTab.Laps && Waited(() => Shown().SequenceEqual(shown)), "OPEN on its row in the hub shows it");
+
+    bool Waited(Func<bool> done)
+    {
+        PumpUntil(done, 10);
+        return done();
+    }
 
     // A long list: the rows at once, what the hub has and the laps after.
     var start = DateTimeOffset.UtcNow.AddDays(-30);
@@ -913,7 +928,7 @@ void CheckSessionLinks(Window window)
     foreach (var (width, height) in new[] { (1100, 700), (1440, 900) })
     {
         (window.Width, window.Height) = (width, height);
-        foreach (var tab in new[] { MainTab.Laps, MainTab.Strategy, MainTab.Energy })
+        foreach (var tab in new[] { MainTab.Laps, MainTab.Stints, MainTab.Energy })
         {
             vm.SelectedTab = tab;
             Pump(minMs: 400);
@@ -1003,7 +1018,7 @@ void CheckSessionLinks(Window window)
 
     hub.Page = HubPage.Sessions;
     hub.TickUnsavedCommand.Execute(null);
-    vm.SelectedTab = MainTab.Strategy;
+    vm.SelectedTab = MainTab.Stints;
     Pump(minMs: 200);
     Pump(vm.SaveToHubCommand.ExecuteAsync(null));
     PumpUntil(() => hub.IsPreviewing);
@@ -1078,6 +1093,92 @@ void CheckDeleteBox(Window window)
     (window.Width, window.Height) = (1440, 900);
 }
 
+// STINTS: a session's stints, stops and fuel over the others' at its track, at both window sizes; alone at a track; a tyre first run there.
+void CheckStints(Window window)
+{
+    var stints = vm.Session.Stints;
+    var two = vm.Sessions.Rows.First(r => r.Description == "Two stops");
+    vm.SelectedRecording = two;
+    vm.SelectedTab = MainTab.Stints;
+    PumpUntil(() => vm.Session.Recording?.Id == two.Info.Id && stints.Rows.Count == 3, 20);
+    Pump(minMs: 200);
+    var page = window.GetVisualDescendants().OfType<StintsView>().Single();
+    List<string> Texts() => [.. page.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text ?? "")];
+    Check(window.GetVisualDescendants().OfType<TabItem>().Any(t => t.IsEffectivelyVisible && t.IsSelected && t.Header as string == "STINTS"), "the tab is STINTS");
+    foreach (var name in new[] { "strategy", "stints", "position" })
+    {
+        Check(StartupOptions.Parse(["--tab", name]).Tab == MainTab.Stints, $"--tab {name} opens it");
+    }
+
+    var pump = runtime.Analysis.CompareWithOthersAsync(two.Info, null);
+    Pump(pump);
+    var all = pump.Result!;
+    Check(all.OtherSessions == 2 && stints.Title == "Stints beside your 2 other sessions here", $"it is compared with the other two at Monza ({stints.Title})");
+    foreach (var (row, own) in stints.Rows.Zip(all.Stints))
+    {
+        // Every shown difference is the one between the two shown figures, in the colour of what it means.
+        Check(row.Figures.Count == 4 && row.Figures.All(f => f.HasOthers && f.Value != "—" && f.Tip is not null), $"{row.Name} {row.Laps}: {string.Join(" | ", row.Figures.Select(f => $"{f.Value} {f.Unit} / {f.Others} {f.Difference}"))}");
+        Check(row.Laps == Loc.F("L{0} · {1} clean", $"{own.Stint.StartLap}–{own.Stint.EndLap}", own.CleanLaps), $"with its laps ({row.Laps})");
+        var (mine, theirs) = (Math.Round(own.Own.CleanPace!.Value, 3), Math.Round(own.Others!.CleanPace!.Value, 3));
+        var pace = row.Figures[0];
+        Check(pace.Value == F1Telemetry.Core.Formatting.TimeFormat.Lap(mine * 1000) && pace.Others.EndsWith(F1Telemetry.Core.Formatting.TimeFormat.Lap(theirs * 1000), StringComparison.Ordinal)
+            && pace.Difference == (mine == theirs ? "±0" : ComparedFigure.Signed(mine - theirs, "0.000"))
+            && pace.Brush == (mine == theirs ? Palette.TextLo : mine > theirs ? Palette.Slower : Palette.Faster), $"and a difference that is the shown figures' ({pace.Difference})");
+        Check(row.Figures[1].Tip!.Contains(all.FuelEffect.SecondsPerKg.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal) && row.Figures[1].Tip!.Contains(Loc.T(all.FuelEffect.Basis), StringComparison.Ordinal), $"the fuel effect used and where it is from ({row.Figures[1].Tip})");
+        Check(row.Figures[0].Tip!.Contains(Loc.T("Weather and track conditions aren't corrected for."), StringComparison.Ordinal), "and what isn't corrected for");
+    }
+
+    Check(stints.Stops.Count == 2 && stints.Stops.All(s => s.Loss.HasOthers && s.Loss.Tip is not null), $"the stops beside the others' ({string.Join(" | ", stints.Stops.Select(s => $"{s.Laps} {s.Loss.Value} {s.Loss.Others} {s.Loss.Difference}: {s.Loss.Tip}"))})");
+    Check(stints.Fuel is { HasOthers: true, Value: not "—" }, $"and the fuel ({stints.Fuel})");
+    Check(vm.Session.PositionChart!.Series is [{ Color: var white }] && white == Palette.TextHiHex, "the position line is white");
+    Check(page.GetVisualDescendants().OfType<TextBox>().All(b => !b.IsEffectivelyVisible) && !page.GetVisualDescendants().OfType<NumericUpDown>().Any(), "no fuel calculator");
+    foreach (var (width, height) in new[] { (1100, 700), (1440, 900) })
+    {
+        (window.Width, window.Height) = (width, height);
+        Pump(minMs: 200);
+        CheckNothingCut(page, $"STINTS at {width} px");
+        Capture(window, $"41-stints-{width}");
+    }
+
+    // The race plans of this track.
+    vm.Hub.Page = HubPage.Library;
+    page.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "Plans").Command!.Execute(null);
+    PumpUntil(() => vm.IsSetupsActive && vm.Hub.Current?.Track.TrackId == 11 && !vm.Hub.IsBusy && !vm.Hub.IsFilling, 20);
+    Check(vm.IsSetupsActive && vm.Hub.Current?.Track.TrackId == 11 && vm.Hub.Page == HubPage.Strategy, $"THE TRACK'S PLANS opens them ({vm.Hub.TrackTitle}, {vm.Hub.Page})");
+
+    // The only session at a track.
+    var spa = SeedOtherTrack();
+    Pump(runtime.Store.FlushAsync());
+    Pump(vm.RefreshRecordingsCommand.ExecuteAsync(null), 300);
+    vm.SelectedTab = MainTab.Stints;
+    vm.SelectedRecording = vm.Sessions.Rows.Single(r => r.Info.Id == spa);
+    Check(stints.Rows.Count == 0 || stints.Rows.Count == 2, "nothing of the session before stays");
+    PumpUntil(() => stints.Rows.Count == 2, 20);
+    Pump(minMs: 200);
+    page = window.GetVisualDescendants().OfType<StintsView>().Single();
+    Check(stints.IsAlone && stints.Rows.SelectMany(r => r.Figures).Append(stints.Fuel!).All(f => !f.HasOthers && f.Difference.Length == 0) && Texts().Contains(Loc.T("The next session you drive here will be compared with this one.")) && !stints.Rows.Any(r => r.HasNote),
+        $"alone at its track it has only its own figures, and says what comes ({string.Join(" | ", stints.Rows.SelectMany(r => r.Figures).Select(f => f.Value))})");
+    CheckNothingCut(page, "STINTS of the only session at a track");
+    Capture(window, "41b-stints-alone");
+    Pump(runtime.DeleteRecordingAsync(vm.Sessions.Rows.Single(r => r.Info.Id == spa).Info), 300);
+
+    // What the seeds don't have: a tyre first run here with one clean lap, equal figures, and a better one.
+    var made = new StintsViewModel();
+    var (first, same) = (all.Stints[0], all.Stints[1]);
+    made.Show(all with
+    {
+        Stints =
+        [
+            first with { CleanLaps = 1, Own = first.Own with { SlowerPerLap = null }, Others = null, OtherSessions = 0 },
+            same with { Own = new(85.0001, 0.1, 2, 20.1), Others = new(85.0004, 0.2, 1, 20.9) },
+        ],
+    }, vm.Session.ClassifiedLaps);
+    Check(made.Rows[0] is { Note: "First run on this tyre here", Figures: [{ HasOthers: false, Value: not "—" }, { Value: "—", Tip: { } why }, _, _] } && why.Contains(Loc.T("Needs 2 clean laps or more in the stint."), StringComparison.Ordinal), "a tyre first run here says so, and a dash why it is one");
+    Check(made.Rows[1].Figures.Select(f => f.Difference).SequenceEqual(["±0", "−0.100", "+100 %", "±0"])
+        && made.Rows[1].Figures.Select(f => f.Brush).SequenceEqual([Palette.TextLo, Palette.Faster, Palette.Slower, Palette.TextLo]), $"equal figures have no colour, a worse one is amber and a better one green ({string.Join(" ", made.Rows[1].Figures.Select(f => f.Difference))})");
+    (window.Width, window.Height) = (1440, 900);
+}
+
 // What is saved, relabelled or left by a crash elsewhere shows in the sessions at once, and an open lap stays open.
 // The four figures over the tabs: a race's and another session's, what they open, and the room they leave in a small window.
 void CheckSessionFacts(Window window)
@@ -1095,8 +1196,9 @@ void CheckSessionFacts(Window window)
     vm.SelectedRecording = race;
     vm.SelectedTab = MainTab.Laps;
     PumpUntil(() => vm.Session.HeaderDetail == "12 laps" && vm.Session.Facts.All[0].Note == "L8 · H", 20);
-    var lost = vm.Session.PitStops[0].Loss;
-    Check(Facts() is ["BEST LAP 1:24.133 L8 · H", _, "FINISHED P3 P4 after lap 1", var stops] && Facts()[1].EndsWith("10 laps", StringComparison.Ordinal) && stops == $"PIT STOPS 1 {lost} s lost", $"a race's facts ({string.Join(" | ", Facts())})");
+    PumpUntil(() => vm.Session.Stints.Stops.Count == 1, 20);
+    var lost = vm.Session.Stints.Stops[0].Loss.Value;
+    Check(Facts() is ["BEST LAP 1:24.133 L8 · H", _, "FINISHED P3 P4 after lap 1", var stops] && Facts()[1].EndsWith("9 laps", StringComparison.Ordinal) && stops == $"PIT STOPS 1 {lost} s lost", $"a race's facts ({string.Join(" | ", Facts())})");
 
     var header = window.GetVisualDescendants().OfType<SessionHeader>().Single();
     foreach (var (width, height) in new[] { (1440, 900), (1100, 700) })
@@ -1117,7 +1219,7 @@ void CheckSessionFacts(Window window)
 
     (window.Width, window.Height) = (1440, 900);
     Pump(minMs: 200);
-    foreach (var (index, tab) in new[] { (1, MainTab.Strategy), (0, MainTab.Laps), (3, MainTab.Strategy) })
+    foreach (var (index, tab) in new[] { (1, MainTab.Stints), (0, MainTab.Laps), (3, MainTab.Stints) })
     {
         var fact = header.GetVisualDescendants().OfType<Button>().Single(b => b.DataContext == vm.Session.Facts.All[index]);
         fact.Command!.Execute(fact.CommandParameter);
@@ -2063,7 +2165,7 @@ void CheckRealData()
             wrong.Add($"{row.Title} {row.When}: {laps} laps shown, {row.Entry.TimedLaps} in the list, {row.Entry.Saved?.Laps} in the hub");
         }
 
-        vm.SelectedTab = MainTab.Strategy;
+        vm.SelectedTab = MainTab.Stints;
         Pump(minMs: 50);
         vm.SelectedTab = MainTab.Energy;
         Pump(vm.ActivateEnergyAsync(), 50);

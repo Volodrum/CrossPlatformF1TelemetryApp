@@ -4,7 +4,7 @@ namespace F1Telemetry.Core.Analytics;
 
 /// <summary>A session in a few figures: those over its pages. Null and 0 where there is nothing to say.</summary>
 /// <param name="Best">The fastest lap that counts.</param>
-/// <param name="CleanPaceMs">The average of the stints' clean laps.</param>
+/// <param name="CleanPaceMs">The average of the laps the pace figures use (<see cref="SessionAnalysis.PaceLaps"/>), as on STINTS and in the hub.</param>
 /// <param name="CleanLaps">How many laps <paramref name="CleanPaceMs"/> averages.</param>
 /// <param name="Position">At the end of the last lap that has one.</param>
 /// <param name="Stops">Sets changed between two laps, other than under a red flag; null without a timed lap.</param>
@@ -17,7 +17,7 @@ public sealed record SessionFacts(LapRecord? Best, double CleanPaceMs, int Clean
     public static SessionFacts Of(IReadOnlyList<LapRecord> laps, SessionAnalysis? analysis)
     {
         var stints = analysis?.Stints ?? [];
-        var clean = stints.Sum(s => s.RegularLapCount);
+        var clean = analysis?.PaceLaps ?? [];
         int? stops = laps.Any(l => l.HasTime)
             ? laps.Zip(laps.Skip(1)).Count(pair => LapClassifier.StintChanged(pair.First, pair.Second) && !LapClassifier.UnderRedFlag(pair.First, pair.Second))
             : null;
@@ -30,8 +30,8 @@ public sealed record SessionFacts(LapRecord? Best, double CleanPaceMs, int Clean
 
         return new SessionFacts(
             laps.Where(l => l is { HasTime: true, IsValid: true }).MinBy(l => l.LapTimeMs),
-            clean > 0 ? stints.Sum(s => s.AverageLapMs * s.RegularLapCount) / clean : 0,
-            clean,
+            clean.Count > 0 ? clean.Average(l => l.LapSeconds) * 1000 : 0,
+            clean.Count,
             laps.LastOrDefault(l => l.CarPosition is not null)?.CarPosition,
             laps.FirstOrDefault(l => l.LapNumber == 1)?.CarPosition,
             stops,

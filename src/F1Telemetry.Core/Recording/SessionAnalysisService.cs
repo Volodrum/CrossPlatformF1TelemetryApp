@@ -183,6 +183,34 @@ public sealed class SessionAnalysisService(ITelemetryStore store, StrategyOption
         return await LoadRaceAsync(session.Recording!, ct) is { } race ? race with { RaceLength = session.RaceLength } : null;
     }
 
+    /// <summary>
+    /// A session beside the others at its track, saved or not (see <see cref="SessionComparison"/>); null when it has no laps.
+    /// </summary>
+    /// <param name="saved">Its hub copy when that is what it is read from: its recording was deleted.</param>
+    public async Task<SessionComparison?> CompareWithOthersAsync(RecordingInfo session, HubSession? saved, CancellationToken ct = default)
+    {
+        if ((saved is null ? await LoadRaceAsync(session, ct) : Restore(saved)) is not { } race)
+        {
+            return null;
+        }
+
+        var others = new List<RaceInput>();
+        var length = race.RaceLength;
+        foreach (var other in session.TrackId >= 0 ? await LoadTrackSessionsAsync(session.Format, session.TrackId, ct) : [])
+        {
+            if (saved is null ? other.Recording?.Id == session.Id : other.Saved?.Id == saved.Id)
+            {
+                length = other.RaceLength;
+            }
+            else if (await LoadRaceAsync(other, ct) is { } input)
+            {
+                others.Add(input);
+            }
+        }
+
+        return SessionComparison.Of(race with { RaceLength = length }, others, options);
+    }
+
     /// <summary>The laps and analysis a hub session kept, analysed again as its recording was; null when it kept no laps.</summary>
     public RaceInput? Restore(HubSession saved)
     {

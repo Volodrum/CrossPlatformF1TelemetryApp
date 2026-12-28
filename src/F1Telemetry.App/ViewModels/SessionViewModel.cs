@@ -9,6 +9,7 @@ using F1Telemetry.Core.Formatting;
 using F1Telemetry.Core.Hub;
 using F1Telemetry.Core.Models;
 using F1Telemetry.Protocol.Lookups;
+using Microsoft.Extensions.Logging;
 
 namespace F1Telemetry.App.ViewModels;
 
@@ -29,59 +30,8 @@ public sealed record LapRowViewModel(
     public IBrush TyreBrush => Lap.LapType == LapType.Regular ? Palette.TextMid : Palette.Slower;
 }
 
-public sealed record WheelRate(string Label, string Rate, IBrush Background, IBrush Foreground, IBrush Border);
-
-public sealed record LapBar(string Label, double Height, IBrush Fill);
-
-public sealed record PitStopRowViewModel(PitStopAnalysis Stop)
-{
-    public string Laps => $"L{Stop.InLap}–{Stop.OutLap}";
-    public string FromCompound => Stop.FromCompound;
-    public string ToCompound => Stop.ToCompound;
-    public string Loss => $"{Stop.LossSeconds:0.0}";
-    public string Detail => Stop.PitLaneSeconds is { } lane
-        ? $"Pit lane {lane:0.0} s · stationary {Stop.StationarySeconds ?? 0:0.0} s"
-        : "Pit-lane timer not recorded (older recording)";
-}
-
-public sealed record StintViewModel(StintAnalysis Stint, IReadOnlyList<LapBar> Bars, FuelEffect FuelEffect)
-{
-    public string Header => $"Stint {Stint.StintNumber} · {Stint.Compound}";
-    public string Laps => $"L{Stint.StartLap}–{Stint.EndLap} · {Stint.RegularLapCount} clean";
-    public string Compound => Stint.Compound;
-    public bool HasData => Stint.RegularLapCount > 0;
-    public bool HasPace => Stint.PaceLapCount >= 2;
-
-    public string Lifespan => HasData ? $"{Stint.TyreLifespanLaps:0.0}" : "—";
-    public string LifespanNote => HasData ? $"{Stint.AverageWearCombined:0.00}% wear per lap combined, to the wear limit" : "Drive one clean flying lap to build projections";
-    public IReadOnlyList<WheelRate> Wheels { get; } = Enumerable.Range(0, 4).Select(i =>
-    {
-        var limiting = Stint.LimitingTyre?.Name == WheelValues.Names[i];
-        var (bg, fg, border) = limiting ? (Palette.Raised, Palette.Slower, Palette.Slower) : (Palette.Raised, Palette.TextHi, Palette.Raised);
-        return new WheelRate($"{WheelValues.ShortNames[i]} · {Stint.EndWear[i]:0.0}%", $"+{Stint.AverageWearPerLap[i]:0.00}", bg, fg, border);
-    }).ToList();
-    public bool HasLimiting => Stint.LimitingTyre is not null;
-    public string LimitingName => Stint.LimitingTyre is { } t ? $"LIMITING TYRE · {WheelValues.ShortNames[Array.IndexOf(WheelValues.Names, t.Name)]}" : "";
-    public string LimitingLaps => Stint.LimitingTyre is { } t ? $"{Math.Max(0, Math.Floor(t.LapsRemaining)):0} LAPS" : "";
-
-    public string Pace => HasPace ? $"{Stint.FuelCorrectedDegradationPerLap:+0.000;−0.000}" : "—";
-    public IBrush PaceBrush => !HasPace ? Palette.TextLo : Stint.FuelCorrectedDegradationPerLap > 0 ? Palette.Slower : Palette.Faster;
-    public string PaceNote => HasPace ? $"{Stint.TotalStintTimeLoss:+0.00;−0.00} s over {Stint.PaceLapCount} clean laps, with the fuel burn taken out" : "Needs 2+ clean laps for the pace regression";
-    /// <summary>Everything behind the degradation figure, for its tooltip.</summary>
-    public string PaceTip => HasPace ? $"{PaceNote}. {RawPaceNote}" : PaceNote;
-
-    public string RawPaceNote => HasPace
-        ? $"Raw lap times {Stint.PaceDegradationPerLap:+0.000;−0.000} s/lap. Fuel effect {FuelEffect.SecondsPerKg:0.000} s/kg, {FuelEffect.Basis}."
-        : "";
-    public string Best => Stint.BestLapFormatted;
-    public string Average => Stint.AverageLapFormatted;
-
-    public string Fuel => HasData ? $"{Stint.AverageFuelPerLap:0.00}" : "—";
-    public string FuelNote => HasData ? $"{Stint.TotalFuelUsed:0.0} kg used on clean laps this stint" : "-";
-}
-
-/// <summary>Laps list, race-strategy post-mortem and position history for one recording (live or stored).</summary>
-public sealed partial class SessionViewModel(TelemetryRuntime runtime, PickedLaps picked) : ObservableObject
+/// <summary>Laps, stints beside the other sessions' and position history of one session (live or stored).</summary>
+public sealed partial class SessionViewModel(TelemetryRuntime runtime, PickedLaps picked, ILogger<SessionViewModel> log) : ObservableObject
 {
     private CancellationTokenSource? _loadCts;
 
@@ -105,16 +55,11 @@ public sealed partial class SessionViewModel(TelemetryRuntime runtime, PickedLap
     public SessionFactsViewModel Facts { get; } = new();
 
     [ObservableProperty] public partial LapRowViewModel? SelectedLap { get; set; }
-    [ObservableProperty] public partial StintViewModel? SelectedStint { get; set; }
     [ObservableProperty] public partial ChartModel? PositionChart { get; set; }
-    [ObservableProperty] public partial int TargetLaps { get; set; } = 10;
-    [ObservableProperty] public partial string FuelForTarget { get; set; } = "—";
 
     public ObservableCollection<LapRowViewModel> Laps { get; } = [];
-    public ObservableCollection<StintViewModel> Stints { get; } = [];
-    public ObservableCollection<PitStopRowViewModel> PitStops { get; } = [];
 
-    [ObservableProperty] public partial bool HasPitStops { get; set; }
+    public StintsViewModel Stints { get; } = new();
 
     public IReadOnlyList<LapRecord> ClassifiedLaps { get; private set; } = [];
 
@@ -144,17 +89,62 @@ public sealed partial class SessionViewModel(TelemetryRuntime runtime, PickedLap
         LapsOpened?.Invoke(recording);
     }
 
-    partial void OnSelectedStintChanged(StintViewModel? value) => UpdateFuelCalculator();
+    // The comparison is to be worked out once a page that shows it is on screen, and which working out is the newest.
+    private bool _compareDue;
+    private int _compareVersion;
 
-    partial void OnTargetLapsChanged(int value) => UpdateFuelCalculator();
+    /// <summary>A page with the comparison is on screen: only then is it worked out, which takes reading the whole track.</summary>
+    public bool ShowsComparison
+    {
+        get;
+        set
+        {
+            field = value;
+            _ = CompareAsync();
+        }
+    }
 
-    private void UpdateFuelCalculator() =>
-        FuelForTarget = SelectedStint is { HasData: true } s ? $"{s.Stint.FuelForLaps(TargetLaps):0.00}" : "—";
+    /// <summary>The session's laps, or the other sessions at its track, changed.</summary>
+    public void CompareAgain()
+    {
+        _compareDue = true;
+        _ = CompareAsync();
+    }
+
+    private async Task CompareAsync()
+    {
+        if (!ShowsComparison || !_compareDue || Recording is not { } recording)
+        {
+            return;
+        }
+
+        _compareDue = false;
+        var (version, saved, laps) = (++_compareVersion, _saved, ClassifiedLaps);
+        try
+        {
+            var comparison = await Task.Run(() => runtime.Analysis.CompareWithOthersAsync(recording, saved));
+            if (version == _compareVersion)
+            {
+                Stints.Show(comparison, laps);
+            }
+        }
+        catch (Exception ex)
+        {
+            log.LogError(ex, "Comparing session {Id} with the others at its track failed", recording.Id);
+        }
+    }
 
     public async Task LoadAsync(SessionEntry? session)
     {
         _loadCts?.Cancel(); // a session still being read must not show over this one
         _saved = session is { Recording: null } ? session.Saved : null;
+        if (session?.Info.Id != Recording?.Id)
+        {
+            // Nothing of the session before stays on show.
+            _compareVersion++;
+            Stints.Show(null, []);
+        }
+
         IsHubOnly = _saved is not null;
         Recording = session?.Info;
         if (session is null)
@@ -162,9 +152,6 @@ public sealed partial class SessionViewModel(TelemetryRuntime runtime, PickedLap
             Header = "Select a recording";
             HeaderPlate = HeaderDetail = "";
             Laps.Clear();
-            Stints.Clear();
-            PitStops.Clear();
-            HasPitStops = false;
             PositionChart = null;
             return;
         }
@@ -227,12 +214,12 @@ public sealed partial class SessionViewModel(TelemetryRuntime runtime, PickedLap
         HeaderDetail = SessionStatus.Laps(laps.Count(l => l.HasTime));
         Facts.Show(SessionFacts.Of(laps, analysis), recording.SessionType, recording.Id == runtime.Recorder.ActiveRecordingId);
         FillLaps(laps);
-        FillStints(analysis);
+        CompareAgain();
         LapsRead?.Invoke();
     }
 
-    private static ChartModel Positions(double[] x, double[] positions, string label, bool isTime) =>
-        new("Race position", [new ChartSeries("Position", "#C77DFF", x, positions)], XLabel: label, InvertY: true, IntegerY: true, YPrefix: "P", XIsTime: isTime);
+    private static ChartModel? Positions(double[] x, double[] positions, string label, bool isTime) =>
+        x.Length == 0 ? null : new("Race position", [new ChartSeries("Position", Palette.TextHiHex, x, positions)], XLabel: label, InvertY: true, IntegerY: true, YPrefix: "P", XIsTime: isTime);
 
     private void FillLaps(IReadOnlyList<LapRecord> laps)
     {
@@ -257,38 +244,4 @@ public sealed partial class SessionViewModel(TelemetryRuntime runtime, PickedLap
 
     private static Chip SectorChip(uint ms, bool best) =>
         ms == 0 ? Chip.Empty : best ? Chip.Filled(TimeFormat.Sector(ms), Palette.SessionBest) : Chip.Plain(TimeFormat.Sector(ms), Palette.TextHi);
-
-    private void FillStints(SessionAnalysis? analysis)
-    {
-        var selected = SelectedStint?.Stint.StintNumber;
-        Stints.Clear();
-        foreach (var stint in analysis?.Stints ?? [])
-        {
-            Stints.Add(new StintViewModel(stint, BuildBars(stint), analysis!.FuelEffect));
-        }
-
-        PitStops.Clear();
-        foreach (var stop in analysis?.PitStops ?? [])
-        {
-            PitStops.Add(new PitStopRowViewModel(stop));
-        }
-
-        HasPitStops = PitStops.Count > 0;
-
-        SelectedStint = Stints.FirstOrDefault(s => s.Stint.StintNumber == selected) ?? Stints.LastOrDefault();
-    }
-
-    /// <summary>Lap-time bars for the pace card: clean laps of the stint, scaled between the fastest and slowest.</summary>
-    private List<LapBar> BuildBars(StintAnalysis stint)
-    {
-        var laps = ClassifiedLaps.Where(l => l.LapNumber >= stint.StartLap && l.LapNumber <= stint.EndLap && l.LapType == LapType.Regular && l.HasTime).ToList();
-        if (laps.Count == 0)
-        {
-            return [];
-        }
-
-        double min = laps.Min(l => l.LapTimeMs), max = laps.Max(l => l.LapTimeMs);
-        var span = Math.Max(1, max - min);
-        return laps.Select(l => new LapBar($"L{l.LapNumber}", 24 + (l.LapTimeMs - min) / span * 76, l.LapTimeMs == min ? Palette.SessionBest : Palette.LineStrong)).ToList();
-    }
 }

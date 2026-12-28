@@ -520,7 +520,8 @@ public sealed partial class HubViewModel : ObservableObject
         return shown;
     }
 
-    private Task ShowTrackAsync(GameFormat format, int trackId, HubPage page)
+    /// <summary>The same, on this page of it.</summary>
+    public Task ShowTrackAsync(GameFormat format, int trackId, HubPage page)
     {
         CancelPreview();
         Status = "";

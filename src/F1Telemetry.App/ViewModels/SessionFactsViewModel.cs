@@ -17,9 +17,9 @@ public sealed class SessionFact(string label, MainTab tab) : KeyFact(label)
 public sealed class SessionFactsViewModel
 {
     private readonly SessionFact _best = new("BEST LAP", MainTab.Laps);
-    private readonly SessionFact _pace = new("CLEAN PACE", MainTab.Strategy);
-    private readonly SessionFact _third = new("FINISHED", MainTab.Strategy);
-    private readonly SessionFact _fourth = new("PIT STOPS", MainTab.Strategy);
+    private readonly SessionFact _pace = new("CLEAN PACE", MainTab.Stints);
+    private readonly SessionFact _third = new("FINISHED", MainTab.Stints);
+    private readonly SessionFact _fourth = new("PIT STOPS", MainTab.Stints);
 
     public SessionFactsViewModel() => All = [_best, _pace, _third, _fourth];
 

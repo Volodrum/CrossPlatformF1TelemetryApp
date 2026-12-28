@@ -16,7 +16,6 @@ public sealed record StintAnalysis
     public required int RegularLapCount { get; init; }
 
     public required WheelValues AverageWearPerLap { get; init; }
-    public double AverageWearCombined => AverageWearPerLap.Average;
     public required WheelValues StartWear { get; init; }
     public required WheelValues EndWear { get; init; }
 
@@ -26,10 +25,8 @@ public sealed record StintAnalysis
     public required LimitingTyre? LimitingTyre { get; init; }
 
     public required double AverageFuelPerLap { get; init; }
-    public required double TotalFuelUsed { get; init; }
 
     public required uint BestLapMs { get; init; }
-    public required double AverageLapMs { get; init; }
 
     /// <summary>Slope of the raw lap times, seconds per lap: tyre wear net of the fuel burn-off gain.</summary>
     public required double PaceDegradationPerLap { get; init; }
@@ -43,11 +40,7 @@ public sealed record StintAnalysis
     /// <summary>Laps used for the pace fit: clean laps without a race's lap 1 and without outliers.</summary>
     public int PaceLapCount => PaceFit?.Laps ?? 0;
 
-    public double TotalStintTimeLoss => FuelCorrectedDegradationPerLap * PaceLapCount;
-
     public string BestLapFormatted => TimeFormat.Lap(BestLapMs);
-    public string AverageLapFormatted => TimeFormat.Lap(AverageLapMs);
-    public double FuelForLaps(int laps) => AverageFuelPerLap * laps;
 }
 
 public sealed record SessionAnalysis(IReadOnlyList<StintAnalysis> Stints, WheelValues CurrentWear, string LatestCompound, int SessionType)
@@ -234,7 +227,6 @@ public static class StintAnalyzer
             }
         }
 
-        var lapTimes = regular.Select(l => (double)l.LapTimeMs).ToList();
         var fit = PaceModel.FitStint(number, laps[0].Compound, paceLaps, fuelEffect);
         return new StintAnalysis
         {
@@ -250,9 +242,7 @@ public static class StintAnalyzer
             TyreLifespanLaps = rate.Average > 0 ? options.TyreWearLimitPercent / rate.Average : 0,
             LimitingTyre = limiting,
             AverageFuelPerLap = fuel.Count > 0 ? PaceModel.Median(fuel) : 0,
-            TotalFuelUsed = fuel.Sum(),
             BestLapMs = regular.Count > 0 ? regular.Min(l => l.LapTimeMs) : 0,
-            AverageLapMs = lapTimes.Count > 0 ? lapTimes.Average() : 0,
             PaceDegradationPerLap = fit?.RawDegradationPerLap ?? 0,
             FuelCorrectedDegradationPerLap = fit?.DegradationPerLap ?? 0,
             PaceFit = fit,

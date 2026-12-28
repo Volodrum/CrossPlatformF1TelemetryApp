@@ -17,11 +17,11 @@ public sealed class SessionFactsTests
         Assert.Equal(3, facts.Best!.LapNumber); // lap 5 is faster and doesn't count
         Assert.Equal((3, 5), (facts.Position, facts.FirstLapPosition));
 
-        // Laps 1-3 and 7-10 are clean, 4 is the in-lap, 5 the out-lap and 6 didn't end.
-        var stints = Analysis(Race, Stopped())!.Stints;
-        Assert.Equal(stints.Sum(s => s.RegularLapCount), facts.CleanLaps);
-        Assert.Equal(stints.Sum(s => s.AverageLapMs * s.RegularLapCount) / facts.CleanLaps, facts.CleanPaceMs, 6);
-        Assert.NotEqual(stints.Average(s => s.AverageLapMs), facts.CleanPaceMs, 6);
+        // The laps the hub works with: 2, 3 and 7-10. Lap 1 is a standing start, 4 the in-lap, 5 the out-lap, 6 didn't end.
+        var pace = Analysis(Race, Stopped())!.PaceLaps;
+        Assert.Equal([2, 3, 7, 8, 9, 10], pace.Select(l => l.LapNumber));
+        Assert.Equal(pace.Count, facts.CleanLaps);
+        Assert.Equal(pace.Average(l => l.LapSeconds) * 1000, facts.CleanPaceMs, 6);
 
         var stop = Assert.Single(Analysis(Race, Stopped())!.PitStops);
         Assert.Equal(1, facts.Stops);

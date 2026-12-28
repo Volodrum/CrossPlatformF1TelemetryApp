@@ -55,7 +55,7 @@ public enum MainTab
 {
     Laps,
     LapDetail,
-    Strategy,
+    Stints,
     Energy,
     Setups,
     Overlays,
@@ -113,6 +113,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         Setups = setups;
         Hub = trackHub;
         Strip = new SessionStripViewModel(runtime, log) { IsOnScreen = true }; // SESSION is what the app starts on
+        session.ShowsComparison = true;
         Sessions = new SessionListViewModel(runtime);
         Sessions.PropertyChanged += (_, e) =>
         {
@@ -169,7 +170,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         runtime.Store.WriteFailed += ex => Dispatcher.UIThread.Post(() =>
             StatusMessage = $"Telemetry could not be saved: {ex.Message} (details in the log)");
 
-        // While recording, laps/strategy refresh shortly after each lap (session history lags the line by ~1 s) and every 5 s.
+        // While recording, the laps refresh shortly after each lap (session history lags the line by ~1 s) and every 5 s.
         _liveRefresh = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
         _liveRefresh.Tick += async (_, _) =>
         {
@@ -395,7 +396,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public string SessionHelp => SelectedTab switch
     {
         MainTab.Laps => "Click a lap to open its telemetry; there up to four laps can be compared, also of other recordings at the track. Purple: fastest of the session. Outlined red: an invalid lap. PIT, SC and VSC laps are marked under TYRE / TYPE.",
-        MainTab.Strategy => "What happened in the session. Stints come from the game's tyre history; pit, safety-car and out-laps are excluded from every average. Pick a stint to see its tyre life, degradation and fuel. What to do in the race is in the hub: its STRATEGY page ranks the track's race plans, and DATA GUIDE lists what is left to measure.",
+        MainTab.Stints => "What each stint says about its tyre, with your other sessions at this track under it: amber is worse, green is better. The others are all the sessions the hub plans with here, worked out for this session's race length. Pit, safety car and out-laps are left out, and a race's first lap. What to do in the race is in the hub.",
         MainTab.Energy => "The whole session, not one lap: it is analysed on its typical laps (pit, safety car and VSC laps and laps more than 3% off the median are left out). The ERS plan is in the hub, on its ENERGY page, with the car model it is simulated on.",
         _ => "",
     };
@@ -406,10 +407,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
     /// <summary>The recordings list beside the session's pages; one lap takes its room.</summary>
     public bool ShowRecordings => IsSessionActive && !IsLapOpen;
 
-    /// <summary>Session sub-tabs: 0 laps (list or one lap), 1 strategy, 2 energy.</summary>
+    /// <summary>Session sub-tabs: 0 laps (list or one lap), 1 stints, 2 energy.</summary>
     public int SessionTabIndex
     {
-        get => _lastSessionTab switch { MainTab.Strategy => 1, MainTab.Energy => 2, _ => 0 };
+        get => _lastSessionTab switch { MainTab.Stints => 1, MainTab.Energy => 2, _ => 0 };
         set
         {
             // The hidden tab strip re-syncs while another section is shown; only a click inside the session navigates.
@@ -420,7 +421,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
             SelectedTab = value switch
             {
-                1 => MainTab.Strategy,
+                1 => MainTab.Stints,
                 2 => MainTab.Energy,
                 _ => _lapRecordingId is not null && _lapRecordingId == SelectedRecording?.Info.Id ? MainTab.LapDetail : MainTab.Laps,
             };
@@ -446,6 +447,12 @@ public sealed partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     private Task OpenInHubAsync() => SelectedRecording?.Info is { TrackId: >= 0 } info
         ? GoToHubAsync(() => Hub.ShowTrackAsync(info.Format, info.TrackId))
+        : Task.CompletedTask;
+
+    /// <summary>The race plans for the open session's track, in the hub.</summary>
+    [RelayCommand]
+    private Task OpenPlansAsync() => SelectedRecording?.Info is { TrackId: >= 0 } info
+        ? GoToHubAsync(() => Hub.ShowTrackAsync(info.Format, info.TrackId, HubPage.Strategy))
         : Task.CompletedTask;
 
     /// <summary>A session's save, previewed in the hub (the open one's when none is given). Nothing is saved until it is confirmed there.</summary>
@@ -557,6 +564,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(IsLapShown));
         OnPropertyChanged(nameof(ShowRecordings));
         Strip.IsOnScreen = IsSessionActive && !IsLapOpen;
+        Session.ShowsComparison = IsSessionActive && SelectedTab is MainTab.Laps or MainTab.Stints;
     }
 
     [RelayCommand]
@@ -596,6 +604,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
 
         Strip.Show(SelectedRecording?.Entry);
+        Session.CompareAgain();
         OnPropertyChanged(nameof(CanDelete));
         OnPropertyChanged(nameof(DeleteTip));
         if (SelectedRecording is { } open && open.Info != _shown)

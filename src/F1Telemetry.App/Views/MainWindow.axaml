@@ -244,8 +244,8 @@
             </Panel>
           </Panel>
         </TabItem>
-        <TabItem Header="STRATEGY">
-          <views:StrategyView DataContext="{Binding Session}" />
+        <TabItem Header="STINTS">
+          <views:StintsView DataContext="{Binding Session}" />
         </TabItem>
         <TabItem Header="ENERGY" IsVisible="{Binding HasEnergy}">
           <views:EnergyView DataContext="{Binding Energy}" />
