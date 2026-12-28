@@ -83,8 +83,9 @@ public sealed class TrackHubTests : HubTestBase
         Assert.NotEmpty(await store.GetSetupRunsAsync(Ct));
         Assert.All(await store.GetSetupRunsAsync(Ct), r => Assert.Equal(recording.Id, r.RecordingId));
         Assert.True(store.BeginRecording(new NewRecording("9", "Next", Monza, "Monza", 15, Format)) > recording.Id);
+        await store.FlushAsync(Ct); // the new recording is listed beside it from here on
 
-        await hub.SetRaceLengthAsync(Assert.Single(await hub.SessionsAsync(Format, Monza)), RaceLengths.Full);
+        await hub.SetRaceLengthAsync(Assert.Single(await hub.SessionsAsync(Format, Monza), s => s.IsSaved), RaceLengths.Full);
         Assert.Equal(RaceLengths.Full, Assert.Single(await store.GetHubSessionsAsync(cancellationToken: Ct)).RaceLength);
 
         await hub.RemoveAsync([saved]);
