@@ -30,6 +30,33 @@ public class GraphScaleTests
     }
 
     [Fact]
+    public void Places_get_whole_numbers()
+    {
+        for (var min = 1; min <= 22; min++)
+        {
+            for (var max = min; max <= 22; max++)
+            {
+                var scale = GraphScale.Fit(min, max, 1, whole: true);
+                Assert.True(scale.Marks.All(double.IsInteger), $"P{min} to P{max}: {string.Join(", ", scale.Marks)}");
+            }
+        }
+    }
+
+    /// <summary>A line on the graph's very edge would be drawn half cut.</summary>
+    [Theory]
+    [InlineData(1, 5, 1)]
+    [InlineData(0, 25, 1)]
+    [InlineData(-0.5, 2.49, 1)]
+    public void Data_keeps_clear_of_the_edges(double min, double max, double least)
+    {
+        foreach (var scale in new[] { GraphScale.Fit(min, max, least), GraphScale.Fixed(0, least, min, max) })
+        {
+            var room = (scale.Marks[1] - scale.Marks[0]) * 0.05;
+            Assert.True(scale.Low + room <= min && scale.High - room >= max, $"{min} to {max} in {scale.Low} to {scale.High}");
+        }
+    }
+
+    [Fact]
     public void Categories_have_a_number_each() => AssertScale(GraphScale.Categories(4), [0, 1, 2, 3], -0.5, 3.5);
 
     [Fact]

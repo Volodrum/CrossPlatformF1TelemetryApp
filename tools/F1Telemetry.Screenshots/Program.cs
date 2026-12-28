@@ -558,7 +558,7 @@ if (!lapPicks)
 {
     // The README's pair: a finished race with four laps picked, and the four open with the mouse on their graphs.
     vm.SelectedRecording = vm.Sessions.Rows.Last();
-    Pump(vm.Session.RefreshAsync(), 300);
+    PumpUntil(() => vm.Session.Table.Rows.Count == 12, 20);
     vm.SelectedTab = MainTab.Laps;
     foreach (var number in new[] { 8, 2, 5, 11 })
     {
@@ -576,7 +576,10 @@ if (!lapPicks)
 }
 
 vm.SelectedRecording = vm.Sessions.Rows.FirstOrDefault();
-Pump(vm.Session.RefreshAsync(), 300);
+var clicked = System.Diagnostics.Stopwatch.StartNew();
+PumpUntil(() => vm.Session.Table.Rows.Count > 0, 20);
+Check(vm.Session.Table.Rows.Count == vm.Session.ClassifiedLaps.Count && vm.Session.Table.Rows.All(r => r.Key.RecordingId == vm.SelectedRecording?.Info.Id),
+    $"the session clicked has its laps ({vm.Session.Table.Rows.Count} after {clicked.ElapsedMilliseconds} ms)");
 vm.SelectedTab = MainTab.Laps;
 Capture(window, "02b-laps-live");
 
@@ -3262,6 +3265,50 @@ void CheckLapPicks(Window window)
     ReadAgain();
     Settle();
     Same("a picked lap that is driven again leaves them", "AL2 BL3");
+
+    // The recording runs on while a lap of an older session is open, compared with one of its own.
+    var older = vm.Sessions.Rows.Last(r => !r.IsHubOnly && r.Info.TrackId == open.TrackId && r.Info.Id != open.Id && r.Info.EndTime is not null).Info;
+    Check(vm.Session.Table.Rows.Count > 0, "LAPS has the open session's laps");
+    vm.SelectedRecording = vm.Sessions.Rows.Single(r => r.Info.Id == older.Id);
+    Check(vm.Session.Table.Rows.Count == 0, "another session clicked: none of the last one's laps stay to be opened");
+    PumpUntil(() => vm.Session.Recording?.Id == older.Id && vm.Session.Laps.Count > 0, 20);
+    vm.SelectedTab = MainTab.Laps;
+    Open(3);
+    void PickLive(int lap)
+    {
+        Click(Named("Others").Single());
+        PumpUntil(() => page.Others.Sessions.Any(s => s.Recording.Id == open.Id), 20);
+        Pump(page.Others.OpenCommand.ExecuteAsync(page.Others.Sessions.Single(s => s.Recording.Id == open.Id)), 100);
+        page.Others.PickCommand.Execute(page.Others.Laps.Single(l => l.Lap.LapNumber == lap));
+        Settle();
+    }
+
+    PickLive(2);
+    Check(Laps() == $"AL3 BL2 #{open.Id}", $"a lap of the recording running is compared with an older one ({Laps()})");
+    Drive(open.Id, 7);
+    runtime.Store.UpsertLap(open.Id, new LapRecord { LapNumber = 7, Compound = finished.Compound, StintIndex = finished.StintIndex });
+    Pump(runtime.Store.FlushAsync());
+    PickLive(7);
+    Check(Laps() == $"AL3 BL2 #{open.Id} CL7 #{open.Id}", $"and one driven since ({Laps()})");
+    if (strip.Cards.Count == 3)
+    {
+        runtime.Store.UpsertLap(open.Id, finished with { LapNumber = 7, LapTimeMs = 85_432, Sector1Ms = 27_000, Sector2Ms = 29_000, Sector3Ms = 29_432 });
+        Pump(runtime.Store.FlushAsync());
+        Pump(page.FollowLiveAsync());
+        Settle();
+        Check(strip.Cards[2].Time == F1Telemetry.Core.Formatting.TimeFormat.Lap(85_432), $"it gets its time when it is finished ({strip.Cards[2].Time})");
+        Drive(open.Id, 8);
+        runtime.Store.UpsertLap(open.Id, new LapRecord { LapNumber = 8, Compound = finished.Compound, StintIndex = finished.StintIndex });
+        Pump(runtime.Store.FlushAsync());
+        Pump(page.FollowLiveAsync());
+        Press(Avalonia.Input.Key.Right);
+        Settle();
+        Check(Laps() == $"AL3 BL2 #{open.Id} CL8 #{open.Id}", $"→ gets to the lap after it ({Laps()})");
+    }
+
+    runtime.Store.DiscardFrom(open.Id, 700, 7);
+    vm.SelectedRecording = vm.Sessions.Rows.Single(r => r.Info.Id == open.Id);
+    PumpUntil(() => vm.Session.Recording?.Id == open.Id && vm.Session.Laps.Count == 6, 20);
 
     // Sessions of 25 and 50 laps, with every kind of lap in them.
     static LapRecord Kind(int lap) => new()

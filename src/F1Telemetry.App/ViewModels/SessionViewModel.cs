@@ -106,6 +106,7 @@ public sealed partial class SessionViewModel(TelemetryRuntime runtime, PickedLap
             // Nothing of the session before stays on show.
             _compareVersion++;
             Stints.Show(null, []);
+            Table.Show(null, [], null, saved: false);
             Table.Show(Stints.Rows);
         }
 
@@ -115,7 +116,6 @@ public sealed partial class SessionViewModel(TelemetryRuntime runtime, PickedLap
         {
             Header = "Select a recording";
             HeaderPlate = HeaderDetail = "";
-            Table.Show(null, [], null, saved: false);
             PositionChart = null;
             return;
         }

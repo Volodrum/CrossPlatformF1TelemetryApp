@@ -212,9 +212,24 @@ public sealed partial class LapDetailViewModel : ObservableObject
         {
             _ = ReloadAsync(); // the lap being driven got its time
         }
-
-        static LapRecord? Of(IReadOnlyList<LapRecord> laps, LapKey key) => laps.FirstOrDefault(l => l.LapNumber == key.LapNumber);
     }
+
+    /// <summary>The recording running went on while a lap of another session is open: picked laps of it get their times, ← and → its new ones.</summary>
+    public async Task FollowLiveAsync()
+    {
+        if (_open is not { } open || _runtime.Recorder.ActiveRecordingId is not { } live || live == open.Id || !_sessions.TryGetValue(live, out var before)
+            || await GetSessionAsync(live) is not { } now || _open?.Id != open.Id)
+        {
+            return;
+        }
+
+        if (_picked.Picks.Laps.Any(p => p.RecordingId == live && Of(before.Laps, p) != Of(now.Laps, p)))
+        {
+            await ReloadAsync();
+        }
+    }
+
+    private static LapRecord? Of(IReadOnlyList<LapRecord> laps, LapKey key) => laps.FirstOrDefault(l => l.LapNumber == key.LapNumber);
 
     private static HashSet<int> RegularLaps(IReadOnlyList<LapRecord> laps) => [.. laps.Where(l => l.LapType == LapType.Regular).Select(l => l.LapNumber)];
 
@@ -266,7 +281,8 @@ public sealed partial class LapDetailViewModel : ObservableObject
             {
                 if (await GetSessionAsync(key.RecordingId) is { } session && session.Laps.FirstOrDefault(l => l.LapNumber == key.LapNumber) is { } lap)
                 {
-                    laps.Add(new PickedLap(key, LabelOf(key, open), session.Recording, lap, TyreAge(session.Laps, lap), await GetSamplesAsync(key)));
+                    var samples = await GetSamplesAsync(key);
+                    laps.Add(new PickedLap(key, LabelOf(key, open), session.Recording, lap, TyreAge.Before(session.Laps, lap, samples), samples));
                 }
 
                 if (version != _loadVersion)
@@ -303,16 +319,13 @@ public sealed partial class LapDetailViewModel : ObservableObject
 
     private static string LabelOf(LapKey lap, RecordingInfo open) => lap.RecordingId == open.Id ? $"L{lap.LapNumber}" : $"L{lap.LapNumber} #{lap.RecordingId}";
 
-    /// <summary>Laps the lap's tyres had done before it; null when the game didn't say which set it was.</summary>
-    private static int? TyreAge(IReadOnlyList<LapRecord> laps, LapRecord lap) =>
-        lap.StintIndex < 0 ? null : lap.LapNumber - laps.Where(l => l.StintIndex == lap.StintIndex).Min(l => l.LapNumber);
-
     /// <summary>Laps of a live recording keep growing, so only finished recordings are cached.</summary>
     private bool IsLive(long recordingId) => recordingId == _runtime.Recorder.ActiveRecordingId;
 
+    /// <summary>A recording's laps. The open session's are kept up by <see cref="Follow"/>; another one still running is read again each time.</summary>
     private async Task<(RecordingInfo Recording, IReadOnlyList<LapRecord> Laps)?> GetSessionAsync(long recordingId)
     {
-        if (_sessions.TryGetValue(recordingId, out var known))
+        if (_sessions.TryGetValue(recordingId, out var known) && (recordingId == _open?.Id || known.Recording.EndTime is not null))
         {
             return known;
         }

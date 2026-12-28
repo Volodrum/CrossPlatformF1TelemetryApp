@@ -822,8 +822,19 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     private async Task RefreshLiveSessionAsync()
     {
-        if (!IsRecording || Session.Recording?.Id != _runtime.Recorder.ActiveRecordingId)
+        if (!IsRecording)
         {
+            return;
+        }
+
+        if (Session.Recording?.Id != _runtime.Recorder.ActiveRecordingId)
+        {
+            if (SelectedTab == MainTab.LapDetail)
+            {
+                await _runtime.Store.FlushAsync();
+                await LapDetail.FollowLiveAsync();
+            }
+
             return;
         }
 

@@ -15,7 +15,7 @@ SESSION now says what happened and the hub plans ahead, but SESSION's pages stil
 
 1. Compare up to four laps by clicking them, with the driver's inputs in sight.
 2. Graphs of one height, with labels that read as a table and values at the mouse.
-3. Zooming at 45 frames a second or more with two laps.
+3. Zooming at 45 frames a second or more with two laps. (Built: 48–52 once warm; 34–38 in the first three seconds after opening, 16 before.)
 4. STRATEGY becomes STINTS: this session beside your other sessions at the track.
 5. Laps, sessions and tracks told apart at a glance.
 6. SESSION's energy map drawn as the hub's.

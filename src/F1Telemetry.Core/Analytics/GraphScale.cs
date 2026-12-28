@@ -6,10 +6,14 @@ namespace F1Telemetry.Core.Analytics;
 /// </summary>
 public sealed record GraphScale(IReadOnlyList<double> Marks, double Low, double High)
 {
+    /// <summary>How far a line keeps from the graph's edge, in steps: on the edge itself it would be drawn half cut.</summary>
+    private const double Clear = 0.05;
+
     /// <summary>Three numbers around the data, as close together as it allows.</summary>
     /// <param name="leastStep">The least between two numbers, so that noise doesn't fill the graph.</param>
     /// <param name="withZero">Zero is one of them.</param>
-    public static GraphScale Fit(double min, double max, double leastStep, bool withZero = false)
+    /// <param name="whole">Only whole numbers, for what has nothing in between.</param>
+    public static GraphScale Fit(double min, double max, double leastStep, bool withZero = false, bool whole = false)
     {
         if (!double.IsFinite(min) || !double.IsFinite(max))
         {
@@ -21,7 +25,7 @@ public sealed record GraphScale(IReadOnlyList<double> Marks, double Low, double 
             foreach (var digit in new[] { 1, 2, 2.5, 5 })
             {
                 var step = digit * Math.Pow(10, power);
-                if (step < leastStep * (1 - 1e-9))
+                if (step < leastStep * (1 - 1e-9) || (whole && !double.IsInteger(step)))
                 {
                     continue;
                 }
@@ -32,7 +36,7 @@ public sealed record GraphScale(IReadOnlyList<double> Marks, double Low, double 
                     middle = Math.Clamp(middle, -1, 1);
                 }
 
-                if (Around(middle, step) is var scale && scale.Low <= min && scale.High >= max)
+                if (Around(middle, step) is var scale && scale.Holds(min, max))
                 {
                     return scale;
                 }
@@ -44,11 +48,17 @@ public sealed record GraphScale(IReadOnlyList<double> Marks, double Low, double 
     public static GraphScale Fixed(double first, double step, double min, double max)
     {
         var scale = Around(first / step + 1, step);
-        return min < scale.Low || max > scale.High ? Fit(min, max, step) : scale;
+        return double.IsFinite(min) && double.IsFinite(max) && !scale.Holds(min, max) ? Fit(min, max, step) : scale;
     }
 
     /// <summary>0, 1, 2 …: one number for each thing it can be.</summary>
     public static GraphScale Categories(int count) => new([.. Enumerable.Range(0, count).Select(i => (double)i)], -0.5, count - 0.5);
+
+    private bool Holds(double min, double max)
+    {
+        var room = (Marks[1] - Marks[0]) * Clear;
+        return Low + room <= min && High - room >= max;
+    }
 
     /// <param name="middle">The middle number, in steps.</param>
     private static GraphScale Around(double middle, double step) =>

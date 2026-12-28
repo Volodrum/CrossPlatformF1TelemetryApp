@@ -525,7 +525,7 @@ The **OVERLAYS** page has one line per overlay: SHOW (Always, Session, Never), S
 
 ## Ported functionality and changes
 
-**Kept:** recording with an auto-split on session change, the formation-lap exclusion, live lap classification (PIT > SC > VSC > REGULAR, with red flags now above them, see below), per-compound fuel and tyre averages with tyre-change detection, laps-remaining to a 75 % wear limit, and the stint post-mortem (wear rates, limiting tyre, lifespan, fuel, linear-regression pace degradation, fuel calculator). The lap-detail chart groups are unchanged, and so are the track maps (the same `track_maps` coordinate files) with input colouring, the position history, the overlays with visibility modes, and the global hotkeys.
+**Kept:** recording with an auto-split on session change, the formation-lap exclusion, live lap classification (PIT > SC > VSC > REGULAR, with red flags now above them, see below), per-compound fuel and tyre averages with tyre-change detection, laps-remaining to a 75 % wear limit, and the stint post-mortem (wear rates, lifespan, fuel, linear-regression pace degradation). The lap-detail chart groups are unchanged, and so are the track maps (the same `track_maps` coordinate files) with input colouring, the position history, the overlays with visibility modes, and the global hotkeys.
 
 **Changed:**
 - Live data is pushed to the UI instead of the dashboard polling DuckDB 5× every 500 ms.

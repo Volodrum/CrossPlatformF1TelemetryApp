@@ -140,7 +140,7 @@ public static class TraceCatalog
                 b.Laps("RPM", "", s => s.Rpm, Fit(1000), "0"),
                 b.Laps("Lateral", "g", s => s.GForceLat, Fit(1), "0.0", least: double.MinValue),
                 b.Laps("Longitudinal", "g", s => s.GForceLon, Fit(1), "0.0", least: double.MinValue),
-                b.Laps("Race position", "", s => s.Position, Fit(1), v => $"P{v:0}", least: 1, step: true, downwards: true),
+                b.Laps("Race position", "", s => s.Position, d => GraphScale.Fit(d.Min, d.Max, 1, whole: true), v => $"P{v:0}", least: 1, step: true, downwards: true),
             ]),
             ("Tyres",
             [
