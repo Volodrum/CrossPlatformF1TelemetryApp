@@ -102,20 +102,6 @@ public static class EnergyText
             };
         }),
     ];
-
-    /// <summary>A kind of waste added up over the session: <paramref name="seconds"/> in all, on <paramref name="laps"/> laps.</summary>
-    public static string Explain(EnergyWaste kind, double seconds, int laps)
-    {
-        var total = seconds.ToString("0.0", CultureInfo.InvariantCulture) + " s";
-        var on = laps == 1 ? "1 lap" : $"{laps} laps";
-        return kind switch
-        {
-            EnergyWaste.Flat => $"FLAT · {total} on {on} at full throttle with an empty battery, so no electric power.",
-            EnergyWaste.Full => $"FULL · {total} on {on} braking with a full battery: that energy could not be stored.",
-            EnergyWaste.Fade => $"FADE · {total} on {on} deploying above the speed where the mode's power drops (see the car model in the hub).",
-            _ => $"CAP · {total} on {on} braking after the harvest limit: nothing more could be harvested on those laps.",
-        };
-    }
 }
 
 /// <summary>
@@ -164,22 +150,16 @@ public sealed partial class EnergyViewModel : ObservableObject
     [ObservableProperty] public partial ChartModel? Trace { get; set; }
     [ObservableProperty] public partial string MapTitle { get; set; } = "";
     [ObservableProperty] public partial string TrackName { get; set; } = "";
-    [ObservableProperty] public partial string SessionTitle { get; set; } = "";
-    [ObservableProperty] public partial string SessionNote { get; set; } = "";
     [ObservableProperty] public partial string StartLevel { get; set; } = "—";
     [ObservableProperty] public partial IBrush StartBrush { get; set; } = Palette.TextHi;
     [ObservableProperty] public partial string EndLevel { get; set; } = "—";
     [ObservableProperty] public partial IBrush EndBrush { get; set; } = Palette.TextHi;
     [ObservableProperty] public partial string Harvested { get; set; } = "—";
-    [ObservableProperty] public partial string HarvestNote { get; set; } = "";
     [ObservableProperty] public partial string Deployed { get; set; } = "—";
-    [ObservableProperty] public partial string DeployNote { get; set; } = "";
 
     public ObservableCollection<EnergyLapRow> Laps { get; } = [];
     public ObservableCollection<ModeShare> Modes { get; } = [];
-    public ObservableCollection<string> Issues { get; } = [];
 
-    public bool HasIssues => Issues.Count > 0;
     public bool IsMj => Unit == EnergyUnit.Mj;
     public bool IsPercent => Unit == EnergyUnit.Percent;
     public string UnitLabel => EnergyText.Unit(Unit);
@@ -295,8 +275,6 @@ public sealed partial class EnergyViewModel : ObservableObject
     {
         Laps.Clear();
         Modes.Clear();
-        Issues.Clear();
-        OnPropertyChanged(nameof(HasIssues));
         (_energies, _records, _sessionLaps, _typical) = ([], [], [], null);
         (MapLine, Stretches) = (null, []);
         Trace = null;
@@ -316,7 +294,7 @@ public sealed partial class EnergyViewModel : ObservableObject
     /// <summary>The energy of the session's typical laps.</summary>
     private IEnumerable<LapEnergy> TypicalEnergies() => _energies.Where(e => _sessionLaps.Contains(e.LapNumber));
 
-    /// <summary>The session's typical laps added up: battery at the line, energy per lap, deploy modes and waste.</summary>
+    /// <summary>The session's typical laps added up: battery at the line, energy per lap and deploy modes.</summary>
     private void FillSummary()
     {
         var laps = TypicalEnergies().ToList();
@@ -326,25 +304,11 @@ public sealed partial class EnergyViewModel : ObservableObject
         }
 
         var unit = Unit;
-        var all = _energies.Count;
-        SessionTitle = laps.Count == 1 ? "SESSION · 1 LAP" : $"SESSION · {laps.Count} LAPS";
-        SessionNote = laps.Count == all
-            ? "Every lap of the session, averaged."
-            : $"{laps.Count} of {all} laps, averaged: pit and safety car laps, and laps more than 3% off the median, are left out.";
-
         var start = laps.Average(e => e.StartStore);
         var end = laps.Average(e => e.EndStore);
         (StartLevel, StartBrush, EndLevel, EndBrush) = (EnergyText.Format(start, unit), EnergyText.Band(start), EnergyText.Format(end, unit), EnergyText.Band(end));
         Harvested = EnergyText.Format(laps.Average(e => e.Harvested), unit);
         Deployed = EnergyText.Format(laps.Average(e => e.Deployed), unit);
-        DeployNote = $"Session total: {EnergyText.WithUnit(laps.Sum(e => e.Harvested), unit)} harvested, {EnergyText.WithUnit(laps.Sum(e => e.Deployed), unit)} deployed. "
-            + $"The battery moved {EnergyText.Signed(end - start, unit)}{(unit == EnergyUnit.Percent ? "%" : " MJ")} per lap on average.";
-
-        var limited = laps.Where(e => e.LimitReachedAt is not null).ToList();
-        HarvestNote = laps.All(e => e.HarvestLimit <= 0) ? "No harvest limit reported (F1 25 format)."
-            : limited.Count == 0 ? $"Limit {EnergyText.WithUnit(laps.Average(e => e.HarvestLimit), unit)} per lap, never reached."
-            : $"Limit {EnergyText.WithUnit(laps.Average(e => e.HarvestLimit), unit)} per lap, reached on {limited.Count} of {laps.Count} laps, "
-              + $"at {EnergyText.Km(limited.Average(e => e.LimitReachedAt!.Value))} on average.";
 
         Modes.Clear();
         foreach (var group in laps.SelectMany(e => e.Modes).GroupBy(m => m.Mode).OrderBy(g => g.Key))
@@ -353,15 +317,6 @@ public sealed partial class EnergyViewModel : ObservableObject
             Modes.Add(new ModeShare(DeployModes.Letter(group.Key), DeployModes.Name(group.Key).ToUpperInvariant(), EnergyText.Km(metres),
                 Palette.DeployMode(group.Key), Palette.OnDeployMode(group.Key)));
         }
-
-        Issues.Clear();
-        foreach (var kind in laps.SelectMany(e => e.Issues).GroupBy(i => i.Kind).OrderBy(g => g.Key))
-        {
-            var on = laps.Count(e => e.Issues.Any(i => i.Kind == kind.Key));
-            Issues.Add(EnergyText.Explain(kind.Key, kind.Sum(i => i.Seconds), on));
-        }
-
-        OnPropertyChanged(nameof(HasIssues));
     }
 
     /// <summary>The map: the typical lap as driven, on the line of <paramref name="lap"/>.</summary>

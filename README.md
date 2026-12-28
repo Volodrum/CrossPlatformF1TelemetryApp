@@ -355,11 +355,11 @@ Two pages use the battery's data. SESSION's **ENERGY** tab says what the battery
 
 ### SESSION's ENERGY tab
 
-It covers the whole session, not one lap. An **MJ / % BATTERY** switch at the top shows every energy on it in megajoules or in percent of the 4 MJ battery (remembered).
+It covers the whole session, not one lap. An **MJ / % BATTERY** switch at the start of the figures shows every energy on it in megajoules or in percent of the 4 MJ battery (remembered).
 
-- the **hub's map with the lap as you drove it**: the typical laps averaged (the deploy mode most of them ran, the average battery every 25 m) and cut where the mode changes. The lines are wider for more power, and a tag stands where each stretch that deploys starts, with the mode's letter and the battery there ("H 45%"). Point at a stretch, or at a way that recharges (120 m of None or more that give 1 % back), for the battery at both ends, where it starts and where it ends. A mode run for less than 75 m belongs to the stretch before it. A session without a whole lap is drawn on the track's centre line;
+- the **session's figures** in one row over the map: battery at the line at the start and end of the lap, and energy harvested and deployed per lap;
+- the **hub's map with the lap as you drove it**, as wide as the page, with the distance per lap in each deploy mode in its corner: the typical laps averaged (the deploy mode most of them ran, the average battery every 25 m) and cut where the mode changes. The lines are wider for more power, and a tag stands where each stretch that deploys starts, with the mode's letter and the battery there ("H 45%"). Point at a stretch, or at a way that recharges (120 m of None or more that give 1 % back), for the battery at both ends, where it starts and where it ends. A mode run for less than 75 m belongs to the stretch before it. A session without a whole lap is drawn on the track's centre line;
 - the **battery trace** along the lap: the average of the typical laps, with your deploy modes as a strip under it and a marker where the harvest limit was reached on average;
-- a **session summary**: battery at the line, energy harvested and deployed per lap, the distance per lap in each deploy mode, and the waste over the session;
 - a **lap table** as a breakdown (laps left out of the analysis are faded; its headings stay at the top while the laps scroll by): battery at the start and end of the lap, energy harvested and deployed, where the harvest limit was reached (2026 format), and waste flags. **FLAT** is time at full throttle with an empty battery, so no electric power. **FULL** is time braking with a full battery, so the energy is lost. **CAP** is time braking after the lap's harvest limit, so nothing more could be stored. **FADE** is time deploying above the speed where the mode's MGU-K output drops.
 
 ![Energy tab](docs/screenshots/13-energy.png)

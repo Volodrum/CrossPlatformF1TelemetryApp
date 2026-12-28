@@ -53,6 +53,15 @@ public sealed class CompoundBadge : Control
         context.DrawEllipse(Fill, new Pen(color, ring), centre, radius, radius);
 
         var text = new FormattedText(Palette.CompoundLetter(compound), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(FontFamily, FontStyle.Normal, FontWeight.Bold), size * 0.43, color);
-        context.DrawText(text, new Point(centre.X - text.Width / 2, centre.Y - text.Height / 2));
+
+        // Centred on the letter's own ink, not the font's line box, and drawn as a shape: text is moved to whole pixels, which
+        // in a ring this small is seen.
+        if (text.BuildGeometry(default) is { } letter)
+        {
+            using (context.PushTransform(Matrix.CreateTranslation(centre - letter.Bounds.Center)))
+            {
+                context.DrawGeometry(color, null, letter);
+            }
+        }
     }
 }

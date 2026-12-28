@@ -25,7 +25,7 @@
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="Template">
         <ControlTemplate TargetType="Button">
-          <Border Background="{TemplateBinding Background}" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1" Padding="2,8,4,8">
+          <Border Background="{TemplateBinding Background}" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1" Padding="15,8">
             <ContentPresenter Content="{TemplateBinding Content}" />
           </Border>
         </ControlTemplate>

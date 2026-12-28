@@ -289,6 +289,56 @@ void CheckPalette()
     }
 }
 
+// A tyre badge's letter stands in the middle of its ring, by the pixels drawn. S, H and I look the same turned half round, so the
+// middle of their ink is the middle of the letter; M and W only from side to side.
+void CheckBadges()
+{
+    var badges = new[] { 20, 22, 24, 26, 34 }.SelectMany(size => new[] { "Soft", "Hard", "Inter", "Medium", "Wet" }.Select(c => new CompoundBadge { Compound = c, Width = size, Height = size })).ToList();
+    var row = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal };
+    row.Children.AddRange(badges);
+    var window = new Window { Width = 700, Height = 60, Content = row, Background = new SolidColorBrush(Color.Parse(Palette.Bg0Hex)) };
+    window.Show();
+    Pump(minMs: 200);
+    using var frame = window.CaptureRenderedFrame()!;
+    var stride = frame.PixelSize.Width * 4;
+    var pixels = new byte[stride * frame.PixelSize.Height];
+    var pin = System.Runtime.InteropServices.GCHandle.Alloc(pixels, System.Runtime.InteropServices.GCHandleType.Pinned);
+    frame.CopyPixels(new PixelRect(frame.PixelSize), pin.AddrOfPinnedObject(), pixels.Length, stride);
+    pin.Free();
+    var off = new List<string>();
+    var worst = 0.0;
+    foreach (var badge in badges)
+    {
+        var centre = badge.TranslatePoint(new Point(badge.Width / 2, badge.Height / 2), window)!.Value;
+        var inside = badge.Width / 2 - 1 - Math.Max(2.5, badge.Width * 0.11) - 1;
+        double ink = 0, x = 0, y = 0;
+        for (var py = (int)(centre.Y - inside); py <= centre.Y + inside; py++)
+        {
+            for (var px = (int)(centre.X - inside); px <= centre.X + inside; px++)
+            {
+                var (dx, dy) = (px + 0.5 - centre.X, py + 0.5 - centre.Y);
+                if (dx * dx + dy * dy < inside * inside)
+                {
+                    var at = py * stride + px * 4;
+                    var lit = Math.Max(0, pixels[at] + pixels[at + 1] + pixels[at + 2] - 28);
+                    (ink, x, y) = (ink + lit, x + lit * dx, y + lit * dy);
+                }
+            }
+        }
+
+        var (right, down) = (x / ink, badge.Compound is "Medium" or "Wet" ? 0 : y / ink);
+        worst = Math.Max(worst, Math.Max(Math.Abs(right), Math.Abs(down)));
+        if (!(Math.Abs(right) < 0.25 && Math.Abs(down) < 0.25))
+        {
+            off.Add($"{badge.Compound} {badge.Width:0} px by {right:0.00}, {down:0.00}");
+        }
+    }
+
+    Capture(window, "40-tyre-badges");
+    window.Close();
+    Check(off.Count == 0, $"the letters of {badges.Count} tyre badges stand in the middle of their rings, {worst:0.00} px off at most{(off.Count == 0 ? "" : ": " + string.Join("; ", off))}");
+}
+
 // The timing tower: as long as it is set, its gaps as coloured text, and its settings on its own line of OVERLAYS only.
 void CheckTower()
 {
@@ -686,7 +736,7 @@ void CheckSessionOnly(Window window)
     var energyTab = window.GetVisualDescendants().OfType<EnergyView>().Single();
     var energy = vm.Energy;
     var typical = energy.Laps.Count(l => l.InSession);
-    Check(typical > 0 && energy.SessionTitle == $"SESSION · {typical} LAPS" && energy.MapTitle == $"YOUR SESSION · {typical} LAPS AVERAGED", $"ENERGY is the open session alone, also with others ticked before ({energy.SessionTitle}; {energy.MapTitle})");
+    Check(typical > 0 && energy.MapTitle == $"YOUR SESSION · {typical} LAPS AVERAGED", $"ENERGY is the open session alone, also with others ticked before ({energy.MapTitle})");
 
     // Megajoules or percent, over all of the page.
     string Units() => string.Join(" | ", energy.Harvested, energy.StartLevel, energy.Laps[0].Harvested, energy.Trace!.Title);
@@ -754,6 +804,10 @@ void CheckDrivenMap(Control energyTab, string where)
     window.MouseMove(new Point(2, 2), Avalonia.Input.RawInputModifiers.None);
     Pump();
     Check(map.Shown is null, $"{where}: and they go with the mouse");
+    var scroll = energyTab.GetVisualDescendants().OfType<ScrollViewer>().First();
+    var figures = energyTab.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "Figures");
+    Check(map.Bounds.Width >= scroll.Viewport.Width - 12 && figures.TranslatePoint(new Point(0, figures.Bounds.Height), window)!.Value.Y < map.TranslatePoint(default, window)!.Value.Y,
+        $"{where}: nothing stands beside the map, the session's figures are over it ({map.Bounds.Width:0} of {scroll.Viewport.Width:0} px)");
     var legend = energyTab.GetVisualDescendants().OfType<DeployLegend>().Single();
     var texts = Texts(legend);
     Check(legend.TranslatePoint(default, map)!.Value.Y >= map.Bounds.Height - 1 && texts.Contains(Loc.T("START LINE")) && texts.Count == 5, $"{where}: the key stands under the map ({string.Join(", ", texts)})");
@@ -821,6 +875,15 @@ void CheckSessionList(Window window)
     var name = Item(list.Groups[0]).GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == list.Groups[0].Title);
     Check(list.Groups.All(g => Shape(g) is { IsEffectivelyVisible: true, Outline.Centerline.Count: > 10 }) && Shape(list.Groups[0]).TranslatePoint(default, window)!.Value.X < name.TranslatePoint(default, window)!.Value.X,
         "a track's shape stands before its name");
+
+    // A track's heading and its sessions start and end on the same lines.
+    double Left(Control inside) => inside.TranslatePoint(default, panel)!.Value.X;
+    double Right(Control inside) => inside.TranslatePoint(new Point(inside.Bounds.Width, 0), panel)!.Value.X;
+    var heading = Item(list.Groups[0]).GetVisualDescendants().OfType<PathIcon>().First().FindAncestorOfType<Grid>()!;
+    var count = Item(list.Groups[0]).GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == $"{list.Groups[0].Count}");
+    var row = (Control)Item(one).GetVisualDescendants().OfType<TyreStrip>().Single();
+    Check(Math.Abs(Left(heading) - Left(row)) < 1.5 && Math.Abs(Right(count) - Right(row)) < 1.5,
+        $"a track's heading has the margins of its sessions (left {Left(heading):0.0} and {Left(row):0.0}, right {Right(count):0.0} and {Right(row):0.0})");
     var shape = spa.Outline;
     spa.Outline = null;
     Pump(minMs: 50);
@@ -3401,6 +3464,7 @@ if (lapOnly)
 
 CheckPalette();
 CheckTower();
+CheckBadges();
 CheckOverlays();
 CheckDeployMap();
 
