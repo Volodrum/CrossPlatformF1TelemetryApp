@@ -554,10 +554,31 @@ if (sessionActs || sessionLinks || sessionList)
     return;
 }
 
+if (!lapPicks)
+{
+    // The README's pair: a finished race with four laps picked, and the four open with the mouse on their graphs.
+    vm.SelectedRecording = vm.Sessions.Rows.Last();
+    Pump(vm.Session.RefreshAsync(), 300);
+    vm.SelectedTab = MainTab.Laps;
+    foreach (var number in new[] { 8, 2, 5, 11 })
+    {
+        vm.Session.Table.ToggleCommand.Execute(vm.Session.Laps.Single(l => l.Lap.LapNumber == number));
+    }
+
+    Capture(window, "02-laps");
+    vm.Session.Table.OpenComparedCommand.Execute(null);
+    PumpUntil(() => vm.SelectedTab == MainTab.LapDetail && window.GetVisualDescendants().OfType<TelemetryPlot>().Any(p => p.IsEffectivelyVisible));
+    Pump(minMs: 1000);
+    var speed = window.GetVisualDescendants().OfType<TelemetryPlot>().Where(p => p.IsEffectivelyVisible).ElementAt(1);
+    window.MouseMove(speed.TranslatePoint(new Point(speed.Bounds.Width * 0.45, speed.Bounds.Height / 2), window)!.Value, Avalonia.Input.RawInputModifiers.None);
+    Capture(window, "03-lap-detail");
+    window.MouseMove(new Point(2, 2), Avalonia.Input.RawInputModifiers.None);
+}
+
 vm.SelectedRecording = vm.Sessions.Rows.FirstOrDefault();
 Pump(vm.Session.RefreshAsync(), 300);
 vm.SelectedTab = MainTab.Laps;
-Capture(window, "02-laps");
+Capture(window, "02b-laps-live");
 
 if (vm.Session.Laps.FirstOrDefault(l => l.Lap.LapNumber == 2) is { } lap)
 {
@@ -568,7 +589,7 @@ if (vm.Session.Laps.FirstOrDefault(l => l.Lap.LapNumber == 2) is { } lap)
 vm.SelectedTab = MainTab.LapDetail;
 if (!lapPicks)
 {
-    Capture(window, "03-lap-detail");
+    Capture(window, "03a-lap-alone");
     CheckLapPage(window);
 }
 
@@ -623,7 +644,7 @@ if (window.FindControl<Button>("GameButton") is { Flyout: { } games } gameButton
     games.Hide();
 }
 
-// Energy: the one-stop race's battery map, lap summary and trace. Sessions ticked for the plans by an earlier version
+// Energy: the one-stop race's typical lap on the map, its summary and trace. Sessions ticked for the plans by an earlier version
 // are not in it.
 vm.SelectedRecording = vm.Sessions.Rows.First(r => r.Description == "One stop");
 settings.Current.EnergyPools[AppSettings.EnergyPoolKey(GameFormat.F1_26, 11)] = [.. vm.Sessions.Rows.Where(r => r.Description is "One stop" or "Two stops").Select(r => r.Info.Id)];

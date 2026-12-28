@@ -1,6 +1,6 @@
 # SESSION's pages: compare laps, read graphs, see what a session adds
 
-Status: approved on 28 December 2026. Nothing is built yet.
+Status: approved and built on 28 December 2026.
 
 ## Why
 
