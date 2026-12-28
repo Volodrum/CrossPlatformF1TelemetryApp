@@ -561,7 +561,7 @@ Capture(window, "02-laps");
 
 if (vm.Session.Laps.FirstOrDefault(l => l.Lap.LapNumber == 2) is { } lap)
 {
-    vm.Session.SelectedLap = lap;
+    vm.Session.Table.OpenCommand.Execute(lap);
     Pump(minMs: 1500);
 }
 
@@ -698,6 +698,7 @@ void CheckSessionActs(Window window)
     if (!sessionLinks && !sessionList)
     {
         CheckStints(window);
+        CheckLapTable(window);
         CheckSessionFacts(window);
         CheckSessionFollows();
         CheckDeleteBox(window);
@@ -820,7 +821,8 @@ void CheckSessionList(Window window)
     List<string> Shown() =>
     [
         vm.Session.Header, vm.Session.HeaderPlate, vm.Session.HeaderDetail,
-        .. vm.Session.Laps.Select(l => $"{l.Label} {l.LapTime.Text} {l.S1.Text} {l.S2.Text} {l.S3.Text} {l.Delta} {l.TyreText} {l.Position}"),
+        .. vm.Session.Laps.Select(l => $"{l.Label} {l.LapTime.Text} {l.S1.Text} {l.S2.Text} {l.S3.Text} {l.Gap} {l.Position}"),
+        .. vm.Session.Table.Groups.Select(g => $"{g.Title} {g.Detail}"),
         vm.Session.Stints.Title,
         .. vm.Session.Stints.Rows.Select(s => $"{s.Name} {s.Laps} {string.Join(" ", s.Figures)}"),
         .. vm.Session.Stints.Stops.Select(s => $"{s.Laps} {s.Loss}"),
@@ -839,9 +841,10 @@ void CheckSessionList(Window window)
     Check(vm.Session.PositionChart is { XIsTime: false, Series: [var positions] } && positions.X.SequenceEqual(vm.Session.ClassifiedLaps.Where(l => l.CarPosition is not null).Select(l => (double)l.LapNumber)), "its positions have one point a lap");
     Check(vm.Strip is { CanSave: false, HasHub: true } && vm.Strip.Status.Text == "HUB ONLY", "its strip says so and has nothing to save");
     const string lapsOnly = "The recording was deleted: only its lap times are kept.";
-    var lapRow = window.GetVisualDescendants().OfType<LapsView>().Single().GetVisualDescendants().OfType<ListBoxItem>().First();
+    var lapRow = window.GetVisualDescendants().OfType<LapsView>().Single().GetVisualDescendants().OfType<Button>().First(b => b.Name == "Row");
     Click(lapRow);
-    Check(!vm.IsLapOpen && vm.Session.SelectedLap is null && ToolTip.GetTip(lapRow) as string == lapsOnly, "a lap of it can't be opened, and its row says why");
+    Check(!vm.IsLapOpen && picked.Picks.Laps.Count == 0 && ToolTip.GetTip(lapRow) as string == lapsOnly, "a lap of it can't be opened, and its row says why");
+    Check(!vm.Session.Table.CanCompare && !window.GetVisualDescendants().OfType<LapsView>().Single().GetVisualDescendants().Any(v => v is Control { Name: "Mark" or "CompareBar", IsEffectivelyVisible: true }), "it has no COMPARE column");
     var delete = panel.GetVisualDescendants().OfType<Button>().Single(b => ReferenceEquals(b.Command, vm.DeleteRecordingCommand));
     Check(!delete.IsEffectivelyEnabled && ToolTip.GetTip(delete) as string == "Kept only in the hub. Remove it there, on SESSIONS." && ToolTip.GetShowOnDisabled(delete), "it can't be deleted here, and the button says where");
     Capture(window, "39-session-hub-only");
@@ -947,7 +950,7 @@ void CheckSessionLinks(Window window)
     (window.Width, window.Height) = (1440, 900);
     vm.SelectedRecording = two;
     PumpUntil(() => vm.Session.Recording?.Id == two.Info.Id && vm.Session.Laps.Count > 2, 20);
-    vm.Session.SelectedLap = vm.Session.Laps.First(l => l.Lap.LapNumber == 2);
+    vm.Session.Table.OpenCommand.Execute(vm.Session.Laps.First(l => l.Lap.LapNumber == 2));
     Pump(minMs: 600);
     Check(vm.IsLapOpen && !header.IsEffectivelyVisible, "an open lap takes the title's room");
     vm.BackToLapsCommand.Execute(null);
@@ -1093,6 +1096,129 @@ void CheckDeleteBox(Window window)
     (window.Width, window.Height) = (1440, 900);
 }
 
+// LAPS: the laps by stint, how far each is off the best, and + to pick the ones to compare, at both window sizes.
+void CheckLapTable(Window window)
+{
+    var table = vm.Session.Table;
+    void Select(string description, int laps)
+    {
+        vm.SelectedRecording = vm.Sessions.Rows.First(r => r.Description == description);
+        vm.SelectedTab = MainTab.Laps;
+        PumpUntil(() => vm.Session.Recording?.Id == vm.SelectedRecording.Info.Id && table.Rows.Count == laps, 20);
+        PumpUntil(() => vm.Session.Stints.Rows.Count == table.Groups.Count, 20);
+        Pump(minMs: 200);
+    }
+
+    Select("Two stops", 12);
+    var view = window.GetVisualDescendants().OfType<LapsView>().Single();
+    List<Button> Named(string name) => [.. view.GetVisualDescendants().OfType<Button>().Where(b => b.Name == name && b.IsEffectivelyVisible)];
+    Button Row(int lap) => Named("Row").Single(b => b.DataContext is LapRowViewModel r && r.Lap.LapNumber == lap);
+    Button Mark(int lap) => Named("Mark").Single(b => b.DataContext is LapRowViewModel r && r.Lap.LapNumber == lap);
+    void Click(Visual target, double share = 0.5)
+    {
+        (target as Control)?.BringIntoView();
+        Pump(minMs: 50);
+        var at = target.TranslatePoint(new Point(target.Bounds.Width * share, target.Bounds.Height / 2), window)!.Value;
+        window.MouseMove(at);
+        window.MouseDown(at, Avalonia.Input.MouseButton.Left);
+        window.MouseUp(at, Avalonia.Input.MouseButton.Left);
+        Pump(minMs: 100);
+    }
+
+    string Picks() => string.Join(" ", picked.Picks.Laps.Select((l, i) => $"{(char)('A' + i)}L{l.LapNumber}"));
+    void Key(Avalonia.Input.Key key, Avalonia.Input.PhysicalKey physical)
+    {
+        window.KeyPress(key, Avalonia.Input.RawInputModifiers.None, physical, null);
+        window.KeyRelease(key, Avalonia.Input.RawInputModifiers.None, physical, null);
+        Pump(minMs: 100);
+    }
+
+    // The headings: tyre, laps, and STINTS' own figures.
+    var stints = vm.Session.Stints.Rows;
+    Check(table.Groups.Count == 3 && table.Groups.Zip(stints).All(p => p.First.Title == Loc.F("Stint {0} · {1}", p.First.Number, p.Second.Name) && p.First.Rows.Count == p.Second.Stint.Stint.LapCount
+            && p.First.Detail == $"L{p.Second.Stint.Stint.StartLap}–{p.Second.Stint.Stint.EndLap} · {Loc.F("clean pace {0}", p.Second.Figures[0].Value)} · {Loc.F("{0} s a lap", p.Second.Figures[1].Value)}"),
+        $"the laps stand under their stints, with STINTS' figures ({string.Join(" | ", table.Groups.Select(g => $"{g.Title} {g.Detail}"))})");
+
+    // The bars.
+    var gaps = LapGaps.Of(vm.Session.ClassifiedLaps, vm.Session.Analysis!.PaceLaps.Select(l => l.LapNumber).ToHashSet());
+    var bars = view.GetVisualDescendants().OfType<GapBar>().ToDictionary(b => ((LapRowViewModel)b.DataContext!).Lap.LapNumber);
+    var off = table.Rows.Where(r => Math.Abs(bars[r.Lap.LapNumber].BarWidth(500 + 86) - 500 * gaps.Share(r.Lap)) > 0.01 || (!r.IsHatched && ((ISolidColorBrush)bars[r.Lap.LapNumber].Fill!).Color != ((ISolidColorBrush)Palette.Compound(r.Lap.Compound)).Color)).ToList();
+    Check(bars.Count == 12 && off.Count == 0, $"a bar for every lap, as long as its gap and in its tyre's colour ({string.Join(" ", table.Rows.Select(r => $"{r.Label} {r.Gap}"))})");
+    Check(table.Rows.Count(r => r.Gap == Loc.T("Best").ToUpperInvariant()) == 1 && table.Rows.Where(r => r.IsHatched).Select(r => r.Lap.LapNumber).SequenceEqual(vm.Session.ClassifiedLaps.Where(l => l.LapType != LapType.Regular).Select(l => l.LapNumber))
+        && table.Rows.Where(r => r.IsHatched).All(r => r.Gap.StartsWith(Loc.T("PIT") + " +", StringComparison.Ordinal)), "one lap is the best; laps with a stop are hatched and say PIT");
+
+    // Picking.
+    Check(!table.HasCompared && Named("Compared").Count == 0 && Named("OpenCompared").Count == 0, "at first nothing is picked");
+    var tableAt = view.GetVisualDescendants().OfType<ScrollViewer>().Single(s => s.Name == "LapScroll").TranslatePoint(default, window);
+    foreach (var lap in new[] { 3, 10, 2 })
+    {
+        Click(Mark(lap));
+    }
+
+    Check(Picks() == "AL3 BL10 CL2" && !vm.IsLapOpen && table.Rows.Where(r => r.Mark != "+").Select(r => $"{r.Mark}{r.Label}").SequenceEqual(["CL2", "AL3", "BL10"])
+        && table.Rows.Where(r => r.Mark != "+").All(r => ReferenceEquals(r.MarkFill, LapStripViewModel.Brush(r.Mark[0] - 'A'))), $"+ picks laps, in the letters and colours of the lap page ({Picks()})");
+    Check(view.GetVisualDescendants().OfType<ScrollViewer>().Single(s => s.Name == "LapScroll").TranslatePoint(default, window) == tableAt, "the table doesn't move when a lap is picked");
+    Click(Mark(5));
+    Check(Named("Mark").Count(b => !b.Classes.Contains("full")) == 4 && Named("Compared").Count == 4, "with four picked no other can be added");
+    Click(Mark(6));
+    Check(Picks() == "AL3 BL10 CL2 DL5" && !vm.IsLapOpen, $"a click on a + that is off does nothing ({Picks()})");
+    foreach (var (width, height) in new[] { (1100, 700), (1440, 900) })
+    {
+        (window.Width, window.Height) = (width, height);
+        Pump(minMs: 300);
+        CheckNothingCut(view, $"LAPS with four picked at {width} px");
+        Capture(window, $"42-laps-compare-{width}");
+    }
+
+    Click(Mark(10));
+    Check(Picks() == "AL3 BL2 CL5", "a click on a letter takes its lap off, and the others move up");
+    Click(Named("OpenCompared").Single());
+    PumpUntil(() => vm.LapDetail.Strip.Cards.Count == 3 && !vm.LapDetail.IsLoading, 20);
+    Check(vm.IsLapOpen && vm.LapDetail.Strip.Cards.Select(c => c.Letter + c.Label).SequenceEqual(["AL3", "BL2", "CL5"]), "the bar opens the picked laps");
+    Key(Avalonia.Input.Key.Escape, Avalonia.Input.PhysicalKey.Escape);
+    Check(!vm.IsLapOpen && Picks() == "AL3 BL2 CL5" && Named("Compared").Count == 3, "Esc comes back to the same picks");
+    Click(Named("Compared")[0]);
+    Click(Mark(2));
+    Click(Mark(5));
+    Check(Picks().Length == 0 && !vm.IsLapOpen, "the last one can be taken off here too");
+
+    // A click elsewhere on a row opens that lap alone, and so does Enter; Down and Up go from lap to lap.
+    Click(Mark(3));
+    Click(Row(7), 0.1);
+    PumpUntil(() => vm.LapDetail.Strip.Cards.Count == 1 && !vm.LapDetail.IsLoading, 20);
+    Check(vm.IsLapOpen && Picks() == "AL7", $"a click on a row opens that lap alone ({Picks()})");
+    Key(Avalonia.Input.Key.Escape, Avalonia.Input.PhysicalKey.Escape);
+    Row(4).Focus(Avalonia.Input.NavigationMethod.Tab);
+    Key(Avalonia.Input.Key.Down, Avalonia.Input.PhysicalKey.ArrowDown);
+    Key(Avalonia.Input.Key.Down, Avalonia.Input.PhysicalKey.ArrowDown);
+    Key(Avalonia.Input.Key.Up, Avalonia.Input.PhysicalKey.ArrowUp);
+    Key(Avalonia.Input.Key.Enter, Avalonia.Input.PhysicalKey.Enter);
+    Check(vm.IsLapOpen && Picks() == "AL5", $"Down, Up and Enter open a lap without the mouse ({Picks()})");
+    Key(Avalonia.Input.Key.Escape, Avalonia.Input.PhysicalKey.Escape);
+
+    // The recording read again leaves the rows, their focus and the scroll where they are.
+    (window.Width, window.Height) = (1100, 700);
+    Pump(minMs: 200);
+    var scroll = view.GetVisualDescendants().OfType<ScrollViewer>().Single(s => s.Name == "LapScroll");
+    var second = Named("Row")[4];
+    double Top(Visual v) => v.TranslatePoint(default, scroll)!.Value.Y;
+    scroll.Offset = new Vector(0, 34 + 4 * 36 + 34 + 60);
+    Pump(minMs: 200);
+    var headings = view.GetVisualDescendants().OfType<Border>().Where(b => b.Name == "StintHeading").ToList();
+    Check(Math.Abs(Top(headings[1])) < 1 && Top(headings[0]) + headings[0].Bounds.Height <= 1 && Top(headings[2]) > 34, $"scrolled through the second stint, its heading stays at the top ({string.Join(" ", headings.Select(h => $"{Top(h):0}"))})");
+    Capture(window, "42b-laps-scrolled");
+    var offset = scroll.Offset;
+    Pump(vm.Session.RefreshAsync(), 200);
+    Check(scroll.Offset == offset && ReferenceEquals(Named("Row")[4], second), "read again, the table stays where it was");
+    scroll.Offset = default;
+    (window.Width, window.Height) = (1440, 900);
+
+    // Another session clears the picks.
+    Click(Mark(3));
+    Select("One stop", 12);
+    Check(picked.Picks.Laps.Count == 0 && !table.HasCompared, "another session starts without picks");
+}
+
 // STINTS: a session's stints, stops and fuel over the others' at its track, at both window sizes; alone at a track; a tyre first run there.
 void CheckStints(Window window)
 {
@@ -1210,8 +1336,8 @@ void CheckSessionFacts(Window window)
         Capture(window, $"40-session-facts-{width}");
         if (height == 700)
         {
-            var laps = window.GetVisualDescendants().OfType<LapsView>().Single().GetVisualDescendants().OfType<ListBox>().Single();
-            var whole = laps.GetVisualDescendants().OfType<ListBoxItem>().Count(i => i.TranslatePoint(new Point(0, i.Bounds.Height), laps) is { } end && end.Y <= laps.Bounds.Height);
+            var laps = window.GetVisualDescendants().OfType<LapsView>().Single().GetVisualDescendants().OfType<ScrollViewer>().Single();
+            var whole = laps.GetVisualDescendants().OfType<Button>().Count(i => i.Name == "Row" && i.TranslatePoint(new Point(0, i.Bounds.Height), laps) is { } end && end.Y <= laps.Bounds.Height);
             Check(header.Bounds.Height <= 150, $"title, strip and facts are at most 150 px high in a small window ({header.Bounds.Height:0})");
             Check(whole >= 6, $"at least 6 laps are on screen in a small window ({whole})");
         }
@@ -1241,7 +1367,7 @@ void CheckSessionFacts(Window window)
     var noStop = new SessionFactsViewModel();
     noStop.Show(F1Telemetry.Core.Analytics.SessionFacts.Of([.. vm.Session.ClassifiedLaps.Take(2)], null), 15, isLive: false);
     Check(noStop.All[3] is { Label: "PIT STOPS", Value: "0", Note: "", Tip: null }, "no stop has no note");
-    vm.Session.SelectedLap = vm.Session.Laps[1];
+    vm.Session.Table.OpenCommand.Execute(vm.Session.Laps[1]);
     PumpUntil(() => vm.IsLapOpen, 10);
     Pump(minMs: 100);
     Check(!header.IsEffectivelyVisible, "the facts are hidden while a lap is open");
@@ -1313,7 +1439,7 @@ void CheckSessionFollows()
     vm.SelectedRecording = race;
     vm.SelectedTab = MainTab.Laps;
     Pump(vm.Session.RefreshAsync(), 200);
-    vm.Session.SelectedLap = vm.Session.Laps.First(l => l.Lap.LapNumber == 2);
+    vm.Session.Table.OpenCommand.Execute(vm.Session.Laps.First(l => l.Lap.LapNumber == 2));
     Pump(minMs: 1000);
     Check(vm.IsLapOpen, "a lap is open");
     Pump(runtime.Hub.SaveAsync([Of(race.Info.Id)]), 800);
@@ -3052,8 +3178,7 @@ void CheckLapPicks(Window window)
 
     void Open(int lap)
     {
-        vm.Session.SelectedLap = null;
-        vm.Session.SelectedLap = vm.Session.Laps.First(l => l.Lap.LapNumber == lap);
+        vm.Session.Table.OpenCommand.Execute(vm.Session.Laps.First(l => l.Lap.LapNumber == lap));
         Settle();
     }
 
@@ -3088,6 +3213,26 @@ void CheckLapPicks(Window window)
         var id = Made(laps + " laps", laps, Kind);
         vm.SelectedRecording = vm.Sessions.Rows.Single(r => r.Info.Id == id);
         PumpUntil(() => vm.Session.Recording?.Id == id && vm.Session.Laps.Count == laps, 20);
+        CheckNothingCut(window.GetVisualDescendants().OfType<LapsView>().Single(), $"LAPS with {laps} laps of every kind");
+        Capture(window, $"42c-laps-{laps}");
+        if (laps == 50)
+        {
+            // From nothing to all rows laid out.
+            var (table, info, all, analysis) = (vm.Session.Table, vm.Session.Recording!, vm.Session.ClassifiedLaps, vm.Session.Analysis);
+            var times = new List<double>();
+            for (var i = 0; i < 5; i++)
+            {
+                table.Show(null, [], null, saved: false);
+                window.UpdateLayout();
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                table.Show(info, all, analysis, saved: false);
+                window.UpdateLayout();
+                times.Add(clock.Elapsed.TotalMilliseconds);
+            }
+
+            Check(times.Min() < 200 * slow, $"50 laps fill the page in {times.Min():0} ms ({string.Join(" ", times.Select(t => $"{t:0}"))})");
+        }
+
         foreach (var width in new[] { 1440, 1100 })
         {
             (window.Width, window.Height) = (width, width == 1440 ? 900 : 700);
@@ -3129,6 +3274,8 @@ void CheckLapPicks(Window window)
     var invalid = Made("Invalid", 3, lap => new LapRecord { LapNumber = lap, LapTimeMs = (uint)(84_000 + lap), IsValid = false, Compound = "Soft", ActualCompound = "C5" });
     vm.SelectedRecording = vm.Sessions.Rows.Single(r => r.Info.Id == invalid);
     PumpUntil(() => vm.Session.Recording?.Id == invalid && vm.Session.Laps.Count == 3, 20);
+    Check(vm.Session.Table.Rows.All(r => r is { Gap: "—", Share: 0 }) && vm.Session.Table.Groups.Count == 1, "a session without a valid lap has no best, no gaps and no bars");
+    CheckNothingCut(window.GetVisualDescendants().OfType<LapsView>().Single(), "LAPS without a valid lap");
     Open(1);
     Check(strip.Boxes.Count == 3 && strip.Boxes.All(b => !b.IsBest && b.Share == 0) && Laps() == "AL1", "a session without a valid lap opens, without gaps");
     CheckNothingCut(view, "a session without a valid lap");

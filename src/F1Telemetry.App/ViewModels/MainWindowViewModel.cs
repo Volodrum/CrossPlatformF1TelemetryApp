@@ -138,7 +138,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         Games = [.. GameCatalog.All.Select(g => new GameOptionViewModel(g, SelectGame))];
         ApplyGame();
 
-        session.LapsOpened += async recording =>
+        session.Table.Opened += async recording =>
         {
             _lapRecordingId = recording.Id;
             SelectedTab = MainTab.LapDetail;
@@ -395,7 +395,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     /// <summary>What the open session tab is, in its ⓘ.</summary>
     public string SessionHelp => SelectedTab switch
     {
-        MainTab.Laps => "Click a lap to open its telemetry; there up to four laps can be compared, also of other recordings at the track. Purple: fastest of the session. Outlined red: an invalid lap. PIT, SC and VSC laps are marked under TYRE / TYPE.",
+        MainTab.Laps => "Click a lap to open its telemetry. + picks up to four laps to compare; the bar over the table opens them. Purple: fastest of the session. Outlined red: an invalid lap. The bars run to the slowest clean lap; a hatched one is a lap with a pit stop, behind a safety car or under a red flag.",
         MainTab.Stints => "What each stint says about its tyre, with your other sessions at this track under it: amber is worse, green is better. The others are all the sessions the hub plans with here, worked out for this session's race length. Pit, safety car and out-laps are left out, and a race's first lap. What to do in the race is in the hub.",
         MainTab.Energy => "The whole session, not one lap: it is analysed on its typical laps (pit, safety car and VSC laps and laps more than 3% off the median are left out). The ERS plan is in the hub, on its ENERGY page, with the car model it is simulated on.",
         _ => "",
@@ -507,7 +507,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         _lapRecordingId = null;
         LapDetail.Close();
-        Session.SelectedLap = null; // so the same lap can be opened again
         SelectedTab = MainTab.Laps;
     }
 

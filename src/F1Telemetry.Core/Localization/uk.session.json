@@ -10,10 +10,17 @@
   "#{0} · {1} · {2}": "#{0} · {1} · {2}",
 
   // Laps
-  "Click a lap to open its telemetry; there up to four laps can be compared, also of other recordings at the track. Purple: fastest of the session. Outlined red: an invalid lap. PIT, SC and VSC laps are marked under TYRE / TYPE.": "Натисніть коло, щоб відкрити його телеметрію; там можна порівняти до чотирьох кіл, зокрема з інших записів на цій трасі. Фіолетовий: найшвидше в сесії. Червона рамка: незараховане коло. Кола PIT, SC і VSC позначено в стовпці ШИНА / ТИП.",
-  "TYRE / TYPE": "ШИНА / ТИП",
+  "Click a lap to open its telemetry. + picks up to four laps to compare; the bar over the table opens them. Purple: fastest of the session. Outlined red: an invalid lap. The bars run to the slowest clean lap; a hatched one is a lap with a pit stop, behind a safety car or under a red flag.": "Натисніть коло, щоб відкрити його телеметрію. + вибирає до чотирьох кіл для порівняння; смуга над таблицею їх відкриває. Фіолетовий: найшвидше в сесії. Червона рамка: незараховане коло. Смужки тягнуться до найповільнішого чистого кола; заштрихована – коло з піт-стопом, за автомобілем безпеки або під червоним прапором.",
+  "Pick up to four laps with + to compare them.": "Виберіть до чотирьох кіл через +, щоб порівняти їх.",
+  "COMPARING": "ПОРІВНЮЄМО",
+  "OPEN THE GRAPHS": "ВІДКРИТИ ГРАФІКИ",
+  "OFF THE BEST": "ДО НАЙКРАЩОГО",
+  "Compare": "Порівн.",
+  "Stint {0} · {1}": "Стінт {0} · {1}",
+  "Stint {0}": "Стінт {0}",
+  "clean pace {0}": "чистий темп {0}",
+  "{0} s a lap": "{0} с за коло",
   "TYRE": "ШИНА",
-  "Δ BEST": "Δ НАЙКРАЩЕ",
   "No laps in this recording": "У цьому записі немає кіл",
 
   // STINTS

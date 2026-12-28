@@ -43,15 +43,21 @@ public sealed class ShareBar : Control
         }
         else if (IsHatched)
         {
-            var pen = new Pen(Fill ?? Palette.TextLo, 1.5);
-            for (var x = -height; x < width; x += Hatch)
-            {
-                context.DrawLine(pen, new Point(x, height), new Point(x + height, 0));
-            }
+            DrawHatch(context, new Rect(Bounds.Size), Fill);
         }
         else
         {
             context.FillRectangle(Fill ?? Palette.TextLo, new Rect(0, 0, width * Math.Clamp(Value, 0, 1), height));
+        }
+    }
+
+    /// <summary>Leaning lines over an area; the caller clips them to it.</summary>
+    public static void DrawHatch(DrawingContext context, Rect area, IBrush? fill)
+    {
+        var pen = new Pen(fill ?? Palette.TextLo, 1.5);
+        for (var x = area.Left - area.Height; x < area.Right; x += Hatch)
+        {
+            context.DrawLine(pen, new Point(x, area.Bottom), new Point(x + area.Height, area.Top));
         }
     }
 }

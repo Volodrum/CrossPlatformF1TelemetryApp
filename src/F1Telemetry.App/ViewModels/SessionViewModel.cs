@@ -1,11 +1,8 @@
 using System.Collections.ObjectModel;
-using Avalonia.Media;
-using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using F1Telemetry.App.Services;
 using F1Telemetry.Core.Analytics;
-using F1Telemetry.Core.Formatting;
 using F1Telemetry.Core.Hub;
 using F1Telemetry.Core.Models;
 using F1Telemetry.Protocol.Lookups;
@@ -13,25 +10,8 @@ using Microsoft.Extensions.Logging;
 
 namespace F1Telemetry.App.ViewModels;
 
-public sealed record LapRowViewModel(
-    LapRecord Lap,
-    int Index,
-    Chip LapTime,
-    Chip S1,
-    Chip S2,
-    Chip S3,
-    string Delta,
-    IBrush DeltaBrush,
-    string Position)
-{
-    public string Label => $"L{Lap.LapNumber}";
-    public string Compound => Lap.Compound;
-    public string TyreText => Lap.LapType == LapType.Regular ? $"{Lap.Compound.ToUpperInvariant()} {Lap.ActualCompound}" : Lap.LapType switch { LapType.Pit => "PIT", LapType.SafetyCar => "SC", LapType.RedFlag => "RED", _ => "VSC" };
-    public IBrush TyreBrush => Lap.LapType == LapType.Regular ? Palette.TextMid : Palette.Slower;
-}
-
 /// <summary>Laps, stints beside the other sessions' and position history of one session (live or stored).</summary>
-public sealed partial class SessionViewModel(TelemetryRuntime runtime, PickedLaps picked, ILogger<SessionViewModel> log) : ObservableObject
+public sealed partial class SessionViewModel(TelemetryRuntime runtime, PickedLaps picked, LapTableViewModel table, ILogger<SessionViewModel> log) : ObservableObject
 {
     private CancellationTokenSource? _loadCts;
 
@@ -54,10 +34,12 @@ public sealed partial class SessionViewModel(TelemetryRuntime runtime, PickedLap
     /// <summary>The four figures over the tabs.</summary>
     public SessionFactsViewModel Facts { get; } = new();
 
-    [ObservableProperty] public partial LapRowViewModel? SelectedLap { get; set; }
     [ObservableProperty] public partial ChartModel? PositionChart { get; set; }
 
-    public ObservableCollection<LapRowViewModel> Laps { get; } = [];
+    /// <summary>LAPS: the laps by stint, and the picks.</summary>
+    public LapTableViewModel Table { get; } = table;
+
+    public ObservableCollection<LapRowViewModel> Laps => Table.Rows;
 
     public StintsViewModel Stints { get; } = new();
 
@@ -66,28 +48,8 @@ public sealed partial class SessionViewModel(TelemetryRuntime runtime, PickedLap
     /// <summary>How the open session was driven, worked out with <see cref="ClassifiedLaps"/>.</summary>
     public SessionAnalysis? Analysis { get; private set; }
 
-    /// <summary>Raised to open the lap page with the picked laps.</summary>
-    public event Action<RecordingInfo>? LapsOpened;
-
     /// <summary>Raised when the open session's laps were read, also again while it is recorded.</summary>
     public event Action? LapsRead;
-
-    partial void OnSelectedLapChanged(LapRowViewModel? value)
-    {
-        if (value is null || Recording is not { } recording)
-        {
-            return;
-        }
-
-        if (IsHubOnly)
-        {
-            Dispatcher.UIThread.Post(() => SelectedLap = null); // once the list has taken the click
-            return;
-        }
-
-        picked.Picks = LapPicks.Of(new LapKey(recording.Id, value.Lap.LapNumber));
-        LapsOpened?.Invoke(recording);
-    }
 
     // The comparison is to be worked out once a page that shows it is on screen, and which working out is the newest.
     private bool _compareDue;
@@ -126,6 +88,7 @@ public sealed partial class SessionViewModel(TelemetryRuntime runtime, PickedLap
             if (version == _compareVersion)
             {
                 Stints.Show(comparison, laps);
+                Table.Show(Stints.Rows);
             }
         }
         catch (Exception ex)
@@ -143,6 +106,7 @@ public sealed partial class SessionViewModel(TelemetryRuntime runtime, PickedLap
             // Nothing of the session before stays on show.
             _compareVersion++;
             Stints.Show(null, []);
+            Table.Show(Stints.Rows);
         }
 
         IsHubOnly = _saved is not null;
@@ -151,7 +115,7 @@ public sealed partial class SessionViewModel(TelemetryRuntime runtime, PickedLap
         {
             Header = "Select a recording";
             HeaderPlate = HeaderDetail = "";
-            Laps.Clear();
+            Table.Show(null, [], null, saved: false);
             PositionChart = null;
             return;
         }
@@ -213,35 +177,15 @@ public sealed partial class SessionViewModel(TelemetryRuntime runtime, PickedLap
         HeaderPlate = SessionTypes.Name(recording.SessionType);
         HeaderDetail = SessionStatus.Laps(laps.Count(l => l.HasTime));
         Facts.Show(SessionFacts.Of(laps, analysis), recording.SessionType, recording.Id == runtime.Recorder.ActiveRecordingId);
-        FillLaps(laps);
+        Table.Show(recording, laps, analysis, IsHubOnly);
         CompareAgain();
         LapsRead?.Invoke();
+
+        // A lap undone by a flashback leaves the picks, also while no lap is open.
+        var numbers = laps.Select(l => l.LapNumber).ToHashSet();
+        picked.Picks = picked.Picks.Keep(l => l.RecordingId != recording.Id || numbers.Contains(l.LapNumber));
     }
 
     private static ChartModel? Positions(double[] x, double[] positions, string label, bool isTime) =>
         x.Length == 0 ? null : new("Race position", [new ChartSeries("Position", Palette.TextHiHex, x, positions)], XLabel: label, InvertY: true, IntegerY: true, YPrefix: "P", XIsTime: isTime);
-
-    private void FillLaps(IReadOnlyList<LapRecord> laps)
-    {
-        var bestMs = laps.Where(l => l.HasTime).Select(l => l.LapTimeMs).DefaultIfEmpty().Min();
-        Laps.Clear();
-        for (var i = 0; i < laps.Count; i++)
-        {
-            var lap = laps[i];
-            var delta = lap.HasTime && bestMs > 0 ? (int)lap.LapTimeMs - (int)bestMs : (int?)null;
-            var time = TimeFormat.Lap(lap.LapTimeMs);
-            Laps.Add(new LapRowViewModel(
-                lap, i + 1,
-                !lap.HasTime ? Chip.Empty : lap.IsBestLap ? Chip.Filled(time, Palette.SessionBest) : lap.IsValid ? Chip.Plain(time, Palette.TextHi) : Chip.Outlined(time, Palette.Danger),
-                SectorChip(lap.Sector1Ms, lap.IsBestSector1),
-                SectorChip(lap.Sector2Ms, lap.IsBestSector2),
-                SectorChip(lap.Sector3Ms, lap.IsBestSector3),
-                delta switch { null => "—", 0 => "BEST", _ => TimeFormat.Delta(delta.Value) },
-                delta switch { null => Palette.TextLo, 0 => Palette.SessionBest, _ => Palette.Slower },
-                lap.CarPosition is { } p ? $"P{p}" : "—"));
-        }
-    }
-
-    private static Chip SectorChip(uint ms, bool best) =>
-        ms == 0 ? Chip.Empty : best ? Chip.Filled(TimeFormat.Sector(ms), Palette.SessionBest) : Chip.Plain(TimeFormat.Sector(ms), Palette.TextHi);
 }

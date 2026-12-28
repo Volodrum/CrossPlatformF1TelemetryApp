@@ -107,7 +107,7 @@ public sealed record StartupOptions(GameFormat? Mode, SourceKind? Source, string
             await viewModel.Session.RefreshAsync();
             if (OpenLap is { } lapNumber && viewModel.Session.Laps.FirstOrDefault(l => l.Lap.LapNumber == lapNumber) is { } lap)
             {
-                viewModel.Session.SelectedLap = lap;
+                viewModel.Session.Table.OpenCommand.Execute(lap);
             }
         }
 
