@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:F1Telemetry.App.ViewModels"
              xmlns:controls="using:F1Telemetry.App.Controls"
+             xmlns:views="using:F1Telemetry.App.Views"
              xmlns:services="using:F1Telemetry.App.Services"
              x:Class="F1Telemetry.App.Views.EnergyView"
              x:DataType="vm:EnergyViewModel">
@@ -40,57 +41,38 @@
   </UserControl.Styles>
 
   <DockPanel Margin="0,12,0,0">
-    <DockPanel DockPanel.Dock="Top" LastChildFill="False" Margin="0,0,8,12">
-      <!-- What the map's colours show -->
-      <Border Classes="segmented" IsVisible="{Binding HasData}">
-        <StackPanel Orientation="Horizontal">
-          <Button Theme="{StaticResource ModeToggle}" Content="MODE" Classes.selected="{Binding IsModeLayer}" ToolTip.Tip="The map shows the deploy mode most of the laps ran"
-                  Command="{Binding SetLayerCommand}" CommandParameter="{x:Static controls:MapColoring.DeployMode}" />
-          <Button Theme="{StaticResource ModeToggle}" Content="BATTERY" Classes.selected="{Binding IsBatteryLayer}" ToolTip.Tip="The map shows the battery level along the lap"
-                  Command="{Binding SetLayerCommand}" CommandParameter="{x:Static controls:MapColoring.Battery}" />
-        </StackPanel>
-      </Border>
-      <!-- Units for every energy on the page -->
-      <Border DockPanel.Dock="Right" Classes="segmented" IsVisible="{Binding HasData}" ToolTip.Tip="Show energy in megajoules or in percent of the 4 MJ battery">
-        <StackPanel Orientation="Horizontal">
-          <Button Theme="{StaticResource ModeToggle}" Content="MJ" Classes.selected="{Binding IsMj}"
-                  Command="{Binding SetUnitCommand}" CommandParameter="{x:Static services:EnergyUnit.Mj}" />
-          <Button Theme="{StaticResource ModeToggle}" Content="% BATTERY" Classes.selected="{Binding IsPercent}"
-                  Command="{Binding SetUnitCommand}" CommandParameter="{x:Static services:EnergyUnit.Percent}" />
-        </StackPanel>
-      </Border>
-    </DockPanel>
+    <!-- Units for every energy on the page -->
+    <Border DockPanel.Dock="Top" Classes="segmented" HorizontalAlignment="Right" Margin="0,0,8,12" IsVisible="{Binding HasData}"
+            ToolTip.Tip="Show energy in megajoules or in percent of the 4 MJ battery">
+      <StackPanel Orientation="Horizontal">
+        <Button Theme="{StaticResource ModeToggle}" Content="MJ" Classes.selected="{Binding IsMj}"
+                Command="{Binding SetUnitCommand}" CommandParameter="{x:Static services:EnergyUnit.Mj}" />
+        <Button Theme="{StaticResource ModeToggle}" Content="% BATTERY" Classes.selected="{Binding IsPercent}"
+                Command="{Binding SetUnitCommand}" CommandParameter="{x:Static services:EnergyUnit.Percent}" />
+      </StackPanel>
+    </Border>
 
     <TextBlock DockPanel.Dock="Top" Classes="body" Text="{Binding EmptyText}" IsVisible="{Binding !HasData}" />
 
     <ScrollViewer IsVisible="{Binding HasData}">
       <StackPanel Spacing="12" Margin="0,0,8,0">
-        <Grid ColumnDefinitions="*,340" ColumnSpacing="12" MinHeight="440">
-          <!-- Battery map: the session as driven -->
-          <Border Classes="panel" Padding="0" ClipToBounds="True">
-            <Panel>
-              <controls:TrackMapControl Outline="{Binding Outline}" Laps="{Binding MapLaps}" ColorByInputs="True" Coloring="{Binding Layer}"
-                                        BatteryAtModeChanges="True" />
-              <StackPanel Margin="16,14" HorizontalAlignment="Left" VerticalAlignment="Top" Spacing="2" IsHitTestVisible="False">
+        <Grid ColumnDefinitions="*,340" ColumnSpacing="12" RowSpacing="12" controls:Narrow.Below="860" controls:Narrow.Stacks="True">
+          <!-- The typical lap as driven, on the hub's map -->
+          <Border Classes="panel" Padding="0" MinHeight="440" ClipToBounds="True">
+            <DockPanel>
+              <StackPanel DockPanel.Dock="Top" Margin="16,12,16,0" Spacing="2">
                 <TextBlock Classes="h2" Text="{Binding TrackName}" FontSize="20" />
                 <TextBlock Classes="label" Text="{Binding MapTitle}" />
               </StackPanel>
-              <ItemsControl ItemsSource="{Binding Legend}" Margin="16,14" HorizontalAlignment="Right" VerticalAlignment="Bottom" IsHitTestVisible="False">
-                <ItemsControl.ItemsPanel>
-                  <ItemsPanelTemplate>
-                    <StackPanel Spacing="8" />
-                  </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:LegendEntry">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                      <Border Width="24" Height="{Binding Thickness}" CornerRadius="{StaticResource MarkRadius}" Background="{Binding Swatch}" VerticalAlignment="Center" />
-                      <TextBlock Classes="label strong" Text="{Binding Label}" VerticalAlignment="Center" />
-                    </StackPanel>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-            </Panel>
+              <views:DeployLegend DockPanel.Dock="Bottom" IsVisible="{Binding HasMap}" />
+              <Panel>
+                <controls:DeployMap Outline="{Binding Outline}" Line="{Binding MapLine}" Stretches="{Binding Stretches}" IsVisible="{Binding HasMap}">
+                  <views:ZonePopup />
+                </controls:DeployMap>
+                <TextBlock Classes="body" Margin="24" MaxWidth="460" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" IsVisible="{Binding IsWithoutMap}"
+                           Text="No racing line or track map for this session." />
+              </Panel>
+            </DockPanel>
           </Border>
 
           <!-- The session in numbers -->
@@ -160,21 +142,26 @@
         <!-- Every lap, a breakdown of the session (not a selector) -->
         <Border Classes="panel" Padding="8">
           <DockPanel>
-            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="12,6,12,10">
-              <TextBlock Classes="section" Text="Lap by lap" VerticalAlignment="Center" />
-              <controls:HelpTip Width="18" Height="18" Text="{Binding TableNote}" />
-            </StackPanel>
-            <Grid DockPanel.Dock="Top" Classes="lap" ColumnDefinitions="60,110,72,72,72,96,96,96,*" controls:Narrow.Below="860" controls:Narrow.Columns="50,86,46,46,50,96,84,*" RowDefinitions="Auto,Auto" Margin="12,0,12,8">
-              <TextBlock Classes="label" Text="LAP" />
-              <TextBlock Grid.Column="1" Classes="label" Text="TIME" HorizontalAlignment="Center" />
-              <TextBlock Grid.Column="2" Classes="label" Text="START" HorizontalAlignment="Right" />
-              <TextBlock Grid.Column="3" Classes="label" Text="END" HorizontalAlignment="Right" />
-              <TextBlock Grid.Column="4" Classes="label" Text="NET" HorizontalAlignment="Right" />
-              <TextBlock Grid.Column="5" Classes="label" Text="HARVESTED" HorizontalAlignment="Right" />
-              <TextBlock Grid.Column="6" Classes="label" Text="DEPLOYED" HorizontalAlignment="Right" />
-              <TextBlock Grid.Column="7" Classes="label" Text="LIMIT AT" HorizontalAlignment="Right" />
-              <TextBlock Classes="label waste" Text="WASTE" Margin="8,0,0,0" />
-            </Grid>
+            <!-- Stays at the top while the laps scroll by -->
+            <Border Name="LapHeadings" DockPanel.Dock="Top" Background="{StaticResource PanelBrush}" controls:Pinned.IsPinned="True">
+              <StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="8" Margin="12,6,12,10">
+                  <TextBlock Classes="section" Text="Lap by lap" VerticalAlignment="Center" />
+                  <controls:HelpTip Width="18" Height="18" Text="{Binding TableNote}" />
+                </StackPanel>
+                <Grid Classes="lap" ColumnDefinitions="60,110,72,72,72,96,96,96,*" controls:Narrow.Below="860" controls:Narrow.Columns="50,86,46,46,50,96,84,*" RowDefinitions="Auto,Auto" Margin="12,0,12,8">
+                  <TextBlock Classes="label" Text="LAP" />
+                  <TextBlock Grid.Column="1" Classes="label" Text="TIME" HorizontalAlignment="Center" />
+                  <TextBlock Grid.Column="2" Classes="label" Text="START" HorizontalAlignment="Right" />
+                  <TextBlock Grid.Column="3" Classes="label" Text="END" HorizontalAlignment="Right" />
+                  <TextBlock Grid.Column="4" Classes="label" Text="NET" HorizontalAlignment="Right" />
+                  <TextBlock Grid.Column="5" Classes="label" Text="HARVESTED" HorizontalAlignment="Right" />
+                  <TextBlock Grid.Column="6" Classes="label" Text="DEPLOYED" HorizontalAlignment="Right" />
+                  <TextBlock Grid.Column="7" Classes="label" Text="LIMIT AT" HorizontalAlignment="Right" />
+                  <TextBlock Classes="label waste" Text="WASTE" Margin="8,0,0,0" />
+                </Grid>
+              </StackPanel>
+            </Border>
             <ItemsControl ItemsSource="{Binding Laps}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:EnergyLapRow">

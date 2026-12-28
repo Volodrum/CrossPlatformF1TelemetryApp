@@ -654,7 +654,7 @@ void CheckSessionOnly(Window window)
         var moved = tab.GetVisualDescendants().Where(v => v is RacePlansPanel or CarModelPanel or NextRunCard or ErsSessionsButton).Select(v => v.GetType().Name).Distinct().ToList();
         Check(moved.Count == 0, $"{tab.GetType().Name} has no plan, guide or car model{(moved.Count == 0 ? "" : $": found {string.Join(", ", moved)}")}");
         List<string> switches = [.. tab.GetVisualDescendants().OfType<Button>().Select(b => b.Content).OfType<string>()];
-        string[] expected = tab is EnergyView ? ["% BATTERY", "BATTERY", "MJ", "MODE"] : ["THE TRACK'S PLANS"];
+        string[] expected = tab is EnergyView ? ["% BATTERY", "MJ"] : ["THE TRACK'S PLANS"];
         Check(switches.Order(StringComparer.Ordinal).SequenceEqual(expected.Order(StringComparer.Ordinal)) || Loc.Language != "en" && switches.Count == expected.Length,
             $"{tab.GetType().Name} has no pages of its own, only what is expected ({(switches.Count == 0 ? "no buttons" : string.Join(", ", switches))})");
     }
@@ -665,15 +665,14 @@ void CheckSessionOnly(Window window)
     Check(typical > 0 && energy.SessionTitle == $"SESSION · {typical} LAPS" && energy.MapTitle == $"YOUR SESSION · {typical} LAPS AVERAGED", $"ENERGY is the open session alone, also with others ticked before ({energy.SessionTitle}; {energy.MapTitle})");
 
     // Megajoules or percent, over all of the page.
-    string Units() => string.Join(" | ", energy.Harvested, energy.StartLevel, energy.Laps[0].Harvested, energy.Trace!.Title, string.Join(", ", energy.Legend.Select(l => l.Label)));
+    string Units() => string.Join(" | ", energy.Harvested, energy.StartLevel, energy.Laps[0].Harvested, energy.Trace!.Title);
     var units = energyTab.GetVisualDescendants().OfType<Button>().Where(b => ReferenceEquals(b.Command, energy.SetUnitCommand)).ToList();
-    energy.Layer = MapColoring.Battery;
     energy.Unit = EnergyUnit.Mj;
     var before = Units().Split(" | ");
     Check(units.Count == 2 && units.All(b => b.IsEffectivelyVisible), "the switch between MJ and % is on the page");
     units.Single(b => (EnergyUnit)b.CommandParameter! == EnergyUnit.Percent).Command!.Execute(EnergyUnit.Percent);
     var after = Units().Split(" | ");
-    Check(before.Zip(after).All(p => p.First != p.Second), $"and changes the summary, the table, the trace and the map's key ({Units()})");
+    Check(before.Zip(after).All(p => p.First != p.Second), $"and changes the summary, the table and the trace ({Units()})");
     foreach (var (width, height) in new[] { (1100, 700), (1440, 900) })
     {
         (window.Width, window.Height) = (width, height);
@@ -685,12 +684,55 @@ void CheckSessionOnly(Window window)
             var scroll = energyTab.GetVisualDescendants().OfType<ScrollViewer>().First();
             scroll.Offset = scroll.Offset.WithY(10_000);
             Capture(window, "13d-energy-small-laps");
+            var headings = energyTab.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "LapHeadings");
+            var top = headings.TranslatePoint(default, scroll)!.Value.Y;
+            Check(scroll.Offset.Y > 300 && Math.Abs(top) < 1 && headings.Background is ISolidColorBrush { Color.A: 255 } && Texts(headings).Contains(Loc.T("HARVESTED")),
+                $"scrolled down by {scroll.Offset.Y:0} px, LAP BY LAP's headings stay at the top ({top:0} px)");
             scroll.Offset = default;
+            Pump();
         }
+
+        CheckDrivenMap(energyTab, $"ENERGY at {width} px");
     }
 
     energy.Unit = EnergyUnit.Mj;
-    energy.Layer = MapColoring.DeployMode;
+}
+
+// The texts on show in a view.
+List<string?> Texts(Control view) => [.. view.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text)];
+
+// ENERGY's map is the hub's, with the open session's typical lap as it was driven.
+void CheckDrivenMap(Control energyTab, string where)
+{
+    var map = energyTab.GetVisualDescendants().OfType<DeployMap>().Single();
+    var area = new Rect(map.Bounds.Size);
+    var stretches = map.Stretches!;
+    var zones = stretches.Where(s => s.Deploys).ToList();
+    var tags = map.TagRects;
+    Check(map.IsEffectivelyVisible && ReferenceEquals(stretches, vm.Energy.Stretches) && zones.Count > 0 && map.Line is { Count: > 100 } && area.Width > 600 && area.Height > 300,
+        $"{where}: the map has the session's typical lap ({stretches.Count} stretches, {zones.Count} deploy) and room for it ({area.Width:0} x {area.Height:0})");
+    Check(zones.All(s => s.Letter is "M" or "H" or "O" && System.Text.RegularExpressions.Regex.IsMatch(s.Tag, "^[0-9]+%$")), $"{where}: a tag has the mode and the battery, no zone ({string.Join(", ", zones.Select(s => $"{s.Letter} {s.Tag}"))})");
+    Check(tags.Count > 0 && tags.All(area.Contains) && !tags.Where((t, i) => tags.Skip(i + 1).Any(t.Intersects)).Any(), $"{where}: {tags.Count} tags for {zones.Count} stretches, on the map and apart");
+    Check(stretches.All(s => s.Rows.Select(r => r.Label).SequenceEqual(["BATTERY", "FROM", "UNTIL"])), $"{where}: the details have the battery at both ends, where it starts and where it ends");
+
+    // Pointed at, not called: the middle of the first tag.
+    var window = (Window)TopLevel.GetTopLevel(map)!;
+    var at = map.TranslatePoint(tags[0].Center, window)!.Value;
+    window.MouseMove(at, Avalonia.Input.RawInputModifiers.None);
+    Pump();
+    Check(map.Shown is { Deploys: true } shown && area.Contains(map.PopupRect) && map.PopupRect.Width > 100 && Texts(map).Contains(shown.Rows[0].Value),
+        $"{where}: pointing at a tag shows {map.Shown?.Title}, {string.Join(", ", map.Shown?.Rows.Select(r => $"{r.Label} {r.Value}") ?? [])}");
+    if (where.Contains("1440"))
+    {
+        Capture(window, "13e-energy-pointed");
+    }
+
+    window.MouseMove(new Point(2, 2), Avalonia.Input.RawInputModifiers.None);
+    Pump();
+    Check(map.Shown is null, $"{where}: and they go with the mouse");
+    var legend = energyTab.GetVisualDescendants().OfType<DeployLegend>().Single();
+    var texts = Texts(legend);
+    Check(legend.TranslatePoint(default, map)!.Value.Y >= map.Bounds.Height - 1 && texts.Contains(Loc.T("START LINE")) && texts.Count == 5, $"{where}: the key stands under the map ({string.Join(", ", texts)})");
 }
 
 void CheckSessionActs(Window window)
@@ -728,7 +770,6 @@ void CheckSessionList(Window window)
     Check(list.Groups.Select(g => g.IsOpen).SequenceEqual([true, false]), "at first only the newest track is open");
 
     var panel = window.GetVisualDescendants().OfType<SessionListPanel>().Single();
-    List<string?> Texts(Control view) => [.. view.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text)];
     ListBoxItem Item(object item) => panel.GetVisualDescendants().OfType<ListBoxItem>().Single(i => i.DataContext == item && i.IsEffectivelyVisible);
     void Click(Control view)
     {
@@ -2387,7 +2428,7 @@ void CheckErsSessions(Window window, HubView view)
     // The row, the popup and the page's help.
     var lapsShown = view.GetVisualDescendants().OfType<TextBlock>().Single(t => t.IsEffectivelyVisible && t.Text == Loc.T(plan.LapsText));
     Check(plan.LapsText == $"{laps} LAPS" && ToolTip.GetTip(lapsShown) is string tip && (tip == plan.Basis || tip == Loc.T(plan.Basis)), $"the row says from how many laps ({lapsShown.Text}), its tip how they are used");
-    Check(plan.Stretches.All(s => s.Rows.Any(r => r.Label == "YOU RAN") == s.IsZone), $"a zone says what was run in it: {string.Join(", ", plan.Stretches.Where(s => s.IsZone).Select(s => s.Rows.First(r => r.Label == "YOU RAN").Value))}");
+    Check(plan.Stretches.All(s => s.Rows.Any(r => r.Label == "YOU RAN") == s.Deploys), $"a zone says what was run in it: {string.Join(", ", plan.Stretches.Where(s => s.Deploys).Select(s => s.Rows.First(r => r.Label == "YOU RAN").Value))}");
     Check(budget.Length > 0 && hub.PageHelp.Contains(budget), "the page's help has the battle budget");
     CheckOnThisSession();
 

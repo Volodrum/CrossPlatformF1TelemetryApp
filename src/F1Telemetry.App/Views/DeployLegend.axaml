@@ -1,0 +1,23 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:F1Telemetry.App.ViewModels"
+             x:Class="F1Telemetry.App.Views.DeployLegend">
+  <!-- The key to a deploy map, in a strip under it -->
+  <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,1,0,0" Padding="16,9">
+    <ItemsControl ItemsSource="{x:Static vm:EnergyText.MapLegend}">
+      <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate>
+          <WrapPanel ItemSpacing="22" LineSpacing="6" />
+        </ItemsPanelTemplate>
+      </ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="vm:LegendEntry">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Border Width="{Binding Width}" Height="{Binding Thickness}" Background="{Binding Swatch}" VerticalAlignment="Center" />
+            <TextBlock Classes="label strong" Text="{Binding Label}" VerticalAlignment="Center" />
+          </StackPanel>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </Border>
+</UserControl>

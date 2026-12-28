@@ -12,8 +12,8 @@ using F1Telemetry.Core.Tracks;
 namespace F1Telemetry.App.Controls;
 
 /// <summary>
-/// The energy page's map: a circuit laid flat with the plan's deploy modes along it, wider for more power, and a tag where
-/// each zone starts. Pointing at a zone or at a recharging stretch dims the others and shows its details (the child, whose
+/// An energy page's map: a circuit laid flat with the deploy modes along it, planned or as driven, wider for more power, and a tag
+/// where each stretch that deploys starts. Pointing at one or at a recharging stretch dims the others and shows its details (the child, whose
 /// data is the <see cref="StretchViewModel"/>) beside it; a click keeps them until the next click elsewhere.
 /// Wheel zooms around the cursor, drag pans, double click shows all of it again. Lines keep their width at any zoom.
 /// </summary>
@@ -198,7 +198,7 @@ public sealed class DeployMap : Decorator
             }
         }
 
-        if (Shown is { Stretch.Zone: null } recharge)
+        if (Shown is { Deploys: false } recharge)
         {
             context.DrawGeometry(null, RechargePen, Shape(drawing.Paths[recharge], closed: false));
         }
@@ -289,7 +289,7 @@ public sealed class DeployMap : Decorator
         }
 
         var stretches = Stretches ?? [];
-        var zones = stretches.Where(s => s.Stretch.Zone is not null).ToList();
+        var zones = stretches.Where(s => s.Deploys).ToList();
         var ahead = At(Sample) - At(0);
         var side = Unit(new Vector(-ahead.Y, ahead.X)) * 13;
         var whole = Path(0, lap - Sample);

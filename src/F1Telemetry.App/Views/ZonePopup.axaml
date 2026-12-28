@@ -4,13 +4,13 @@
              x:Class="F1Telemetry.App.Views.ZonePopup"
              x:DataType="vm:StretchViewModel"
              Width="236">
-  <!-- The details of a stretch pointed at on the energy page's map -->
+  <!-- The details of a stretch pointed at on an energy map -->
   <Border Background="{StaticResource Bg0Brush}" BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="1">
     <StackPanel>
       <Border Height="3" Background="{Binding Edge}" Margin="-1,-1,-1,0" />
       <StackPanel Margin="13,10,13,12" Spacing="6">
         <StackPanel Orientation="Horizontal" Spacing="9" Margin="0,0,0,2">
-          <Border Width="24" Height="22" Background="{Binding Fill}" IsVisible="{Binding IsZone}">
+          <Border Width="24" Height="22" Background="{Binding Fill}" IsVisible="{Binding Deploys}">
             <TextBlock Text="{Binding Letter}" FontFamily="{StaticResource DataFont}" FontSize="13" FontWeight="ExtraBold"
                        Foreground="{Binding Foreground}" HorizontalAlignment="Center" VerticalAlignment="Center" />
           </Border>

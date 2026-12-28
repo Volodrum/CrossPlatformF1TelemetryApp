@@ -70,6 +70,35 @@ public static class SessionLaps
             .Select(g => g.OrderBy(s => s.LapDistance).ToList()).Where(l => l.Count > 1),
     ], step);
 
+    /// <summary>Where a lap went, a point every <paramref name="step"/> m from the start line; null when its positions weren't recorded.</summary>
+    public static IReadOnlyList<TelemetrySample>? Line(IReadOnlyList<TelemetrySample> lap, double step = LapProfile.Step)
+    {
+        List<TelemetrySample> driven = [.. lap.Where(s => s.LapDistance >= 0 && (s.WorldPosX != 0 || s.WorldPosZ != 0)).OrderBy(s => s.LapDistance)];
+        if (driven.Count < 2)
+        {
+            return null;
+        }
+
+        var line = new List<TelemetrySample>();
+        var next = 1;
+        for (var d = 0.0; d <= driven[^1].LapDistance; d += step)
+        {
+            while (next < driven.Count - 1 && driven[next].LapDistance < d)
+            {
+                next++;
+            }
+
+            var (a, b) = (driven[next - 1], driven[next]);
+            var share = b.LapDistance > a.LapDistance ? (float)Math.Clamp((d - a.LapDistance) / (b.LapDistance - a.LapDistance), 0, 1) : 0;
+            line.Add(new TelemetrySample
+            {
+                LapNumber = a.LapNumber, LapDistance = (float)d, WorldPosX = a.WorldPosX + (b.WorldPosX - a.WorldPosX) * share, WorldPosZ = a.WorldPosZ + (b.WorldPosZ - a.WorldPosZ) * share,
+            });
+        }
+
+        return line;
+    }
+
     private static TypicalLap? TypicalOf(List<List<TelemetrySample>> laps, double step)
     {
         if (laps.Count == 0)

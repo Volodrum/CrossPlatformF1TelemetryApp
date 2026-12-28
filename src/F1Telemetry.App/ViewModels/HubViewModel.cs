@@ -351,14 +351,6 @@ public sealed partial class HubViewModel : ObservableObject
     [ObservableProperty] public partial double GuideProgress { get; private set; }
     [ObservableProperty] public partial bool GuideLoading { get; set; }
 
-    /// <summary>The key to the energy page's map: the deploy modes, and the battery labels at each switch.</summary>
-    public IReadOnlyList<LegendEntry> MapLegend { get; } =
-    [
-        .. new[] { DeployModes.Overtake, DeployModes.Hotlap, DeployModes.Medium, DeployModes.None }
-            .Select(mode => new LegendEntry($"{DeployModes.Letter(mode)} · {DeployModes.Name(mode).ToUpperInvariant()}",
-                mode == DeployModes.None ? Palette.DeployNoneLine : Palette.DeployMode(mode), Controls.DeployMap.Widths[mode])),
-    ];
-
     public ObservableCollection<HubTrackRowViewModel> Tracks { get; } = [];
     public ObservableCollection<HubSessionRowViewModel> Sessions { get; } = [];
     public ObservableCollection<HubCompareRow> Preview { get; } = [];

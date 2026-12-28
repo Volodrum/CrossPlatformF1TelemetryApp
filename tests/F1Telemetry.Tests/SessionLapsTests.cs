@@ -60,4 +60,19 @@ public class SessionLapsTests
         Assert.Equal(3, typical.IndexAt(80));
         Assert.Null(SessionLaps.Typical(samples, [9]));
     }
+
+    [Fact]
+    public void A_laps_line_has_a_point_every_step()
+    {
+        TelemetrySample At(float d, float x, float z) => new() { LapDistance = d, WorldPosX = x, WorldPosZ = z };
+
+        // Driven at any distances, with a sample before the line and one without a position.
+        var line = SessionLaps.Line([At(-10, 9, 9), At(10, 10, 100), At(40, 40, 100), At(45, 0, 0), At(80, 40, 140)], step: 20)!;
+
+        Assert.Equal([0.0, 20, 40, 60, 80], line.Select(p => (double)p.LapDistance));
+        Assert.Equal([10.0, 20, 40, 40, 40], line.Select(p => Math.Round(p.WorldPosX, 3)));
+        Assert.Equal([100.0, 100, 100, 120, 140], line.Select(p => Math.Round(p.WorldPosZ, 3)));
+        Assert.Null(SessionLaps.Line([At(0, 0, 0), At(50, 0, 0)], step: 20));
+        Assert.Null(SessionLaps.Line([], step: 20));
+    }
 }

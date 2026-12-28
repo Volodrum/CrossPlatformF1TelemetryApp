@@ -17,8 +17,8 @@ namespace F1Telemetry.App.ViewModels;
 /// <summary>A deploy-mode chip with the distance driven in that mode: <c>M</c> 2.15 km.</summary>
 public sealed record ModeShare(string Letter, string Name, string Distance, IBrush Fill, IBrush Foreground);
 
-/// <summary>An entry of the map legend: a sample of the ribbon (<paramref name="Thickness"/> px) and its label.</summary>
-public sealed record LegendEntry(string Label, IBrush Swatch, double Thickness = 6);
+/// <summary>An entry of the map legend: a sample of the line, <paramref name="Thickness"/> px high, and its label.</summary>
+public sealed record LegendEntry(string Label, IBrush Swatch, double Thickness, double Width = 26);
 
 /// <summary>One lap in the energy table; <paramref name="InSession"/> when it is one of the laps the session analysis averages.</summary>
 public sealed record EnergyLapRow(LapEnergy Energy, LapRecord? Lap, EnergyUnit Unit, bool InSession)
@@ -52,6 +52,15 @@ public sealed record EnergyLapRow(LapEnergy Energy, LapRecord? Lap, EnergyUnit U
 /// <summary>Number formats and chips shared by the energy table, summary and overlays.</summary>
 public static class EnergyText
 {
+    /// <summary>The key to a deploy map: each mode's colour and width, and the start line.</summary>
+    public static IReadOnlyList<LegendEntry> MapLegend { get; } =
+    [
+        .. new[] { DeployModes.Overtake, DeployModes.Hotlap, DeployModes.Medium, DeployModes.None }
+            .Select(mode => new LegendEntry($"{DeployModes.Letter(mode)} · {DeployModes.Name(mode).ToUpperInvariant()}",
+                mode == DeployModes.None ? Palette.DeployNoneLine : Palette.DeployMode(mode), Controls.DeployMap.Widths[mode])),
+        new("START LINE", Palette.Brand, 16, 4),
+    ];
+
     public static string Mj(double joules) => (joules / 1_000_000).ToString("0.00", CultureInfo.InvariantCulture);
 
     /// <summary>+0.42 / −0.42, with a real minus sign.</summary>
@@ -128,9 +137,6 @@ public sealed partial class EnergyViewModel : ObservableObject
     // The lap the map, the trace and the summary show: the session's typical laps averaged.
     private TypicalLap? _typical;
 
-    // The racing line the map draws on: the session's fastest lap (or a typical one).
-    private IReadOnlyList<TelemetrySample>? _line;
-
     public EnergyViewModel(TelemetryRuntime runtime, SettingsService settings)
     {
         this.runtime = runtime;
@@ -141,15 +147,20 @@ public sealed partial class EnergyViewModel : ObservableObject
     [ObservableProperty] public partial RecordingInfo? Recording { get; set; }
     [ObservableProperty] public partial bool HasData { get; set; }
     [ObservableProperty] public partial string EmptyText { get; set; } = "Select a recording in the sidebar.";
-    [ObservableProperty] public partial MapColoring Layer { get; set; } = MapColoring.DeployMode;
     [ObservableProperty] public partial EnergyUnit Unit { get; set; }
 
     [ObservableProperty] public partial TrackOutline? Outline { get; set; }
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(MapLaps))]
-    public partial IReadOnlyList<TelemetrySample>? Samples { get; set; }
 
-    public IReadOnlyList<MapLap> MapLaps => Samples is { } samples ? [new MapLap(samples, Palette.TextHiHex)] : [];
+    /// <summary>The line the map draws on: the session's fastest lap, or the track's centre line where no whole lap has its positions.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasMap), nameof(IsWithoutMap))]
+    public partial IReadOnlyList<TelemetrySample>? MapLine { get; set; }
+
+    /// <summary>The typical lap as driven, cut where its deploy mode changes.</summary>
+    [ObservableProperty] public partial IReadOnlyList<StretchViewModel> Stretches { get; set; } = [];
+
+    public bool HasMap => MapLine is not null;
+    public bool IsWithoutMap => !HasMap;
     [ObservableProperty] public partial ChartModel? Trace { get; set; }
     [ObservableProperty] public partial string MapTitle { get; set; } = "";
     [ObservableProperty] public partial string TrackName { get; set; } = "";
@@ -167,10 +178,7 @@ public sealed partial class EnergyViewModel : ObservableObject
     public ObservableCollection<EnergyLapRow> Laps { get; } = [];
     public ObservableCollection<ModeShare> Modes { get; } = [];
     public ObservableCollection<string> Issues { get; } = [];
-    public ObservableCollection<LegendEntry> Legend { get; } = [];
 
-    public bool IsModeLayer => Layer == MapColoring.DeployMode;
-    public bool IsBatteryLayer => Layer == MapColoring.Battery;
     public bool HasIssues => Issues.Count > 0;
     public bool IsMj => Unit == EnergyUnit.Mj;
     public bool IsPercent => Unit == EnergyUnit.Percent;
@@ -181,13 +189,6 @@ public sealed partial class EnergyViewModel : ObservableObject
         + "(pit and safety car laps, and laps more than 3% off the median). START and END are the battery at the line, in the ERS charge bands. "
         + "FLAT: full throttle with an empty battery. FULL: braking with a full battery, so that energy is lost. CAP: braking after the lap's harvest limit. "
         + "FADE: deploying above the speed where the mode's power drops.";
-
-    partial void OnLayerChanged(MapColoring value)
-    {
-        OnPropertyChanged(nameof(IsModeLayer));
-        OnPropertyChanged(nameof(IsBatteryLayer));
-        FillLegend();
-    }
 
     partial void OnUnitChanged(EnergyUnit value)
     {
@@ -205,13 +206,9 @@ public sealed partial class EnergyViewModel : ObservableObject
         {
             FillRows();
             FillSummary();
-            FillLegend();
-            ShowGraphics();
+            ShowTrace();
         }
     }
-
-    [RelayCommand]
-    private void SetLayer(MapColoring layer) => Layer = layer;
 
     [RelayCommand]
     private void SetUnit(EnergyUnit unit) => Unit = unit;
@@ -276,13 +273,13 @@ public sealed partial class EnergyViewModel : ObservableObject
             return;
         }
 
-        (_energies, _records, _sessionLaps, _line) = (energies, laps, sessionLaps, line);
+        (_energies, _records, _sessionLaps) = (energies, laps, sessionLaps);
         _typical = SessionLaps.Typical(samples, sessionLaps);
         HasData = true;
         FillRows();
         FillSummary();
-        FillLegend();
-        ShowGraphics();
+        ShowMap(line);
+        ShowTrace();
     }
 
     /// <summary>A session's typical laps among those with energy data (every such lap when none is timed), and its fastest.</summary>
@@ -300,8 +297,8 @@ public sealed partial class EnergyViewModel : ObservableObject
         Modes.Clear();
         Issues.Clear();
         OnPropertyChanged(nameof(HasIssues));
-        (_energies, _records, _sessionLaps, _typical, _line) = ([], [], [], null, null);
-        Samples = null;
+        (_energies, _records, _sessionLaps, _typical) = ([], [], [], null);
+        (MapLine, Stretches) = (null, []);
         Trace = null;
         HasData = false;
         EmptyText = reason;
@@ -367,32 +364,39 @@ public sealed partial class EnergyViewModel : ObservableObject
         OnPropertyChanged(nameof(HasIssues));
     }
 
-    /// <summary>The map and the trace: the session as driven.</summary>
-    private void ShowGraphics()
+    /// <summary>The map: the typical lap as driven, on the line of <paramref name="lap"/>.</summary>
+    private void ShowMap(IReadOnlyList<TelemetrySample> lap)
     {
-        if (!HasData || _line is not { } line || _typical is not { } typical)
+        if (_typical is not { } typical)
         {
+            (MapLine, Stretches) = (null, []);
             return;
         }
 
-        Samples = Recolour(line, typical.IndexAt, i => typical.Mode[i], i => typical.Level[i]);
+        var length = (typical.Level.Length - 1) * typical.Step;
         MapTitle = $"YOUR SESSION · {(typical.LapCount == 1 ? "1 LAP" : $"{typical.LapCount} LAPS AVERAGED")}";
-        Trace = BuildTrace(typical);
+        MapLine = SessionLaps.Line(lap) is { } line && IsWhole(line) ? line : CentreLine(Outline);
+        Stretches = [.. PlanStretches.Of(typical).Select(s => new StretchViewModel(s, length))];
     }
 
-    /// <summary>The racing line with a deploy mode and battery level at every point (by the index of its distance).</summary>
-    private static List<TelemetrySample> Recolour(IReadOnlyList<TelemetrySample> line, Func<double, int> index, Func<int, int> mode, Func<int, double> level) =>
-    [
-        .. line.Where(s => s.LapDistance >= 0).Select(s =>
+    /// <summary>Whether a lap's line ends where it began: one broken off can't be drawn as a circuit.</summary>
+    private static bool IsWhole(IReadOnlyList<TelemetrySample> line) =>
+        line.Count > 3 && Math.Sqrt(Math.Pow(line[^1].WorldPosX - line[0].WorldPosX, 2) + Math.Pow(line[^1].WorldPosZ - line[0].WorldPosZ, 2)) < 150;
+
+    private static List<TelemetrySample>? CentreLine(TrackOutline? outline)
+    {
+        if (outline?.Centerline is not { Count: > 2 } centre)
         {
-            var i = index(s.LapDistance);
-            return new TelemetrySample
-            {
-                LapNumber = s.LapNumber, SessionTime = s.SessionTime, LapDistance = s.LapDistance, WorldPosX = s.WorldPosX, WorldPosZ = s.WorldPosZ,
-                ErsDeployMode = mode(i), ErsStoreEnergy = level(i),
-            };
-        }),
-    ];
+            return null;
+        }
+
+        var length = centre.Zip(centre.Skip(1).Append(centre[0]), (a, b) => Math.Sqrt(Math.Pow(b.X - a.X, 2) + Math.Pow(b.Z - a.Z, 2))).Sum();
+        var points = (int)(length / LapProfile.Step) + 1;
+        return outline.AlongCenterline(LapProfile.Step, points) is not { } along ? null
+            : [.. Enumerable.Range(0, points).Select(i => new TelemetrySample { LapDistance = (float)(i * LapProfile.Step), WorldPosX = (float)along.X[i], WorldPosZ = (float)along.Z[i] })];
+    }
+
+    private void ShowTrace() => Trace = _typical is { } typical ? BuildTrace(typical) : null;
 
     /// <summary>
     /// Battery along the lap: the average of the typical laps, with the session's deploy modes under the trace. Each lap's
@@ -413,38 +417,5 @@ public sealed partial class EnergyViewModel : ObservableObject
         ];
         return new ChartModel($"Battery ({EnergyText.Unit(Unit)}) over the lap · average of the typical laps · deploy modes under the trace", [average],
             Markers: markers, Timeline: driven.Count > 0 ? [new ChartTimelineRow("YOU", Palette.TextMidHex, driven, [])] : null);
-    }
-
-    /// <summary>The key to a deploy-mode map: each mode's colour, and the battery labels at each switch.</summary>
-    public static IReadOnlyList<LegendEntry> ModeLegend() =>
-    [
-        new("N · NONE", Palette.DeployNoneLine, 2),
-        .. new[] { DeployModes.Medium, DeployModes.Hotlap, DeployModes.Overtake }
-            .Select(mode => new LegendEntry($"{DeployModes.Letter(mode)} · {DeployModes.Name(mode).ToUpperInvariant()}", Palette.DeployMode(mode))),
-        new("% · BATTERY AT EACH SWITCH", Palette.TextHi, 2),
-    ];
-
-    private void FillLegend()
-    {
-        Legend.Clear();
-        if (Layer == MapColoring.DeployMode)
-        {
-            foreach (var entry in ModeLegend())
-            {
-                Legend.Add(entry);
-            }
-        }
-        else if (Unit == EnergyUnit.Percent)
-        {
-            Legend.Add(new LegendEntry("50% AND UP", Palette.Faster));
-            Legend.Add(new LegendEntry("20–50%", Palette.Slower));
-            Legend.Add(new LegendEntry("BELOW 20%", Palette.Danger));
-        }
-        else
-        {
-            Legend.Add(new LegendEntry("2.0 MJ AND UP", Palette.Faster));
-            Legend.Add(new LegendEntry("0.8–2.0 MJ", Palette.Slower));
-            Legend.Add(new LegendEntry("BELOW 0.8 MJ", Palette.Danger));
-        }
     }
 }

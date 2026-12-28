@@ -146,4 +146,63 @@ public sealed class PlanStretchesTests
         Assert.All(stretches.Zip(stretches.Skip(1)), pair => Assert.True(pair.First.To <= pair.Second.From));
         Assert.All(stretches.Where(s => s.Zone is null), s => Assert.True(s.EndStore > s.StartStore));
     }
+
+    /// <summary>A lap as driven: each part's mode, its length and what the battery is at its end, %; from 50 %.</summary>
+    private static TypicalLap Driven(params (int Mode, double Metres, double End)[] parts)
+    {
+        var (modes, levels, level) = (new List<int>(), new List<double>(), 50.0);
+        foreach (var (mode, metres, end) in parts)
+        {
+            var count = (int)(metres / LapProfile.Step);
+            modes.AddRange(Enumerable.Repeat(mode, count));
+            levels.AddRange(Enumerable.Range(0, count).Select(i => (level + (end - level) * i / count) * Percent));
+            level = end;
+        }
+
+        modes.Add(modes[^1]); // the point at the line
+        levels.Add(level * Percent);
+        return new TypicalLap(LapProfile.Step, [.. levels], [.. modes], 3);
+    }
+
+    [Fact]
+    public void A_driven_lap_is_cut_where_the_mode_changes()
+    {
+        var stretches = PlanStretches.Of(Driven((DeployModes.Hotlap, 300, 40), (DeployModes.Overtake, 200, 30), (DeployModes.None, 500, 35)));
+
+        Assert.Equal([(DeployModes.Hotlap, 0.0, 300.0), (DeployModes.Overtake, 300, 500), (DeployModes.None, 500, 1000)], stretches.Select(s => (s.Mode, s.From, s.To)));
+        Assert.Equal([(100, 80), (80, 60), (60, 70)], stretches.Select(s => (At(s.StartStore), At(s.EndStore))));
+        Assert.Equal([false, false, true], stretches.Select(s => s.IsRecharge));
+        Assert.All(stretches, s => Assert.Equal((null, 0, null, null), (s.Zone, s.Number, s.SwitchAt, s.Then)));
+    }
+
+    [Fact]
+    public void A_short_or_poor_way_is_no_recharge()
+    {
+        var stretches = PlanStretches.Of(Driven((DeployModes.Hotlap, 300, 40), (DeployModes.None, 100, 45), (DeployModes.Hotlap, 300, 30), (DeployModes.None, 500, 30.5)));
+
+        Assert.Equal([(0.0, 300.0), (400, 700)], stretches.Select(s => (s.From, s.To)));
+    }
+
+    [Fact]
+    public void A_flicker_belongs_to_the_stretch_before_it()
+    {
+        Assert.Equal([(DeployModes.Hotlap, 0.0, 650.0)], PlanStretches.Of(Driven((DeployModes.Hotlap, 300, 40), (DeployModes.None, 50, 40), (DeployModes.Hotlap, 300, 30))).Select(s => (s.Mode, s.From, s.To)));
+
+        // One at the line has none before it.
+        Assert.Equal([(DeployModes.Hotlap, 0.0, 550.0)], PlanStretches.Of(Driven((DeployModes.None, 50, 50), (DeployModes.Hotlap, 500, 30))).Select(s => (s.Mode, s.From, s.To)));
+    }
+
+    [Fact]
+    public void A_lap_driven_on_None_that_gains_nothing_has_no_stretches()
+    {
+        Assert.Empty(PlanStretches.Of(Driven((DeployModes.None, 3000, 50))));
+        Assert.Empty(PlanStretches.Of(new TypicalLap(LapProfile.Step, [], [], 0)));
+    }
+
+    [Fact]
+    public void Only_a_way_on_None_outside_the_zones_is_a_recharge()
+    {
+        var stretches = PlanStretches.Of(Plan(PlanKind.Race, Zone(1, 300, 1300, new DeployOption(DeployModes.None, DeployModes.Overtake, UntilFraction: 0.5)), Zone(2, 1750, 2875, Overtake)), Length);
+        Assert.Equal([false, true, false, true], stretches.Select(s => s.IsRecharge));
+    }
 }

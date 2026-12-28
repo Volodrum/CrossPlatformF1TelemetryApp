@@ -89,29 +89,7 @@
     <Border Name="Map" Grid.Row="1" Classes="panel" Padding="0" MinHeight="330">
       <Panel>
         <DockPanel IsVisible="{Binding HasMap}">
-          <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,1,0,0" Padding="16,9">
-            <WrapPanel ItemSpacing="22" LineSpacing="6">
-              <ItemsControl ItemsSource="{Binding $parent[views:HubEnergyPanel].((vm:HubViewModel)DataContext).MapLegend, FallbackValue={x:Null}}">
-                <ItemsControl.ItemsPanel>
-                  <ItemsPanelTemplate>
-                    <StackPanel Orientation="Horizontal" Spacing="22" />
-                  </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:LegendEntry">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                      <Border Width="26" Height="{Binding Thickness}" Background="{Binding Swatch}" VerticalAlignment="Center" />
-                      <TextBlock Classes="label strong" Text="{Binding Label}" VerticalAlignment="Center" />
-                    </StackPanel>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <Border Width="4" Height="16" Background="{StaticResource BrandBrush}" VerticalAlignment="Center" />
-                <TextBlock Classes="label strong" Text="START LINE" VerticalAlignment="Center" />
-              </StackPanel>
-            </WrapPanel>
-          </Border>
+          <views:DeployLegend DockPanel.Dock="Bottom" />
           <controls:DeployMap Outline="{Binding $parent[views:HubEnergyPanel].((vm:HubViewModel)DataContext).Current.Outline, FallbackValue={x:Null}}"
                               Line="{Binding MapLine}" Stretches="{Binding Stretches}">
             <views:ZonePopup />
